@@ -434,6 +434,7 @@ In `Texts`, in both languages.
 | `market.wait` | Espera {0} segundos. | Wait {0} seconds. |
 | `market.space` | Não tens espaço no inventário. | You have no space in the inventory. |
 | `market.collected` | Recebeste {0} yang da Caixa do Mercado. | You collected {0} yang from the Market Box. |
+| `market.purse-full` | Não podes levar mais yang contigo. Os teus {0} yang ficam à espera na Caixa do Mercado. | You cannot carry more yang. Your {0} yang stay waiting in the Market Box. |
 | `market.none` | Ninguém está a vender isso agora. | Nobody is selling that now. |
 | `market.more` | Há mais resultados. Usa mais filtros. | There are more results. Use more filters. |
 | `market.closed` | O mercado está fechado por uns momentos. | The market is closed for a moment. |
@@ -470,7 +471,8 @@ Bots and a fake clock, except where the database itself is tested. Two processes
 13. B leaves between hold and pay: 60 seconds later C buys. B leaves after pay: on the next login the item is there and paid.
 14. The process is killed in each of the three parts: everything or nothing, and no hold lasts more than 60 seconds.
 15. A hold that expired and was taken by another purchase: the first seal is refused, nothing is doubled.
-16. Collecting with 1,999,999,000 yang in the hand: takes what fits, the rest stays.
+16. Collecting with 1,999,999,000 yang in the hand: takes what fits, the rest stays. With 1,999,999,999: a text (and the code 125, `PurseFull`)
+    says that the purse is full and how much waits; the items of the box are still collected.
     Two characters of one account collect at the same moment, on two processes: the yang is paid once and no session ends.
     A take that is never sealed goes back to the balance when its time ends, once.
     A pay step with less than a third of the hold left is refused, and the hold goes back.

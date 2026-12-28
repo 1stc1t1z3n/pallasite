@@ -73,6 +73,11 @@ public static partial class Texts
         public static readonly Text NothingToCollect = new("market.nothing-to-collect",
             "Não tens nada para receber.", "You have nothing to collect.");
 
+        /// <summary>{0}: the yang that waits in the box</summary>
+        public static readonly Text PurseFull = new("market.purse-full",
+            "Não podes levar mais yang contigo. Os teus {0} yang ficam à espera na Caixa do Mercado.",
+            "You cannot carry more yang. Your {0} yang stay waiting in the Market Box.");
+
         public static readonly Text SaleLine = new("market.sale-line",
             "{0}: {1} yang, faltam {2} h", "{0}: {1} yang, {2} h left");
 
