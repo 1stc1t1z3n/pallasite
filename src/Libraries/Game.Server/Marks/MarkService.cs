@@ -15,12 +15,37 @@ namespace Pallasite.Game.Marks;
 /// The guild mark connection (docs/docs/Configuration/guild-marks.md). It reads the database and the cache and touches nothing of the world,
 /// so it runs where its packets are read, off the tick
 /// </summary>
-public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes, ILogger<MarkService> logger, TimeProvider? time = null)
+public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes, ILogger<MarkService> logger, TimeProvider? time = null) : IDisposable
 {
     /// <summary>Mark connections an account may hold at once, and requests it may make in a minute (our choice)</summary>
     internal const int MostConnections = 2, MostRequests = 60;
 
     private static readonly TimeSpan PairLife = TimeSpan.FromDays(1); // the session behind it is asked each time
+    private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
+
+    /// <summary>How long a built list or sheet is served: what another process changed is seen after it</summary>
+    private static readonly TimeSpan BuiltLife = TimeSpan.FromSeconds(30);
+
+    private const int ListSlot = MarkSheets.Sheets; // after the sheets
+
+    private readonly SemaphoreSlim _building = new(1, 1);
+    private readonly Built?[] _built = new Built?[MarkSheets.Sheets + 1];
+    private readonly int[] _changes = new int[MarkSheets.Sheets + 1];
+    private long _sweptAt;
+
+    private sealed record Built(object Value, int Changes, long At);
+
+    private TimeProvider Time => time ?? TimeProvider.System;
+
+    /// <summary>The mark with this number changed: its sheet and the list are built again when next asked</summary>
+    internal void Changed(int number)
+    {
+        Interlocked.Increment(ref _changes[number / MarkSheets.MarksPerSheet]);
+        Interlocked.Increment(ref _changes[ListSlot]);
+    }
+
+    /// <summary>The accounts it holds a count or a connection for</summary>
+    internal int Held => _open.Count + _asked.Count;
 
     private readonly ConcurrentDictionary<Guid, int> _open = new();
     private readonly ConcurrentDictionary<Guid, (long Since, int Count)> _asked = new();
@@ -36,36 +61,81 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
         return (handle, key);
     }
 
-    /// <summary>The session of a right pair, taking one of its account's places; null otherwise. <see cref="Release"/> gives the place back</summary>
-    public async Task<(Guid Account, uint SessionKey)?> OpenAsync(uint handle, uint key)
+    /// <summary>
+    /// The session of a right pair, taking one of its account's places; <see cref="Release"/> gives the place back. No session when the pair is
+    /// wrong (<c>Wrong</c>), its session is over or the account has no place left
+    /// </summary>
+    public async Task<(bool Wrong, (Guid Account, uint SessionKey)? Session)> OpenAsync(uint handle, uint key)
     {
         var parts = (await cache.Shared.GetAsync<string>(Entry(handle)))?.Split(':');
         if (parts is not [var k, var s, var a] || k != key.ToString(CultureInfo.InvariantCulture) ||
-            !uint.TryParse(s, CultureInfo.InvariantCulture, out var sessionKey) || !Guid.TryParse(a, out var account) ||
-            !await AliveAsync(account, sessionKey)) return null;
-        if (_open.AddOrUpdate(account, 1, (_, open) => open + 1) <= MostConnections) return (account, sessionKey);
+            !uint.TryParse(s, CultureInfo.InvariantCulture, out var sessionKey) || !Guid.TryParse(a, out var account)) return (true, null);
+        if (!await AliveAsync(account, sessionKey)) return (false, null);
+        if (_open.AddOrUpdate(account, 1, (_, open) => open + 1) <= MostConnections) return (false, (account, sessionKey));
         Release(account);
-        return null;
+        return (false, null);
     }
 
-    public void Release(Guid account) => _open.AddOrUpdate(account, 0, (_, open) => open - 1);
+    public void Release(Guid account)
+    {
+        if (_open.AddOrUpdate(account, 0, (_, open) => open - 1) <= 0) _open.TryRemove(KeyValuePair.Create(account, 0));
+    }
 
     /// <summary>The session still lives and has not asked too much</summary>
     public async Task<bool> MayAskAsync(Guid account, uint sessionKey)
     {
-        var clock = time ?? TimeProvider.System;
-        var now = clock.GetTimestamp();
+        var now = Time.GetTimestamp();
+        Sweep(now);
         var (_, count) = _asked.AddOrUpdate(account, (now, 1),
-            (_, was) => clock.GetElapsedTime(was.Since, now) >= TimeSpan.FromMinutes(1) ? (now, 1) : (was.Since, was.Count + 1));
+            (_, was) => Time.GetElapsedTime(was.Since, now) >= Minute ? (now, 1) : (was.Since, was.Count + 1));
         return count <= MostRequests && await AliveAsync(account, sessionKey);
     }
 
-    private async Task<bool> AliveAsync(Guid account, uint sessionKey) =>
+    /// <summary>Once a minute, the counts whose minute is over are let go</summary>
+    private void Sweep(long now)
+    {
+        var last = Interlocked.Read(ref _sweptAt);
+        if (Time.GetElapsedTime(last, now) < Minute || Interlocked.CompareExchange(ref _sweptAt, now, last) != last) return;
+        foreach (var asked in _asked)
+        {
+            if (Time.GetElapsedTime(asked.Value.Since, now) >= Minute) _asked.TryRemove(asked); // not when it counted again meanwhile
+        }
+    }
+
+    /// <summary>The session of a pair still lives</summary>
+    public async Task<bool> AliveAsync(Guid account, uint sessionKey) =>
         sessionKey != 0 && await cache.Shared.GetAsync<uint>($"account:token:{account}") == sessionKey;
+
+    public void Dispose() => _building.Dispose();
 
     private static string Entry(uint handle) => string.Create(CultureInfo.InvariantCulture, $"mark:{handle}");
 
-    public async Task<MarkIndex> IndexAsync()
+    /// <summary>What is in the slot, built by one caller at a time when it is missing, old or from before a change</summary>
+    private async Task<T> ReadyAsync<T>(int slot, Func<Task<T>> build) where T : class
+    {
+        if (Ready(slot) is { } ready) return (T)ready;
+        await _building.WaitAsync();
+        try
+        {
+            if (Ready(slot) is { } built) return (T)built;
+            var changes = Volatile.Read(ref _changes[slot]); // one during the build makes it old at once
+            var at = Time.GetTimestamp();
+            var value = await build();
+            Volatile.Write(ref _built[slot], new Built(value, changes, at));
+            return value;
+        }
+        finally
+        {
+            _building.Release();
+        }
+    }
+
+    private object? Ready(int slot) => Volatile.Read(ref _built[slot]) is { } built && built.Changes == Volatile.Read(ref _changes[slot]) &&
+                                       Time.GetElapsedTime(built.At) < BuiltLife ? built.Value : null;
+
+    public Task<MarkIndex> IndexAsync() => ReadyAsync(ListSlot, BuildIndexAsync);
+
+    private async Task<MarkIndex> BuildIndexAsync()
     {
         using var scope = scopes.CreateScope();
         var rows = await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMarks.AsNoTracking()
@@ -88,12 +158,18 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
     public async Task<MarkSheet> SheetAsync(byte sheet, uint[] theirs)
     {
         if (sheet >= MarkSheets.Sheets) return new MarkSheet { Sheet = sheet };
+        var packed = await ReadyAsync(sheet, () => BuildSheetAsync(sheet));
+        var (count, data) = packed.Changed(theirs);
+        return new MarkSheet { Sheet = sheet, Count = count, Data = data };
+    }
+
+    private async Task<MarkSheets.Packed> BuildSheetAsync(byte sheet)
+    {
         var (first, past) = (sheet * MarkSheets.MarksPerSheet, (sheet + 1) * MarkSheets.MarksPerSheet);
         using var scope = scopes.CreateScope();
         var rows = await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMarks.AsNoTracking()
             .Where(x => x.Number >= first && x.Number < past).Select(x => new { x.Number, x.Picture }).ToListAsync();
         var blocks = MarkSheets.Draw(rows.Where(x => x.Picture.Length == MarkSheets.MarkBytes).Select(x => (x.Number - first, x.Picture)));
-        var (count, data) = MarkSheets.Changed(blocks, theirs);
-        return new MarkSheet { Sheet = sheet, Count = count, Data = data };
+        return MarkSheets.Pack(blocks);
     }
 }

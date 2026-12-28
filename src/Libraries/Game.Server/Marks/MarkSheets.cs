@@ -30,25 +30,31 @@ internal static class MarkSheets
         return blocks;
     }
 
-    /// <summary>What the client has not got of these blocks: number, packed length and the packed block, for each whose CRC differs</summary>
-    public static (uint Count, byte[] Data) Changed(byte[][] blocks, ReadOnlySpan<uint> theirs)
+    /// <summary>A sheet ready to be served: each block's CRC and the block packed</summary>
+    public sealed class Packed(uint[] crcs, byte[][] blocks)
     {
-        var data = new List<byte>();
-        uint count = 0;
-        Span<byte> length = stackalloc byte[4];
-        for (var i = 0; i < blocks.Length; i++)
+        /// <summary>What the client has not got: number, packed length and the packed block, for each whose CRC differs</summary>
+        public (uint Count, byte[] Data) Changed(ReadOnlySpan<uint> theirs)
         {
-            if (Crc32(blocks[i]) == theirs[i]) continue;
-            var packed = Lzo1x.Compress(blocks[i]);
-            BinaryPrimitives.WriteInt32LittleEndian(length, packed.Length);
-            data.Add((byte)i);
-            data.AddRange(length);
-            data.AddRange(packed);
-            count++;
-        }
+            var data = new List<byte>();
+            uint count = 0;
+            Span<byte> length = stackalloc byte[4];
+            for (var i = 0; i < blocks.Length; i++)
+            {
+                if (crcs[i] == theirs[i]) continue;
+                BinaryPrimitives.WriteInt32LittleEndian(length, blocks[i].Length);
+                data.Add((byte)i);
+                data.AddRange(length);
+                data.AddRange(blocks[i]);
+                count++;
+            }
 
-        return (count, [.. data]);
+            return (count, [.. data]);
+        }
     }
+
+    public static Packed Pack(byte[][] blocks) =>
+        new([.. blocks.Select(x => Crc32(x))], [.. blocks.Select(x => Lzo1x.Compress(x))]);
 
     private static readonly uint[] CrcTable = [.. Enumerable.Range(0, 256).Select(n =>
     {

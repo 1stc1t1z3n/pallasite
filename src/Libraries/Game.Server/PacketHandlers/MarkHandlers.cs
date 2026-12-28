@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Options;
 using Pallasite.API.Game.Types;
+using Pallasite.Core.Networking;
 using Pallasite.API;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.PluginTypes;
@@ -7,18 +9,25 @@ using Pallasite.Game.Marks;
 namespace Pallasite.Game.PacketHandlers;
 
 [PacketPhase(EPhase.HANDSHAKE)]
-internal sealed class MarkLoginHandler(MarkService marks) : IGamePacketHandler<MarkLogin>
+internal sealed class MarkLoginHandler(MarkService marks, ICacheManager cache, IOptionsMonitor<HostingOptions> hosting)
+    : IGamePacketHandler<MarkLogin>
 {
     public async Task ExecuteAsync(GamePacketContext<MarkLogin> ctx, CancellationToken token = default)
     {
         if (ctx.Connection is not GameConnection connection) return;
-        if (await marks.OpenAsync(ctx.Packet.Handle, ctx.Packet.Key) is not var (account, sessionKey))
+        var (wrong, session) = await marks.OpenAsync(ctx.Packet.Handle, ctx.Packet.Key);
+        if (session is var (account, sessionKey))
         {
-            connection.Close();
+            connection.BecomeMark(account, sessionKey);
             return;
         }
 
-        connection.BecomeMark(account, sessionKey);
+        connection.Close();
+        if (!wrong) return;
+        // S2-09, as a refused TokenLogin: it counts on the address's login failures
+        var limits = hosting.Get(HostingOptions.MODE_GAME);
+        await LoginFailures.CountAsync(cache.Shared, LoginFailures.IpKey(connection.RemoteIpAddress), limits.MaxLoginFailuresPerIp,
+            limits.LoginLockout);
     }
 }
 
