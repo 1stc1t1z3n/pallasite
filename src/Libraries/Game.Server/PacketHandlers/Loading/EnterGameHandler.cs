@@ -67,7 +67,7 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
             player.SendText(Texts.Session.PreviousClosed);
         }
 
-        if (player is PlayerEntity back && _world is World.World places) places.TellKeptLines(back);
+        if (player is PlayerEntity back && _world is World.World places) places.DoWhatWaited(back);
         if (player is PlayerEntity login) _ = login.AnnounceMarketAsync(); // a read of the database: not on the tick
         return Task.CompletedTask;
     }

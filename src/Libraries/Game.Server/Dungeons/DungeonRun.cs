@@ -37,6 +37,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     private readonly List<MonsterEntity> _going = []; // false ones that lost enough life: noted at the hit, taken away at the end of the tick
     private static readonly int[] LeftMarks = [600, 300, 60]; // the seconds left of a phase that are said
     private int _mark; // the next of them
+    private int _copyMark; // the same for the clock of the copy, whose last minute has its own line
     private bool _falseFell, _lost;
     private readonly Dictionary<uint, uint> _rises = file.RisesByVnum();
     private MonsterEntity? _rising; // falling now with another already standing by `rises`: the pair counts once, at the second death
@@ -68,7 +69,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     /// <summary>The address the leader came from, for the limit of copies of one address (null: staff, or none known). Only in memory</summary>
     public string? Address { get; init; }
-    private ServerTimestamp _lastWave = start;
+    private ServerTimestamp? _lastWave = start; // null: at once
     private int _kills;
     private int _target;
     private (int X, int Y) _floor = DungeonManager.Corner(copy, file.Entry.X, file.Entry.Y);
@@ -91,6 +92,16 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     /// <summary>The phase that is on, or the last one that was; -1 before the first</summary>
     public int Phase { get; private set; } = -1;
+
+    /// <summary>Who went up and whose wait is counted from leaving (<c>entry.waitMinutes</c>)</summary>
+    public HashSet<uint> Went { get; } = [];
+
+    public Action<DungeonRun, uint>? OnLeft { get; set; }
+
+    public void PlaceEnded(uint character)
+    {
+        if (Went.Remove(character)) OnLeft?.Invoke(this, character);
+    }
 
     /// <summary>Told once, when the last phase ends</summary>
     public Action<DungeonRun>? OnWon { get; set; }
@@ -155,7 +166,9 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     {
         if (!_alive.Contains(dead)) return;
         if (dead.GrownPercent > 0) next.GrowLife(dead.GrownPercent);
-        (next.NoLoot, next.HelpPercent) = (dead.NoLoot, dead.HelpPercent); // of a wave or of a call, as the dead one was
+        (next.NoLoot, next.HelpPercent, next.Called) = (dead.NoLoot, dead.HelpPercent, dead.Called); // of a wave or of a call, as the dead one was
+        // experienceFor limits what is paid: a helper of a wave that gets up again has been paid for
+        if (dead.Called && !_summoned.Contains(dead) && File.PhaseList[Phase].Waves?.ExperienceFor is not null) next.HelpPercent = 0;
         if (_rises.ContainsKey(dead.Proto.Id)) _rising = dead;
         Track(next);
         // next takes the place of dead in all the phase waits for: the first of the phase, the true one, a spawn line that comes back
@@ -210,6 +223,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         Call();
         LetFalseOnesGo();
         StepPhases(ctx);
+        StepDoors();
         GiveLifeBack(ctx);
         GiveLinesLifeBack(ctx);
         MoveBosses(ctx);
@@ -222,6 +236,10 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             if (File.PhaseList.Count > 0) Announce(File.SayLost); // a dungeon of phases that the clock ends was lost: one of an open room only ends
             return End();
         }
+
+        // 10 and 5 minutes; those that fit the copy's clock
+        while (_copyMark < LeftMarks.Length - 1 && LeftMarks[_copyMark] >= File.TimeLimitSeconds) _copyMark++;
+        if (_copyMark < LeftMarks.Length - 1 && left <= TimeSpan.FromSeconds(LeftMarks[_copyMark])) Tell(Texts.Dungeons.CopyLeft, LeftMarks[_copyMark++] / 60);
 
         // the world sends everybody to the exit, then empties it
         if (!Warned && left <= TimeSpan.FromSeconds(Math.Min(DungeonFile.WarnSeconds, File.TimeLimitSeconds / 2)))
@@ -348,6 +366,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     {
         EndKeys();
         EndSmith();
+        LogDoors();
         Copy.Closing = true;
         return true;
     }
@@ -398,12 +417,13 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
                 if (_lines.Length > 0 && ctx.ElapsedSince(_lastLinesLook) >= TimeSpan.FromSeconds(1)) ComeBack(phase, ctx);
 
-                if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
+                if (phase.Waves is { } waves && (waves.Around == 0 || (_helped is not null && _alive.Contains(_helped))) &&
+                    ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
                 {
                     if (_alive.Count + _waveSize <= waves.MaxAlive) // with the field full the wave waits
                     {
                         _lastWave = ctx.Timestamp;
-                        Put(waves.Spawn!, first: false);
+                        Put(_helped is null ? waves.Spawn! : NextTo(_helped, waves.Spawn!), first: false);
                     }
                 }
 
@@ -419,11 +439,22 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     {
         PhaseEnd.EndKind.All => _first.Count == 0,
         PhaseEnd.EndKind.Vnum => !_byVnum.ContainsKey(until.Vnum),
+        PhaseEnd.EndKind.Vnums => NoneAlive(until),
         PhaseEnd.EndKind.Kills => _kills >= _target,
         PhaseEnd.EndKind.True => _true is { } real && !_alive.Contains(real.Monster),
         PhaseEnd.EndKind.Used => _used,
         _ => false,
     };
+
+    private bool NoneAlive(PhaseEnd until)
+    {
+        foreach (var vnum in until.Killed!.Value.EnumerateArray())
+        {
+            if (_byVnum.ContainsKey(vnum.GetUInt32())) return false;
+        }
+
+        return true;
+    }
 
     private void Finish(TickContext ctx)
     {
@@ -530,7 +561,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         var floor = DungeonManager.Corner(Copy, phase.At.X, phase.At.Y);
         Phase = index;
         Now = Stage.Fighting;
-        _since = _lastWave = _lastLifeBack = ctx.Timestamp;
+        _lastWave = _since = _lastLifeBack = ctx.Timestamp;
         BeginLifeBack(phase, ctx.Timestamp);
         _kills = 0;
         _life = 0;
@@ -542,6 +573,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         _bosses.Clear();
         _byVnum.Clear();
         _places.Clear();
+        _gates.Clear();
+        (_helped, _waveBorn) = (null, 0);
         _true = null;
         _going.Clear();
         _falseFell = false;
@@ -556,6 +589,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         if (index == 0 || newFloor) _party = PartyByPlaces(); // the places when the floor begins: it does not change when somebody leaves
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Announce(phase.Say);
+        BeginDoors(phase);
         if (phase.GoOn is { } rest)
         {
             _lines = [];
@@ -613,6 +647,9 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             return;
         }
 
+        if (_helped is null && File.PhaseList[Phase].Waves is { Around: var around } && around == boss.Proto.Id)
+            (_helped, _lastWave) = (boss, null); // the first blow: his helpers come at the end of this tick
+
         if (File.PhaseList[Phase].Thresholds is not { } thresholds) return;
         var life = boss.HealthPercentage;
         for (var i = 0; i < thresholds.Count; i++)
@@ -620,6 +657,16 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             var t = thresholds[i];
             if (life < t.BelowPercent && _called.Add((boss, i))) _calls.Add((boss, t)); // only noted: the help comes at the end of the tick
         }
+    }
+
+    private MonsterEntity? _helped; // the boss of waves.around, once he is hurt
+    private int _waveBorn; // the monsters the waves of this phase have put: experienceFor counts them
+
+    private List<PhaseSpawn> NextTo(MonsterEntity boss, IReadOnlyList<PhaseSpawn> list)
+    {
+        var x = (boss.PositionX - (int)Copy.Position.X) / 100;
+        var y = (boss.PositionY - (int)Copy.Position.Y) / 100;
+        return list.Select(s => s with { X = x, Y = y }).ToList();
     }
 
     private void Call()
@@ -663,6 +710,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             {
                 if (s.LifePerMemberPercent > 0) monster.GrowLife(100 + (long)s.LifePerMemberPercent * (_party - 1));
                 Track(monster);
+                PutGate(monster, s);
                 if (first)
                 {
                     _first.Add(monster);
@@ -671,7 +719,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
                 if (!ofSpawn && Phase >= 0)
                 {
-                    (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
+                    var waves = File.PhaseList[Phase].Waves;
+                    (monster.NoLoot, monster.HelpPercent) = (waves is { Drops: false }, waves?.ExperienceFor is { } most && ++_waveBorn > most ? 0 : _helpPercent);
                     monster.Called = true; // a wave comes by the clock, with drops or not: a quest does not count it
                 }
                 else if (ofSpawn && s.BackAfterSeconds is not null)
@@ -680,7 +729,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
                     _lines[n].Alive++;
                 }
 
-                if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
+                if (Phase >= 0 && File.PhaseList[Phase] is { } phase && phase.Until?.Vnum == monster.Proto.Id &&
+                    (phase.Thresholds is { Count: > 0 } || phase.Waves?.Around == monster.Proto.Id)) monster.Watch = this;
             }
         }
     }

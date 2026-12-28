@@ -1,6 +1,6 @@
-using Pallasite.Game.Quest;
 using Pallasite.Game.World;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Quest;
 using Pallasite.API.Packets.Quest;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
@@ -12,6 +12,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.World;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Party;
 using Pallasite.HeadlessClient;
@@ -263,7 +266,7 @@ public sealed class DungeonBossTests
 
         var (leader, member, most) = await server.ReadAsync(() =>
         {
-            int Waits(string name) => PrizeBook.MinutesToWait(((PlayerEntity)server.Player(name)).GetQuestInstance<DungeonQuest>()!.State, "boss_cave", 1, Minutes());
+            int Waits(string name) => PrizeBook.MinutesToWait(((PlayerEntity)server.Player(name)).GetQuestInstance<DungeonQuest>()!.State, "boss_cave", 60, Minutes());
             return (Waits("Fecha1"), Waits("Fecha2"), run.MostAtOnce);
         });
         leader.Should().BeInRange(58, 60);
@@ -940,5 +943,380 @@ public sealed class DungeonBossTests
         clock.Advance(TimeSpan.FromMinutes(61));
 
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => world.PlaceLostWaiting == 0), "the line dropped", ct);
+    }
+
+    /// <summary>
+    /// M5: the wait is saved at going up and counted again from leaving: by the way out, by a place that ends while the character is away (saved
+    /// at his next login) and by the copy closing
+    /// </summary>
+    [Fact]
+    public async Task TheWaitIsCountedFromLeaving_ByEveryRoadAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File(", \"waitMinutes\": 30") },
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds,
+                o.Dungeons.AbsentSeconds) = (0, 0, 0, 0, 10),
+        };
+        await server.InitializeAsync();
+        await using var two = await PartyByTheGuardAsync(server, "espera1", "espera2", ct);
+        int Now() => (int)(clock.GetUtcNow().ToUnixTimeSeconds() / 60);
+        static int Saved(PlayerEntity p) => p.QuestOf("dungeon").State.GetFlag("in.boss_cave");
+
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("espera1", two.A, "Espera1", ct), server.FollowWarpAsync("espera2", two.B, "Espera2", ct));
+        var (a, b) = ((PlayerEntity)server.Player("Espera1"), (PlayerEntity)server.Player("Espera2"));
+        var up = await server.ReadAsync(() => Saved(a)); // what a server that stopped here would count from
+        up.Should().BeInRange(Now() - 1, Now());
+
+        clock.Advance(TimeSpan.FromHours(1)); // the wait of going up is long over
+        await server.OnTheTickAsync(() => a.LeaveByWill(0));
+        await server.FollowWarpAsync("espera1", two.A, "Espera1", ct);
+        (await server.ReadAsync(() => Saved((PlayerEntity)server.Player("Espera1")))).Should().BeInRange(Now() - 1, Now(), "the way out");
+
+        await two.B.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("espera2", ct);
+        var id = b.Player.Id;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => ((World)server.World).PlaceOf(id) is null), "the place ended", TimeSpan.FromSeconds(40), ct);
+        var (again, _) = await server.EnterGameAsync("espera2", "Espera2", ct);
+        await using var _again = again;
+        (await server.ReadAsync(() => Saved((PlayerEntity)server.Player("Espera2")))).Should().BeInRange(Now() - 1, Now(), "a place that ended while away");
+
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Espera1")).Summon(TestServer.StartX, TestServer.StartY));
+        await server.FollowWarpAsync("espera1", two.A, "Espera1", ct);
+        var outside = (PlayerEntity)server.Player("Espera1");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => outside.Map?.GetEntity(two.Guard) is not null), "the guard again", ct);
+        clock.Advance(TimeSpan.FromMinutes(28));
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Espera1 só pode voltar a entrar daqui a 0 h e ", StringComparison.Ordinal), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task ACopyThatCloses_BeginsTheWaitFromThereAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await NewServerAsync(File(", \"waitMinutes\": 30").Replace("\"minPlayers\": 2", "\"minPlayers\": 1"), clock);
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("fecha1", "Fecha1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Fecha1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("fecha1", a, "Fecha1", ct);
+        var inside = (PlayerEntity)server.Player("Fecha1");
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await server.OnTheTickAsync(() => ((Map)inside.SpawnedOn!).Closing = true);
+        await server.FollowWarpAsync("fecha1", a, "Fecha1", ct);
+        var now = (int)(clock.GetUtcNow().ToUnixTimeSeconds() / 60);
+        (await server.ReadAsync(() => ((PlayerEntity)server.Player("Fecha1")).QuestOf("dungeon").State.GetFlag("in.boss_cave"))).Should().BeInRange(now - 1, now);
+    }
+
+    private static string Gated(uint gate) => $$"""
+        {
+          "id": "boss_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [
+            { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": {{gate}}, "x": 806, "y": 800, "closes": [ { "x": 802, "y": 790 }, { "x": 802, "y": 810 } ] },
+                { "monster": 101, "x": 815, "y": 800 }, { "monster": {{Risen}}, "x": 815, "y": 802 } ], "until": { "killed": [101, {{Risen}}] } },
+            { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 815, "y": 800 } ], "until": { "killed": "all" } }
+          ]
+        }
+        """;
+
+    private static TestServer GatedServer(uint gate) => new()
+    {
+        Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = Gated(gate) },
+        Copies = [TestServer.GateMonster, Risen],
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+    };
+
+    /// <summary>M2: a walk and a push stop at the gate while its monster lives; then the way is free. A list: two of its two vnums end the phase, one does not</summary>
+    [Fact]
+    public async Task AGate_HoldsTheWayWhileItsMonsterLivesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = GatedServer(TestServer.GateMonster);
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("porta1", "Porta1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Porta1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("porta1", a, "Porta1", ct);
+        var player = (PlayerEntity)server.Player("Porta1");
+        var (copy, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 3 }), "the floor", ct);
+        var (x, y) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
+        var gate = (int)copy.Position.X + 80_200;
+        x.Should().BeLessThan(gate);
+
+        await a.MoveToAsync(gate + 100, y, ct);
+        await a.WaitForAsync<RemoveCharacter>(r => r.Vid == player.Vid, Timeout, ct); // put back
+        (await server.ReadAsync(() => player.PositionX)).Should().Be(x);
+
+        await server.OnTheTickAsync(() => player.Push(player.PositionX - 100, player.PositionY, 600));
+        (await server.ReadAsync(() => player.PositionX)).Should().BeGreaterThan(x).And.BeLessThanOrEqualTo(gate);
+
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single(m => m.Proto.Id == TestServer.GateMonster).Damage(player, EDamageType.NORMAL, 1_000_000));
+        await a.MoveToAsync(gate + 100, y, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => player.PositionX > gate), "across", ct);
+
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single(m => m.Proto.Id == 101).Damage(player, EDamageType.NORMAL, 1_000_000));
+        await server.OnTheTickAsync(() => { });
+        (await server.ReadAsync(() => (run.Phase, run.Now))).Should().Be((0, DungeonRun.Stage.Fighting));
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single(m => m.Proto.Id == Risen).Damage(player, EDamageType.NORMAL, 1_000_000));
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.Phase == 1), "the next floor", ct);
+    }
+
+    [Fact]
+    public async Task AGateThatMoves_StopsTheStartAsync()
+    {
+        var server = GatedServer(101);
+        try
+        {
+            var start = async () => await server.InitializeAsync();
+
+            (await start.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("a gate does not move");
+        }
+        finally
+        {
+            try
+            {
+                await server.DisposeAsync();
+            }
+            catch (FatalLoadException)
+            {
+                // the host that did not start says so again as it stops
+            }
+        }
+    }
+
+    /// <summary>M2: a skill that ends behind its victim does not take him over a shut gate; with the gate open it does</summary>
+    [Fact]
+    public async Task AGate_HoldsALeapTooAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = GatedServer(TestServer.GateMonster);
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("pulo1", "Pulo1", ct, EPlayerClassGendered.NINJA_MALE);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Pulo1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("pulo1", a, "Pulo1", ct);
+        var player = (PlayerEntity)server.Player("Pulo1");
+        var (copy, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 3 }), "the floor", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.FAST_ATTACK, ESkillLevel.NORMAL17);
+        });
+        var gate = (int)copy.Position.X + 80_200;
+        var (x, y) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
+        var dog = server.SpawnMonster(TestServer.WildDog, x + 400, y, on: copy);
+        await a.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
+        (dog.PositionX + 100).Should().BeGreaterThan(gate, "the leap would end past the gate");
+
+        await a.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.FAST_ATTACK, TargetVid = (int)dog.Vid }, ct);
+        await a.SyncAsync(ct);
+
+        (await server.ReadAsync(() => player.PositionX)).Should().Be(x, "no leap over a shut gate");
+        await server.OnTheTickAsync(() => dog.GrowLife(10_000)); // it lives through the hit
+        var life = await server.ReadAsync(() => dog.Health);
+        await a.SendAsync(new Attack { Vid = dog.Vid, SkillMotion = ESkill.FAST_ATTACK }, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => dog.Health < life), "the hit of the skill: it was used", ct);
+
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single(m => m.Proto.Id == TestServer.GateMonster).Damage(player, EDamageType.NORMAL, 1_000_000));
+        var other = server.SpawnMonster(TestServer.WildDog, x + 400, y, on: copy); // a new one: the first has come for him
+        await a.WaitForAsync<SpawnCharacter>(sp => sp.Vid == other.Vid, Timeout, ct);
+        await a.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.FAST_ATTACK, TargetVid = (int)other.Vid }, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => player.PositionX > gate), "over the open gate", ct);
+    }
+
+    /// <summary>M5: a place that ends while his quests are not there still counts the wait, at the next entry in the game</summary>
+    [Fact]
+    public async Task APlaceThatEndsWithoutHisQuests_CountsTheWaitAtTheNextEntryAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await NewServerAsync(File(", \"waitMinutes\": 30").Replace("\"minPlayers\": 2", "\"minPlayers\": 1"), clock);
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("semfaz1", "Semfaz1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Semfaz1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("semfaz1", a, "Semfaz1", ct);
+        var inside = (PlayerEntity)server.Player("Semfaz1");
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await server.OnTheTickAsync(() =>
+        {
+            inside.Quests.Remove(typeof(DungeonQuest).FullName!);
+            inside.LeaveByWill(0);
+        });
+        await server.FollowWarpAsync("semfaz1", a, "Semfaz1", ct);
+
+        var now = (int)(clock.GetUtcNow().ToUnixTimeSeconds() / 60);
+        (await server.ReadAsync(() => ((PlayerEntity)server.Player("Semfaz1")).QuestOf("dungeon").State.GetFlag("in.boss_cave"))).Should().BeInRange(now - 1, now);
+    }
+
+    /// <summary>M5: a lost connection inside the time of the absent is no leaving: he is back in his copy and the wait is not counted again</summary>
+    [Fact]
+    public async Task ARelogInsideTheAbsentTime_DoesNotBeginTheWaitAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await NewServerAsync(File(", \"waitMinutes\": 30").Replace("\"minPlayers\": 2", "\"minPlayers\": 1"), clock);
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("volta1", "Volta1", ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Volta1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("volta1", a, "Volta1", ct);
+        static int Saved(PlayerEntity p) => p.QuestOf("dungeon").State.GetFlag("in.boss_cave");
+        var (up, copy) = await server.ReadAsync(() => (Saved((PlayerEntity)server.Player("Volta1")), ((PlayerEntity)server.Player("Volta1")).SpawnedOn));
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await a.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("volta1", ct);
+        var (again, _) = await server.EnterGameAsync("volta1", "Volta1", ct);
+        await using var _again = again;
+
+        var back = (PlayerEntity)server.Player("Volta1");
+        var (saved, on) = await server.ReadAsync(() => (Saved(back), back.SpawnedOn));
+        on.Should().BeSameAs(copy);
+        saved.Should().Be(up, "the wait still runs from going up");
+    }
+
+    /// <summary>M7: helpers come from the first blow on, next to the boss, never more than the limit; past the number the file says they give nothing; they end with him</summary>
+    [Fact]
+    public async Task HelpersRoundABoss_AreReplacedPayUpToTheLimitAndEndWithHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string File = """
+            {
+              "id": "boss_cave", "map": "metin2_map_a1",
+              "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+              "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+              "timeLimitSeconds": 600,
+              "phases": [
+                { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 9902, "x": 815, "y": 800 } ],
+                  "waves": { "spawn": [ { "monster": 101 } ], "everySeconds": 5, "maxAlive": 2, "around": 9902, "experienceFor": 2 }, "until": { "killed": 9902 } }
+              ]
+            }
+            """;
+        var clock = new LineClock();
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File },
+            Copies = [Risen],
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("ajuda1", "Ajuda1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Ajuda1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("ajuda1", a, "Ajuda1", ct);
+        var player = (PlayerEntity)server.Player("Ajuda1");
+        var (_, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 1 }), "the boss", ct);
+        var boss = await server.ReadAsync(() => run.AliveMonsters.Single());
+
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await server.OnTheTickAsync(() => { });
+        (await server.ReadAsync(() => run.Alive)).Should().Be(1, "nobody comes before the boss is hurt");
+
+        await server.OnTheTickAsync(() => boss.Damage(player, EDamageType.NORMAL, 1));
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.Alive == 2), "the first helper", ct);
+        (await server.ReadAsync(() => Math.Abs(run.AliveMonsters.Single(m => m != boss).PositionX - boss.PositionX))).Should().BeLessThan(1500);
+
+        var given = new List<bool>();
+        for (var n = 0; n < 3; n++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(6));
+            await server.OnTheTickAsync(() => { });
+            (await server.ReadAsync(() => run.Alive)).Should().Be(2, "the field is full");
+            given.Add(await server.ReadAsync(() =>
+            {
+                var before = player.GetPoint(EPoint.EXPERIENCE);
+                run.AliveMonsters.Single(m => m != boss).Damage(player, EDamageType.NORMAL, 1_000_000);
+                return player.GetPoint(EPoint.EXPERIENCE) > before;
+            }));
+            clock.Advance(TimeSpan.FromSeconds(6));
+            await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.Alive == 2), "the next helper", ct);
+        }
+
+        given.Should().Equal(true, true, false);
+        await server.OnTheTickAsync(() => boss.Damage(player, EDamageType.NORMAL, 1_000_000));
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Now: DungeonRun.Stage.Won, Alive: 0 }), "the end", ct);
+    }
+
+    /// <summary>The clock of a machine that booted a second ago, as of a new runner: what reads "long ago" as zero is not long ago there</summary>
+    private sealed class YoungClock : TimeProvider
+    {
+        private readonly long _boot = TimeProvider.System.GetTimestamp();
+
+        public override long GetTimestamp() => base.GetTimestamp() - _boot + TimestampFrequency;
+    }
+
+    /// <summary>M7 with M1: a helper that gets up again was paid for at its first death: experienceFor limits what is paid</summary>
+    [Fact]
+    public async Task AHelperThatGetsUpAgain_PaysOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string Cave = """
+            {
+              "id": "boss_cave", "map": "metin2_map_a1",
+              "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+              "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+              "timeLimitSeconds": 600, "rises": { "101": 21113 },
+              "phases": [
+                { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 9902, "x": 815, "y": 800 } ],
+                  "waves": { "spawn": [ { "monster": 101 } ], "everySeconds": 600, "maxAlive": 2, "around": 9902, "experienceFor": 5 }, "until": { "killed": 9902 } }
+              ]
+            }
+            """;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = Cave },
+            Copies = [Risen, TestServer.GateMonster],
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(new YoungClock()), // the first helpers come at once however young the clock
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("repete1", "Repete1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Repete1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("repete1", a, "Repete1", ct);
+        var player = (PlayerEntity)server.Player("Repete1");
+        var (_, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 1 }), "the boss", ct);
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single().Damage(player, EDamageType.NORMAL, 1));
+
+        async Task<bool> KillAsync(uint vnum)
+        {
+            await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.AliveMonsters.Any(m => m.Proto.Id == vnum && !m.Dead)), "the helper", ct);
+            return await server.ReadAsync(() =>
+            {
+                var before = player.GetPoint(EPoint.EXPERIENCE);
+                run.AliveMonsters.Single(m => m.Proto.Id == vnum).Damage(player, EDamageType.NORMAL, 1_000_000);
+                return player.GetPoint(EPoint.EXPERIENCE) > before;
+            });
+        }
+
+        (await KillAsync(101)).Should().BeTrue("the helper is within experienceFor");
+        (await KillAsync(TestServer.GateMonster)).Should().BeFalse("got up again: paid for already");
     }
 }

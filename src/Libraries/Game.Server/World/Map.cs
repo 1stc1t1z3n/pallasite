@@ -1518,6 +1518,8 @@ public class Map : IMap, IMovementTerrain
         return _attributes?.GetAttributesAt(coords).HasAnyFlags(flags) ?? false;
     }
 
+    bool IMovementTerrain.Closed(int fromX, int fromY, int toX, int toY) => Rules?.Closed(fromX, fromY, toX, toY) ?? false;
+
     bool IMovementTerrain.IsWalkable(int x, int y) =>
         IsPositionInside(x, y) &&
         !IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.BLOCK | EMapAttributes.OBJECT);
