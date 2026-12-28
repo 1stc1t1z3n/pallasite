@@ -52,7 +52,7 @@ The number and the ground above are only an example of the shape; the cost is th
 |`yang`, `materials`|Taken from the owner's own bag; every material has to be an item of the server|
 |`group`|A plot holds one building of each group. Left out: a decoration; a plot takes 60 of them (`Game:GuildLand:MaxDecorations`, 0 to 500)|
 |`needsGroup`|A group that has to stand on the plot first|
-|`altarLevel`|Not read yet|
+|`altarLevel`|1 to 3 for an altar of power, else left out. The guild takes 6, 12 or 18 members on top of the 30 + 2 for each level while it stands. A level is asked with the build mode like any building and takes the lower one's place, one level at a time, and only after a guild level gained since the last step (no wait from guild level 20). Pulling it down or losing the plot expels nobody; nobody joins above the limit|
 |`walls`|The pieces of the building nobody walks through: a list of `left`, `back`, `right`, `front` as in `ground`, each inside it (a side may be negative) and at least 100 cm wide and deep, or it could be walked across. The ground is blocked in squares of 50 cm, every square a piece touches. It has to be the shape the client itself blocks. Left out: the building is no wall|
 |`turnX`, `turnY`|The two turns the client does not let the player choose|
 |`players`|Whether a player may ask for it; `false` when left out|

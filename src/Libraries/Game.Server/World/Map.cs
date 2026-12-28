@@ -1597,6 +1597,9 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
+    /// <summary>The ground of the map files alone, without the walls of buildings</summary>
+    internal bool IsMapAttr(Coordinates coords, EMapAttributes flags) => _attributes?.GetAttributesAt(coords).HasAnyFlags(flags) ?? false;
+
     /// <summary>
     /// Where two walls touch at one corner of the squares only, a step too short to be looked at slips between them: the squares round that corner,
     /// two each way, are blocked too

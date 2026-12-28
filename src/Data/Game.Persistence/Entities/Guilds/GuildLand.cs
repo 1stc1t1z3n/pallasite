@@ -23,6 +23,8 @@ public class GuildLand
 
     public Guild Guild { get; set; } = null!;
 
+    public ICollection<GuildBuilding> Buildings { get; } = [];
+
     internal static void Configure(EntityTypeBuilder<GuildLand> builder)
     {
         builder.HasKey(x => x.PlotId);

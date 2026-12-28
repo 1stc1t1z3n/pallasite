@@ -5,6 +5,7 @@ using Pallasite.API.Game.Types.Monsters;
 using Pallasite.HeadlessClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
@@ -37,8 +38,16 @@ public sealed partial class GuildLandTests
             "ground": { "left": 200, "back": 200, "right": 200, "front": 200 } },
           { "number": {{Big}}, "players": true, "yang": 0, "ground": { "left": 800, "back": 800, "right": 800, "front": 800 } },
           { "number": {{Stone}}, "players": true, "yang": {{Cost}}, "ground": { "left": 100, "back": 100, "right": 100, "front": 100 } },
-          { "number": {{NotForPlayers}}, "yang": 0, "ground": { "left": 100, "back": 100, "right": 100, "front": 100 } }
+          { "number": {{NotForPlayers}}, "yang": 0, "ground": { "left": 100, "back": 100, "right": 100, "front": 100 } },
+          {{Altar(1)}}, {{Altar(2)}}, {{Altar(3)}}
         ] }
+        """;
+
+    private const uint AltarOne = 14101;
+
+    private static string Altar(int level) => $$"""
+        { "number": {{AltarOne - 1 + level}}, "group": "altar", "altarLevel": {{level}}, "players": true, "yang": 0,
+          "ground": { "left": 100, "back": 100, "right": 100, "front": 100 }, "walls": [{ "left": 60, "back": 60, "right": 60, "front": 60 }] }
         """;
 
     // centimetres from the map's corner: plot 1 goes from 60000 to 62000 each way
@@ -506,6 +515,102 @@ public sealed partial class GuildLandTests
         await using var back = await ArriveAgainAsync(server, "Passante", ct);
 
         back.Player.PositionX.Should().Be(x, "a building nobody knows moves nobody");
+    }
+
+    [Fact]
+    public async Task TheAltarRaisesTheMemberLimit_OneStepForEachLevelOfTheGuild_AndNobodyIsExpelledWithoutItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Altar", ct);
+        var guild = owner.Player.Player.GuildId!.Value;
+        Task WindowSaysAsync(int limit) => server.WaitOnTheTickAsync(() => owner.Player.Guild?.MaxMemberCount == limit, $"the window says {limit}", ct);
+        async Task SetAsync(byte level)
+        {
+            using var scope = server.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.Where(x => x.Id == guild)
+                .ExecuteUpdateAsync(x => x.SetProperty(g => g.Level, level), ct);
+        }
+
+        await AskAsync(owner, Line(AltarOne + 1), Texts.Lands.AltarOneByOne, ct);
+        await AskAsync(owner, Line(AltarOne), Texts.Lands.Built, ct);
+        await WindowSaysAsync(32 + 6);
+        await AskAsync(owner, Line(AltarOne), Texts.Lands.AlreadyBuilt, ct);
+        await AskAsync(owner, Line(AltarOne + 1), Texts.Lands.AltarNeedsLevel, ct);
+
+        await SetAsync(2);
+        await AskAsync(owner, Line(AltarOne + 1), Texts.Lands.Built, ct); // where the lower one stands, its walls in the way of nothing
+        await WindowSaysAsync(34 + 12);
+        (await BuiltAsync(server)).Should().Equal((AltarOne + 1, 0));
+        await AskAsync(owner, Line(AltarOne + 2), Texts.Lands.AltarNeedsLevel, ct);
+
+        // the limit is asked as a member is added: 45 members take one more, 46 take none
+        (await JoinUpToAsync(server, guild, 46, ct)).Should().Be(46);
+        uint altar = 0;
+        await server.OnTheTickAsync(() => altar = owner.Player.NearbyEntities.Single(e => e is BuildingEntity).Vid);
+        await Task.Delay(1100, ct);
+        await PullAsync(owner, altar, ct);
+        await WindowSaysAsync(34);
+        using (var scope = server.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.CountAsync(x => x.GuildId == guild, ct)).Should().Be(46);
+        }
+
+        (await JoinUpToAsync(server, guild, 47, ct)).Should().Be(46, "nobody joins above the limit");
+
+        // pulled down and built again, the step is still the guild's: not without a level, except at the highest one
+        await AskAsync(owner, Line(AltarOne), Texts.Lands.AltarNeedsLevel, ct);
+        await SetAsync(20);
+        await AskAsync(owner, Line(AltarOne), Texts.Lands.Built, ct);
+        await AskAsync(owner, Line(AltarOne + 1), Texts.Lands.Built, ct);
+        await AskAsync(owner, Line(AltarOne + 2), Texts.Lands.Built, ct);
+        await WindowSaysAsync(70 + 18);
+
+        // the plot goes: the altar with it, and the limit
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            await db.GuildLands.Where(x => x.GuildId == guild).ExecuteDeleteAsync(ct);
+            var after = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByIdAsync(guild, ct);
+            (after!.MaxMemberCount, after.Members.Length).Should().Be(((ushort)70, 46));
+        }
+    }
+
+    [Fact]
+    public async Task AStepOfTheAltarTakenWhileThisOneIsWrittenRefusesItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Degrau", ct);
+
+        await using var holder = await HoldAsync(server, ct);
+        await SayAsync(owner, Line(AltarOne), ct);
+        await Task.Delay(1000, ct); // the tick has said yes and the write waits
+        await RunAsync(holder, "UPDATE Guilds SET AltarStepLevel = Level", ct); // the step of this level is taken meanwhile
+        await RunAsync(holder, "COMMIT", ct);
+
+        await HearsAsync(owner, Pt(Texts.Lands.BuildTryAgain), ct);
+        (await BuiltAsync(server)).Should().BeEmpty();
+    }
+
+    /// <summary>New characters join the guild until it has <paramref name="members"/> or takes no more; how many it has then</summary>
+    private static async Task<int> JoinUpToAsync(TestServer server, uint guild, int members, CancellationToken ct)
+    {
+        using var scope = server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var manager = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        var count = await db.GuildMembers.CountAsync(x => x.GuildId == guild, ct);
+        while (count < members)
+        {
+            var one = await db.Players.AsNoTracking().OrderByDescending(x => x.Id).FirstAsync(ct);
+            (one.Id, one.Name, one.GuildId, one.AccountId) = (one.Id + 1, $"Vaga{one.Id + 1}", null, Guid.NewGuid());
+            db.Players.Add(one);
+            await db.SaveChangesAsync(ct);
+            if (!await manager.AddMemberAsync(guild, one.Id, GuildConstants.DEFAULT_JOIN_RANK, ct)) break;
+            count++;
+        }
+
+        return count;
     }
 
     private static Task AppearAsync(TestServer server, GuildBuilding row, CancellationToken ct) => server.OnTheTickAsync(async () =>
