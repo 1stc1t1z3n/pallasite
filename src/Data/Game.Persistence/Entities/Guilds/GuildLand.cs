@@ -24,6 +24,9 @@ public class GuildLand
     /// <summary>The last day <see cref="IdleDays"/> was counted or set to 0 (<see cref="DayOf"/>): a day counts once, restarts or not</summary>
     public int CountedDay { get; set; }
 
+    /// <summary>A day counted further from today than this is not counted on, but set to today (<see cref="ResyncAsync"/>)</summary>
+    public const int NearDays = 2;
+
     public static int DayOf(DateTime utc) => DateOnly.FromDateTime(utc).DayNumber;
 
     /// <summary>A member of <paramref name="guildId"/> entered the game: the count starts again. Nothing for a guild with no plot</summary>
@@ -36,14 +39,15 @@ public class GuildLand
     }
 
     /// <summary>
-    /// A day counted that is ahead of today (a clock that was once wrong) would stop the count until the date is reached: it goes back to
-    /// today, without counting. Returns how many rows had one
+    /// A day counted more than <see cref="NearDays"/> days from today, ahead or behind (a long stop, or a clock that was wrong), is set to
+    /// today without counting. With <see cref="CountAsync"/> counting only near days, two processes whose clocks differ do not count at each look:
+    /// the one behind waits for the one ahead, or both only set the day. Returns how many rows were set
     /// </summary>
-    public static Task<int> ResetAheadAsync(GameDbContext db, IReadOnlyList<uint> plots, DateTime now, CancellationToken token)
+    public static Task<int> ResyncAsync(GameDbContext db, IReadOnlyList<uint> plots, DateTime now, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(db);
         var today = DayOf(now);
-        return db.GuildLands.Where(x => plots.Contains(x.PlotId) && x.CountedDay > today)
+        return db.GuildLands.Where(x => plots.Contains(x.PlotId) && (x.CountedDay > today + NearDays || x.CountedDay < today - NearDays))
             .ExecuteUpdateAsync(x => x.SetProperty(l => l.CountedDay, today), token);
     }
 
@@ -56,7 +60,7 @@ public class GuildLand
     {
         ArgumentNullException.ThrowIfNull(db);
         var today = DayOf(now);
-        await db.GuildLands.Where(x => plots.Contains(x.PlotId) && x.CountedDay < today)
+        await db.GuildLands.Where(x => plots.Contains(x.PlotId) && x.CountedDay < today && x.CountedDay >= today - NearDays)
             .ExecuteUpdateAsync(x => x.SetProperty(l => l.IdleDays, l => l.IdleDays + 1).SetProperty(l => l.CountedDay, today), token);
         var idle = await db.GuildLands.AsNoTracking().Where(x => plots.Contains(x.PlotId) && x.IdleDays >= days)
             .Select(x => new { x.PlotId, x.GuildId }).ToListAsync(token);

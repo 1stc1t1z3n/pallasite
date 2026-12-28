@@ -73,7 +73,8 @@ public sealed partial class GuildLandTests
 
         clock.Days(200);
         await server.RestartAsync(); // the start counts
-        (await PlotAsync(server)).Should().Be((2, 1), "a stopped realm does not count, and a restart does not count again or anew");
+        (await PlotAsync(server)).Should().Be((1, 1), "a stopped realm does not count, and a restart does not count again or anew");
+        clock.Days(1);
         await PassAsync(server);
         (await PlotAsync(server)).Should().Be((2, 1));
 
@@ -162,6 +163,8 @@ public sealed partial class GuildLandTests
         (await CountOfAsync(server)).Should().Be((2, Today()));
 
         // the login is written once a day: a second entry the same day sends nothing
+        var lands = server.Services.GetRequiredService<LandService>();
+        var writes = lands.LoginWrites;
         var (first, _) = await server.EnterGameAsync("sempre", "Sempre", ct);
         await using (first)
         {
@@ -169,13 +172,84 @@ public sealed partial class GuildLandTests
         }
 
         await server.WaitForTheSessionToEndAsync("sempre", ct);
-        await SetCountAsync(server, 2, Today());
         var (second, _) = await server.EnterGameAsync("sempre", "Sempre", ct);
         await using (second)
         {
-            await second.SyncAsync(ct);
-            (await CountOfAsync(server)).Should().Be((2, Today()), "this process wrote this day's login already");
+            var after = 0;
+            await server.OnTheTickAsync(() => after = lands.LoginWrites);
+            after.Should().Be(writes + 1, "this process wrote this day's login already");
         }
+    }
+
+    /// <summary>
+    /// Six days, two looks a day from each process, the second clock ahead by some days. Once a day at most, never once a look; one day more
+    /// when the process ahead takes over (1 and 2 days), and from 4 days apart the count stands
+    /// </summary>
+    [Theory]
+    [InlineData(0, 6)]
+    [InlineData(1, 7)]
+    [InlineData(2, 7)]
+    [InlineData(3, 6)]
+    [InlineData(4, 1)]
+    [InlineData(1000, 1)]
+    public async Task TwoProcessesWithClocksApart_DoNotCountAtEveryLookAsync(int apart, int counted)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new DayClock();
+        await using var server = await StartAsync(Lands, buildings: Buildings, clock: clock, options: o => o.GuildLand.IdleDays = 0);
+        await using var owner = await ArriveAsync(server, "Relogios", ct, guild: "Horas");
+        await GivePlotAsync(server, owner, clock, ct);
+        using var scope = server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+
+        for (var day = 1; day <= 6; day++)
+        {
+            foreach (var skew in new[] { 0, apart, 0, apart })
+            {
+                var now = clock.Now.UtcDateTime.AddDays(day + skew);
+                await GuildLand.ResyncAsync(db, [1], now, ct);
+                await GuildLand.CountAsync(db, [1], 90, now, ct);
+            }
+        }
+
+        (await CountOfAsync(server)).Idle.Should().Be(counted);
+    }
+
+    /// <summary>The write of one guild's login fails: its plot waits, the others are counted</summary>
+    [Fact]
+    public async Task ALoginThatCannotBeWritten_HoldsItsOwnPlotOnlyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new DayClock();
+        await using var server = await StartAsync(Lands, clock: clock, options: o => o.GuildLand.IdleDays = 3);
+        await using var here = await ArriveAsync(server, "Presente", ct, guild: "Aqui");
+        uint away;
+        await using (var gone = await ArriveAsync(server, "Longinquo", ct, guild: "Fora"))
+        {
+            away = gone.Player.Player.GuildId!.Value;
+        }
+
+        await server.WaitForTheSessionToEndAsync("longinquo", ct);
+        using var scope = server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var day = GuildLand.DayOf(clock.Now.UtcDateTime);
+        foreach (var (plot, guild) in new[] { (1u, here.Player.Player.GuildId!.Value), (2u, away) })
+        {
+            db.GuildLands.Add(new GuildLand
+            {
+                PlotId = plot, GuildId = guild, BoughtAt = clock.Now.UtcDateTime, LastLoginAt = clock.Now.UtcDateTime, CountedDay = day,
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER NoLogin BEFORE UPDATE OF LastLoginAt ON GuildLands BEGIN SELECT RAISE(ABORT, 'test'); END", ct);
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<LandService>().RefreshAsync());
+        clock.Days(1);
+
+        await PassAsync(server);
+
+        var rows = await db.GuildLands.AsNoTracking().OrderBy(x => x.PlotId).Select(x => x.IdleDays).ToListAsync(ct);
+        rows.Should().Equal(0, 1);
     }
 
     /// <summary>The login arrives after the pass read the idle plots and before it deletes: the database calls, in that order</summary>

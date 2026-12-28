@@ -20,10 +20,13 @@ internal sealed partial class LandService
     /// <summary>The login of each guild that this process wrote last: its day and the write</summary>
     private readonly Dictionary<uint, (int Day, Task Write)> _logins = [];
 
-    /// <summary>A member entered the game: written off the tick, on its own</summary>
+    /// <summary>Login writes started by this process</summary>
+    internal int LoginWrites { get; private set; }
+
+    /// <summary>A member of a guild with a plot entered the game: written off the tick, on its own</summary>
     private void LoggedIn(IPlayerEntity player)
     {
-        if (AgentNpc == 0 || player.Player.GuildId is not { } guild) return;
+        if (player.Player.GuildId is not { } guild || !_owners.Values.Any(x => x.Guild == guild)) return;
         GameEventManager.RunWithoutWaiting(WriteLoginAsync(guild), logger);
     }
 
@@ -42,6 +45,7 @@ internal sealed partial class LandService
             await GuildLand.LoginAsync(scope.ServiceProvider.GetRequiredService<GameDbContext>(), guild, now, CancellationToken.None);
         });
         _logins[guild] = (today, write);
+        LoginWrites++;
         return write;
     }
 
@@ -54,7 +58,8 @@ internal sealed partial class LandService
         var days = services.GetRequiredService<IOptions<GameOptions>>().Value.GuildLand.IdleDays;
         if (days == 0 || _world is null) return;
         // any plot's guild, also one of a map that another process runs: only this process sees these members
-        var here = _owners.Values.Select(x => x.Guild).Where(x => _world.GetGuildMembers(x).Any()).Select(WriteLoginAsync).ToList();
+        var here = _owners.Where(x => _world.GetGuildMembers(x.Value.Guild).Any())
+            .Select(x => (Plot: x.Key, Write: WriteLoginAsync(x.Value.Guild))).ToList();
         var mine = _plots.Values.Where(x => RealMap(x.Map!) is not null).Select(x => x.Id).ToList();
 
         var now = UtcNow;
@@ -71,17 +76,33 @@ internal sealed partial class LandService
     }
 
     /// <summary>Off the tick. The plots that had the days, lost now or not</summary>
-    private async Task<List<(uint Plot, uint Guild)>> LoseIdleAsync(List<Task> logins, List<uint> mine, int days, DateTime now)
+    private async Task<List<(uint Plot, uint Guild)>> LoseIdleAsync(List<(uint Plot, Task Write)> logins, List<uint> mine, int days, DateTime now)
     {
         var idle = new List<(uint Plot, uint Guild)>();
         try
         {
-            await Task.WhenAll(logins); // a member in the game is written before anything is counted
+            Exception? failed = null;
+            foreach (var (plot, write) in logins) // a member in the game is written before anything is counted
+            {
+                try
+                {
+#pragma warning disable VSTHRD003 // started on the tick by this service; this runs off it
+                    await write;
+#pragma warning restore VSTHRD003
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    mine.Remove(plot); // not counted nor lost in this pass, the others are
+                    failed = e;
+                }
+            }
+
+            if (failed is not null) logger.LogWarning(failed, "Guild land: a login could not be written: its plot is left for the next pass");
             if (mine.Count == 0) return idle;
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-            var ahead = await GuildLand.ResetAheadAsync(db, mine, now, CancellationToken.None);
-            if (ahead > 0) logger.LogWarning("Guild land: {Count} plots had a day counted ahead of today (was the clock wrong?): set to today", ahead);
+            var far = await GuildLand.ResyncAsync(db, mine, now, CancellationToken.None);
+            if (far > 0) logger.LogWarning("Guild land: {Count} plots had a day counted far from today (a long stop, or a wrong clock): set to today, not counted", far);
             idle = await GuildLand.CountAsync(db, mine, days, now, CancellationToken.None);
             foreach (var (plot, guild) in idle)
             {
