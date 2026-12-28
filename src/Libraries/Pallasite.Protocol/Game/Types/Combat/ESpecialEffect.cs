@@ -4,6 +4,12 @@ namespace Pallasite.API.Game.Types.Combat;
 public enum ESpecialEffect : byte
 {
     NONE = 0,
+
+    /// <summary>The red glow: life given back at once, or a horse fed</summary>
+    HP_RESTORED = 1,
+
+    /// <summary>The blue glow: spirit given back at once</summary>
+    SP_RESTORED = 2,
     CRITICAL = 5,
     PENETRATE = 6,
 

@@ -18,7 +18,7 @@ internal class CommandManager : ICommandManager, ILoadable
 {
     private readonly ILogger<CommandManager> _logger;
     private readonly ICacheManager _cacheManager;
-    private readonly SortedDictionary<string, CommandDescriptor> _commandHandlers = new();
+    private readonly SortedDictionary<string, CommandDescriptor> _commandHandlers = new(StringComparer.OrdinalIgnoreCase); // the client sends some names with capitals
     public Dictionary<Guid, PermissionGroup> Groups { get; } = new();
 
     private readonly IServiceProvider _serviceProvider;
@@ -137,7 +137,8 @@ internal class CommandManager : ICommandManager, ILoadable
 
     public bool CanUseCommand(IPlayerEntity player, string cmd)
     {
-        if (_commandHandlers[cmd].BypassPerm)
+        var command = _commandHandlers[cmd];
+        if (command.BypassPerm)
         {
             return true;
         }
@@ -148,7 +149,7 @@ internal class CommandManager : ICommandManager, ILoadable
             {
                 return true;
             }
-            else if (HavePerm(group, cmd))
+            else if (HavePerm(group, command.Command)) // the name as it is registered, not as it was typed
             {
                 return true;
             }

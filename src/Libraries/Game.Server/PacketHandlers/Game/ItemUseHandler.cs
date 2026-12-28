@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Skills;
@@ -611,6 +612,9 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                     player.Health = Math.Max(1, player.Health - gaveHp);
                     player.Mana = Math.Max(0, player.Mana - gaveSp);
                 });
+            // the glow is for what was given back at once: a potion that heals over time has none
+            if (gaveHp > 0) player.SendSpecialEffect(ESpecialEffect.HP_RESTORED);
+            if (gaveSp > 0) player.SendSpecialEffect(ESpecialEffect.SP_RESTORED);
         }
         else
         {

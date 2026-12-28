@@ -40,7 +40,7 @@ its own handler takes over while it is on.
 |---|---|---|---|---|---|
 | 1 | 0x01 | login | - | Skipped by size | Login of the original auth protocol; the auth server defines 0x6D and 0x6F. |
 | 2 | 0x02 | attack | Attack | Handled |  |
-| 3 | 0x03 | chat | ChatIncoming | Handled |  |
+| 3 | 0x03 | chat | ChatIncoming | Handled | A line of the kind talk that starts with `/` is a command; the case of its name does not matter. |
 | 4 | 0x04 | player create | CreateCharacter | Handled |  |
 | 5 | 0x05 | player destroy | DeleteCharacter | Handled |  |
 | 6 | 0x06 | player select | SelectCharacter | Handled |  |
@@ -60,19 +60,20 @@ its own handler takes over while it is on.
 | 21 | 0x15 | item destroy | ItemDestroy | Handled |  |
 | 26 | 0x1A | on click | ClickNpc | Handled |  |
 | 27 | 0x1B | exchange | ExchangeRequest | Handled |  |
-| 28 | 0x1C | character position | CharacterPosition | Handled |  |
+| 28 | 0x1C | character position | CharacterPosition | Read, nothing | the client says that the figure sat down or stood up |
 | 29 | 0x1D | script answer | QuestAnswer | Handled |  |
 | 30 | 0x1E | quest input string | QuestInputString | Handled |  |
 | 31 | 0x1F | quest confirm | QuestConfirmAnswer | Read, nothing | feature not built yet |
 | 41 | 0x29 | pvp | - | Closes the connection | Nothing in the client sends it. |
-| 50 | 0x32 | shop | ShopBuy (sub 0x01), ShopClose (sub 0x00), ShopSell (sub 0x03), ShopSellOne (sub 0x02) | Handled | sub header 0x02 read, nothing |
+| 50 | 0x32 | shop | ShopBuy (sub 0x01), ShopClose (sub 0x00), ShopSell (sub 0x03), ShopSellOne (sub 0x02) | Handled | sub header 0x02 read, nothing: the client sells with 0x03 |
 | 51 | 0x33 | fly targeting | FlyTargeting | Handled |  |
 | 52 | 0x34 | use skill | PlayerUseSkill | Handled |  |
 | 53 | 0x35 | add fly targeting | AddFlyTargeting | Handled |  |
 | 54 | 0x36 | shoot | Shoot | Handled |  |
 | 55 | 0x37 | myshop | MyShopBuild | Handled: opens a private shop (`docs/design/private-shops.md`) | - |
 | 60 | 0x3C | item use to item | ItemUseToItem | Handled |  |
-| 61 | 0x3D | target | TargetChange | Handled |  |
+| 59 | 0x3B | target info load | TargetInfoLoad | Handled | the client asks what the chosen monster can drop |
+| 61 | 0x3D | target | TargetChange | Handled | Vid 0 lets the target go: answered with an empty `SetTarget` (vid 0, 0 %), and with nothing when there was no target. |
 | 65 | 0x41 | warp | WarpRequest | Read, nothing | feature not built yet |
 | 66 | 0x42 | script button | ScriptButton | Handled |  |
 | 67 | 0x43 | messenger | MessengerAddByName (sub 0x01), MessengerAddByVid (sub 0x00), MessengerRemove (sub 0x02) | Handled (S2-61) | The friends list, see [friends.md](friends.md) |
@@ -82,8 +83,8 @@ its own handler takes over while it is on.
 | 72 | 0x48 | party invite | PartyInviteRequest | Handled |  |
 | 73 | 0x49 | party invite answer | PartyInviteAnswer | Handled |  |
 | 74 | 0x4A | party remove | PartyLeave | Handled |  |
-| 75 | 0x4B | party set state | PartySetState | Read, nothing | feature not built yet |
-| 76 | 0x4C | party use skill | PartyUseSkill | Read, nothing | feature not built yet |
+| 75 | 0x4B | party set state | PartySetState | Handled | the role of a member; [party-roles.md](party-roles.md) |
+| 76 | 0x4C | party use skill | PartyUseSkill | Handled | skill 2 calls a member; skill 1 (the healing) is not built, on purpose; [party-roles.md](party-roles.md) |
 | 77 | 0x4D | safebox item move | SafeboxItemMove | Handled (S2-60) | `StorageHandlers`: a move inside the storage |
 | 78 | 0x4E | party parameter | PartyParameterIn | Handled |  |
 | 80 | 0x50 | guild | GuildChangeMemberGrade (sub 0x08), GuildChargeGsp (sub 0x0C), GuildDepositMoney (sub 0x0D), GuildExperienceInvestPacket (sub 0x04), GuildInviteIncoming (sub 0x00), GuildInviteResponse (sub 0x0B), GuildMemberMakeLeaderPacket (sub 0x0A), GuildNewsAddPacket (sub 0x05), GuildNewsDelete (sub 0x06), GuildRankChangePacket (sub 0x03), GuildRefreshComments (sub 0x07), GuildRemoveMemberRequest (sub 0x01), GuildRenameRank (sub 0x02), GuildUseSkill (sub 0x09), GuildWithdrawMoney (sub 0x0E) | Handled | sub header 0x01 expels a member and 0x08 changes a rank; 0x0D, 0x0E read, nothing; 0x09 casts a guild skill and 0x0C refills the spirit |
@@ -92,20 +93,20 @@ its own handler takes over while it is on.
 | 83 | 0x53 | give item | ItemGive | Handled |  |
 | 90 | 0x5A | empire | Empire | Handled |  |
 | 96 | 0x60 | refine | RefineRequest | Handled |  |
-| 100 | 0x64 | mark login | - | Skipped by size | Guild mark connection (not the game phase). |
-| 101 | 0x65 | mark crclist | - | Skipped by size | Guild mark connection. |
-| 102 | 0x66 | mark upload | - | Skipped by size | Guild mark connection. |
+| 100 | 0x64 | mark login | MarkLogin | Handled | Guild mark connection (not the game phase). |
+| 101 | 0x65 | mark crclist | MarkSheetRequest | Handled | Guild mark connection: the blocks of a sheet that changed. |
+| 102 | 0x66 | mark upload | MarkUpload | Handled | Guild mark connection. |
 | 103 | 0x67 | crc report | - | Closes the connection | The function that builds it is never called. |
-| 104 | 0x68 | mark idxlist | - | Skipped by size | Guild mark connection. |
-| 105 | 0x69 | hack | HackCheck | Handled |  |
+| 104 | 0x68 | mark idxlist | MarkIndexRequest | Handled | Guild mark connection: which guild has which mark. |
+| 105 | 0x69 | hack | HackCheck | Read, nothing |  |
 | 106 | 0x6A | change name | ChangeNameRequest | Read, nothing | feature not built yet |
 | 107 | 0x6B | sms | - | Closes the connection | Mobile message of the original; the messenger window sends the chat command /mobile instead. |
 | 108 | 0x6C | china matrix card | - | Closes the connection | Matrix card of a foreign login, only after a server request we never make. |
 | 109 | 0x6D | login2 | TokenLogin | Handled |  |
 | 110 | 0x6E | dungeon | - | Closes the connection | Nothing in the client sends it (the dungeon packets flow server to client). |
 | 111 | 0x6F | login3 | LoginRequest | Skipped by size | Auth server login. |
-| 112 | 0x70 | guild symbol upload | GuildSymbolUpload | Read, nothing | feature not built yet |
-| 113 | 0x71 | guild symbol crc | - | Skipped by size | Guild mark connection: symbol checksum. |
+| 112 | 0x70 | guild symbol upload | GuildSymbolUpload | Handled | Guild mark connection; read and ignored on the connection of the game. |
+| 113 | 0x71 | guild symbol crc | GuildSymbolRequest | Handled | Guild mark connection: the symbol, when the one the client has is another. |
 | 114 | 0x72 | script select item | ScriptSelectItem | Handled | The bag place picked in a quest dialogue (`[SELECT_ITEM]`). |
 | 115 | 0x73 | login4 | - | Closes the connection | Foreign login variant; no sender in the client. |
 | 116 | 0x74 | login5 openid | - | Skipped by size | OpenID login, not used. |
@@ -115,6 +116,7 @@ its own handler takes over while it is on.
 | 204 | 0xCC | xtrap ack | - | Closes the connection | Answer to an XTrap request; the server never sends the request. |
 | 205 | 0xCD | dragon soul refine | DragonSoulRefineRequest | Read, nothing | feature not built yet |
 | 206 | 0xCE | state checker | StateCheckPacket | Handled |  |
+| 211 | 0xD3 | sash | SashRequest | Handled | the window of the sashes: opens, places and ends |
 | 216 | 0xD8 | private shop search | PrivateShopSearch | Read, one text | "not available yet" (PT/EN) |
 | 217 | 0xD9 | private shop search close | PrivateShopSearchClose | Read, nothing | nothing to close |
 | 218 | 0xDA | private shop search buy item | PrivateShopSearchBuy | Read, one text | "not available yet" (PT/EN) |
@@ -152,6 +154,25 @@ closes the connection like any unknown header.
 | `GuildRemoveMemberRequest` 0x50/1, `GuildChangeMemberGrade` 0x50/8, `GuildUseSkill` 0x50/9, `GuildChargeGsp` 0x50/12, `GuildDepositMoney` 0x50/13, `GuildWithdrawMoney` 0x50/14 | pid (u32) [+ grade u8]; skill id and target vid (u32 each); points of spirit (0x0C) or money (u32) |
 
 Each class names the matching original packet (TPacketCG... or TPacketGC..., with its number) and its layout in words in its XML comment, and `ClientPacketTests` checks its bytes one by one.
+
+## What the client shows only when the server says it
+
+Small answers of the server, each in a packet the original client knows. A test checks the bytes of each (`OriginalPacketSizeTests`), and `E2E/SmallAnswersTests` the
+moment and who gets it.
+
+| What | Packet | Fields | To |
+|---|---|---|---|
+| A level gained by experience | `CharacterPointChange` 0x11, two of them for each level | vid; type 25 (quarters), amount 0, value 0; then type 1 (level), amount 1, value the new level | him and those near |
+| A quarter of a level | `CharacterPointChange` 0x11, one for each quarter | vid; type 25, amount 1, value 1, 2 or 3 | him and those near |
+| A level given (staff) | `CharacterPointChange` 0x11 | vid; type 1, amount the levels given, value the new level | him |
+| Yang picked up, or straight to the purse | `CharacterPointChange` 0x11 | vid; type 11 (yang), amount what was gained, value the new total | who gained it |
+| A target let go | `SetTarget` 0x3F | vid 0, 0 % | who let it go |
+| Life given back at once | `SpecialEffect` 0x72 | effect 1 (red), vid | him and those near |
+| Spirit given back at once | `SpecialEffect` 0x72 | effect 2 (blue), vid | him and those near |
+| A horse fed while it is called | `SpecialEffect` 0x72 | effect 1 (red), the vid of the horse | those near the horse, its owner too |
+
+A potion that heals over time has no glow. A speed potion has none either: its look is the lasting mark of its affect, in the affects of the character, which
+those who come later get as well.
 
 ## Packets only a newer client knows
 
