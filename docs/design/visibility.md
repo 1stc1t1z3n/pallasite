@@ -85,6 +85,19 @@ Poison and burning do **not** end it (o). They go on doing damage, and whoever c
 - **Out:** everybody in view gets him again as a player who arrives. Aggressive monsters look again.
 - `PlayerEntity.HideEntity` must **not** be used as it is: it also tells guild members that he is offline.
 
+## The White Flag (70008)
+
+A use of one flag hides him as the stealth skill does: the same affect flag, so everything above holds, his attack or a hit on him ends it, and it is not saved.
+
+| Rule | From |
+|---|---|
+| unseen for some seconds; monsters stop, and only the aggressive ones take him up again | public wikis, German and English, "White Flag" |
+| no bonus to the ambush | the German page (the server's bonus never came from being hidden) |
+| 10 seconds, and 60 before the next flag: the second and first values of the item | ours: no public page gives a number, and the item's values carry no label |
+| refused, and kept: already hidden, in a duel, a match, a guild or kingdom war, with a trade open, and for `Game:Portals:FightSeconds` after a hit between players | ours |
+
+The monsters near forget what he did to them. The wait between two flags is saved with the character: a logout does not end it.
+
 ## After getting up
 A player who gets up in place is **not** hidden: players see him, and the client shows him faded. For
 `Game:Restart:ProtectSeconds` (5; 0 turns it off) no monster takes him as its target: not by sight, not by the hits he gave

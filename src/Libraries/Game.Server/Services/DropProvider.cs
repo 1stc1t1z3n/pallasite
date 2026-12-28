@@ -48,15 +48,17 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     private readonly DropOptions _options;
     private readonly RatesOptions _rates;
     private readonly Features.GameEvents _events;
+    private readonly Periods.EventPeriods? _periods; // none for the tools that only read the tables
     private readonly Random _random; // the DI's Random: SecureRandom in production, a fixed one in tests
 
     public DropProvider(ILogger<DropProvider> logger, IOptions<GameOptions> gameOptions, IItemManager itemManager,
         IParserService parserService, IFileProvider fileProvider, Random random,
-        Features.GameEvents? events = null)
+        Features.GameEvents? events = null, Periods.EventPeriods? periods = null)
     {
         ArgumentNullException.ThrowIfNull(gameOptions);
         _random = random;
         _events = events ?? new Features.GameEvents();
+        _periods = periods;
         _logger = logger;
         _options = gameOptions.Value.Drops;
         _rates = gameOptions.Value.Rates;
@@ -83,7 +85,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         _monsterDrops.Values.SelectMany(g => g.Drops).Select(d => d.ItemProtoId)
             .Concat(_itemDrops.Values.SelectMany(g => g.Drops).Select(d => d.ItemProtoId))
             .Concat(LevelDrops.SelectMany(g => g.Drops).Select(d => d.ItemProtoId))
-            .Concat(CommonDrops.Select(d => d.ItemProtoId)).Concat(EtcDrops.Select(d => d.ItemProtoId));
+            .Concat(CommonDrops.Select(d => d.ItemProtoId)).Concat(EtcDrops.Select(d => d.ItemProtoId))
+            .Concat(_periods?.NamedItems ?? []);
 
     public ImmutableArray<LevelItemGroup> LevelDrops { get; private set; } = ImmutableArray<LevelItemGroup>.Empty;
 
@@ -479,8 +482,20 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         ArgumentNullException.ThrowIfNull(monster);
         var items = new List<ItemInstance>();
 
-        var commonDrops = this.GetPossibleCommonDropsForPlayer(player, monster.Rank);
-        foreach (var drop in commonDrops)
+        foreach (var drop in this.GetPossibleCommonDropsForPlayer(player, monster.Rank))
+        {
+            RollCommon(drop);
+        }
+
+        // what a period that is on adds (Game:Periods): for any rank, by the level of the monster
+        foreach (var drop in _periods?.Drops ?? [])
+        {
+            if (monster.Proto.Level >= drop.MinLevel && monster.Proto.Level <= drop.MaxLevel) RollCommon(drop);
+        }
+
+        return [.. items];
+
+        void RollCommon(CommonDropEntry drop)
         {
             var percent = TableChance(drop.Chance, TableDelta(drop.ItemProtoId, delta, yangDelta));
             var target = _random.Next(1, range + 1);
@@ -498,7 +513,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                 if (itemProto is null)
                 {
                     _logger.LogWarning("Could not find item proto for {ItemProtoId}", drop.ItemProtoId);
-                    continue;
+                    return;
                 }
 
                 _logger.LogDebug("Monster {Name} ({MobProtoId}) dropped an item group ({Item})",
@@ -512,8 +527,6 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                 items.Add(itemInstance);
             }
         }
-
-        return [.. items];
     }
 
     public ImmutableArray<ItemInstance> CalculateDropItemGroupItems(MonsterEntity monster, int delta, int yangDelta, int range)

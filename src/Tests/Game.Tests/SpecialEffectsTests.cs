@@ -65,14 +65,51 @@ public sealed class SpecialEffectsTests
         new() { Name = name, Effect = effect, Percent = percent, Items = items };
 
     [Fact]
-    public void TheOriginalKinds_AreUsedWhenTheListIsEmpty_AndFindTheThreeItems()
+    public void TheOriginalKinds_AreUsedWhenTheListIsEmpty_AndFindTheClassicItems()
     {
         var options = new SpecialItemsOptions();
         options.Problem().Should().BeNull();
         options.Find(70050)!.Value.Effect.Should().Be(SpecialItemEffect.RankByTime);
         options.Find(70051)!.Value.Effect.Should().Be(SpecialItemEffect.RankByKill);
         options.Find(70043)!.Value.Effect.Should().Be(SpecialItemEffect.DropChance);
+        options.Find(72004)!.Value.Kind.Should().Be(options.Find(70043)!.Value.Kind, "one pair of gloves at a time");
+        options.Find(70005)!.Value.Should().Be(options.Find(72003)!.Value);
+        options.Find(72001)!.Value.Percent.Should().Be(50);
+        options.Find(70003)!.Value.Should().Match<(int, SpecialItemEffect Effect, int Percent)>(b => b.Effect == SpecialItemEffect.LeaderBook && b.Percent == 30);
         options.Find(1).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(true, false, 50100u, 7)]
+    [InlineData(true, false, 50105u, 12)]
+    [InlineData(true, false, 50106u, 13)]
+    [InlineData(true, false, 50107u, null)]
+    [InlineData(false, false, 50100u, null)]
+    [InlineData(false, true, 90000u, 8)]
+    [InlineData(true, true, 50100u, null)]
+    public void TheFireworks_AreTheClassicSeven_UnlessAListReplacesThem(bool classic, bool listed, uint item, int? kind)
+    {
+        var options = new SpecialItemsOptions { ClassicItems = classic, Fireworks = listed ? [new(90000, 8)] : [] };
+        options.Problem().Should().BeNull();
+        ((int?)options.FireworkOf(item)).Should().Be(kind);
+    }
+
+    [Theory]
+    [InlineData(0u, 7)]
+    [InlineData(5u, 6)]
+    [InlineData(5u, 14)]
+    public void AFirework_WithNoItemOrAKindTheClientHasNot_FailsTheStart(uint item, byte kind) =>
+        new SpecialItemsOptions { Fireworks = [new(item, kind)] }.Problem().Should().Contain("Game:Special:Fireworks");
+
+    [Fact]
+    public void WithTheClassicItemsOff_AnEmptyListHasNoKind_AndAListStillCounts()
+    {
+        var off = new SpecialItemsOptions { ClassicItems = false };
+        off.Problem().Should().BeNull();
+        off.InUse.Should().BeEmpty();
+        off.Find(70050).Should().BeNull();
+        off.Kinds = [Kind("coin", "YangChance", 0, 71004)];
+        off.Find(71004)!.Value.Effect.Should().Be(SpecialItemEffect.YangChance);
     }
 
     [Fact]

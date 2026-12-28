@@ -235,7 +235,7 @@ public abstract class Quest : IQuest
         var names = new QuestNames(this, files.Names);
         var steps = (Steps ?? []).Select(s => new QuestPageStep((byte)s.Kind, (ushort)Math.Clamp(s.Done, 0, ushort.MaxValue), (ushort)Math.Clamp(s.Total, 1, ushort.MaxValue), s.Arg is null ? Say(s.Key) : Say(s.Key, s.Arg), ""));
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
-        connection.Send(QuestWindow.Build(index, state, page, pages, State.QuestId, level, Say("title"), speaker,
+        connection.Send(QuestWindow.Build(index, state, page, pages, State.QuestId, level, Title, speaker,
             body(names), steps, reward, choose, fits));
     }
 
@@ -297,11 +297,20 @@ public abstract class Quest : IQuest
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
         var left = Left;
         var counter = left is null || Files?.Find(State.QuestId, "counter") is null ? null : Say("counter");
-        connection.Send(new QuestInfo { Index = index, Title = Say("title"), CounterName = counter, CounterValue = counter is null ? null : left });
+        connection.Send(new QuestInfo { Index = index, Title = Title, CounterName = counter, CounterValue = counter is null ? null : left });
     }
 
     private bool _letterShown;
     private int? _letterLeft;
+    private int _letterNumber;
+
+    /// <summary>The client has the line of this quest</summary>
+    private protected bool LetterShown => _letterShown;
+
+    /// <summary>What stands after the title, 0 for nothing. With another number it is another line for the client, so the old one is taken away first</summary>
+    private protected virtual int TitleNumber => 0;
+
+    private protected string Title => TitleNumber is > 0 and var number ? $"{Say("title")} {number}" : Say("title");
 
     /// <summary>Whether this quest has a line in the player's quest page: from its first step to its end (<c>done</c> or none)</summary>
     protected virtual bool HasLetter => State.Name is not ("" or "done");
@@ -395,14 +404,17 @@ public abstract class Quest : IQuest
     /// </summary>
     private protected virtual IReadOnlyList<string>? ArrowReads => null;
 
-    /// <summary>Grows with every change that may move the arrow. The states only count up, so the sum is another one after each</summary>
+    /// <summary>What the hour changes of <see cref="ArrowNpc"/>, for a quest that has <see cref="ArrowReads"/>: another number is a reason to work it out again</summary>
+    private protected virtual byte ArrowClock => 0;
+
+    /// <summary>Another one after every change that may move the arrow. The states only count up, so the sum is another one after each</summary>
     private long ArrowChanges(PlayerEntity player)
     {
         if (ArrowReads is not { } ids) return player.QuestChanges;
         _arrowReads ??= new Quest?[ids.Count];
         long sum = State.Changes;
         for (var i = 0; i < _arrowReads.Length; i++) sum += (_arrowReads[i] ??= QuestOf(ids[i]))?.State.Changes ?? 0;
-        return sum << 2 | (byte)((byte)player.Player.SkillGroup & 3); // the path is no state of a quest, and both the start and a step ask for it
+        return (sum << 8 | ArrowClock) << 2 | (byte)((byte)player.Player.SkillGroup & 3); // the path is no state of a quest, and both the start and a step ask for it
     }
 
     /// <summary>How far inside the view the person must come before the arrow changes over from the place to him: a player at the edge does not flip it every second</summary>
@@ -457,8 +469,14 @@ public abstract class Quest : IQuest
     /// <summary>Runs once a second from the player's tick: the arrow reaches a player who was not on a map when it was first asked for, and changes over with the view</summary>
     internal void TickArrow()
     {
+        SecondPassed();
         if (CountsWhatIsCarried || PanelMoved()) SendLetter(); // the counter follows the bag: nothing tells the quest that an item came or went
         else SendArrow();
+    }
+
+    /// <summary>Once a second while he plays: what ends by the clock</summary>
+    private protected virtual void SecondPassed()
+    {
     }
 
     /// <summary>A line of the panel that follows the clock says something else than the last time this was asked</summary>
@@ -481,18 +499,25 @@ public abstract class Quest : IQuest
             return;
         }
 
+        if (_letterShown && _letterNumber != TitleNumber)
+        {
+            _letterShown = false;
+            connection.Send(new QuestInfo { Index = index, Begin = false });
+        }
+
         var counter = left is null || Files.Find(State.QuestId, "counter") is null ? null : Say("counter");
         if (_letterShown && (left is null || left == _letterLeft)) return; // nothing the page shows has changed
         connection.Send(new QuestInfo
         {
             Index = index,
             Begin = _letterShown ? null : true,
-            Title = _letterShown ? null : Say("title"),
+            Title = _letterShown ? null : Title,
             CounterName = counter,
             CounterValue = counter is null ? null : left,
         });
         _letterShown = true;
         _letterLeft = left;
+        _letterNumber = TitleNumber;
     }
 
     protected void SendScript()
@@ -775,8 +800,18 @@ public abstract class Quest : IQuest
         };
     }
 
-    /// <summary>The experience of a reward for this player: the amount, or the part of what he misses</summary>
-    private protected uint ExperienceOf(Files.RewardDef reward) => reward.PercentOfMissing > 0 && Player is PlayerEntity p ? p.ExperiencePart(reward.PercentOfMissing) : reward.Experience;
+    /// <summary>The experience of a reward for this player: the amount, the part of what he misses, or the part of what a level needs</summary>
+    /// <param name="draw">Between its two numbers, where it has two; else it is the least</param>
+    private protected uint ExperienceOf(Files.RewardDef reward, bool draw = false)
+    {
+        var amount = Drawn(reward.ExperienceFrom, reward.PercentOfMissing > 0 ? (uint)reward.PercentOfMissing : reward.PercentOfLevel > 0 ? (uint)reward.PercentOfLevel : reward.Experience, draw);
+        return Player is not PlayerEntity p ? reward.Experience
+            : reward.PercentOfMissing > 0 ? p.ExperiencePart((int)amount)
+            : reward.PercentOfLevel > 0 ? p.ExperiencePartOf(reward.OfLevel, (int)amount) : amount;
+    }
+
+    /// <param name="least">0 when nothing is drawn</param>
+    private protected uint Drawn(uint least, uint most, bool draw) => least == 0 ? most : draw && Player is PlayerEntity p ? (uint)p.RollInclusive((int)least, (int)most) : least;
 
     private int _taking; // taken by a hand-over that has not left the bag yet: the panel does not count it twice
 

@@ -6,6 +6,7 @@ using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
+using Pallasite.API.Packets.Party;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest;
@@ -1115,6 +1116,293 @@ public sealed class QuestScriptTests
         return new Scene(server, bot, player, captain, guard, ct);
     }
 
+    private static TestServer HuntServer(params (string Id, string Script)[] more) => new()
+    {
+        QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["level_hunts.quest"] = Example("level_hunts") }.Concat(more.Select(x => KeyValuePair.Create($"{x.Id}.quest", x.Script))).ToDictionary(),
+        GameSettings = o => o.Quests.RefuseBadTexts = true,
+        Npcs = [Newcomer.Captain, Newcomer.Guard],
+        Copies = [Wolf],
+    };
+
+    /// <summary>He goes up a level and the line is there; the choice stays over a new login; the levels he passes meanwhile come one after the other</summary>
+    [Fact]
+    public async Task HuntsOfTheLevels_ComeByThemselves_OneAtATimeAsync()
+    {
+        const string Id = "level_hunts";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = HuntServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 2);
+        var characterId = s.Player.Player.Id;
+        await Task.Delay(1500, ct); // longer than the pass that looks at it
+        s.Bot.TryTake<QuestInfo>(q => q.Title?.StartsWith("Caçada", StringComparison.Ordinal) == true, out var early).Should().BeFalse("he is not at level 3");
+
+        await server.OnTheTickAsync(() => s.Player.AddPoint(EPoint.EXPERIENCE, 800)); // what level 2 needs
+        var line = await s.Bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        s.Player.Player.Level.Should().Be(3);
+        line.Title.Should().Be("Caçada 3");
+
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        var offer = await s.ReadAsync();
+        offer.Text.Should().Contain("Escolhe o que queres caçar.");
+        offer.Choices.Should().Equal("3 Cães", "2 Lobos", "Agora não");
+        await s.Bot.AnswerQuestAsync(2, ct);
+        (await s.ReadAsync()).Text.Should().NotBeEmpty();
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Of(Id).State.Name.Should().BeEmpty();
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct); // a no is no end
+        await s.ReadAsync();
+        await s.Bot.AnswerQuestAsync(1, ct);
+        await s.WaitAsync(Id, "hunt_3_wolf");
+        await s.KillAsync(Wolf, 1);
+
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.Flags.Any(f => f is { Key: "killed", Value: 1 }) == true, "the logout saved the hunt", ct);
+        s = await EnterAsync(server, ct, level: 5); // and he has passed the next hunt
+        await using var _ = s.Bot;
+        (await s.Bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct)).Title.Should().Be("Caçada 3");
+        await s.KillAsync(Dog, 3);
+        await server.OnTheTickAsync(() => (s.Of(Id).State.Name, s.Of(Id).State.GetFlag("killed")).Should().Be(("hunt_3_wolf", 1), "he chose the wolves"));
+        await s.KillAsync(Wolf, 1);
+
+        var gold = s.Player.Player.Gold;
+        line = await s.Bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        line.Title.Should().Be("Caçada 4", "it is another line, and the old one is gone");
+        await server.WaitOnTheTickAsync(() => !s.Player.RewardPending, "the prize is written: until then he is busy", ct);
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        (await s.ReadAsync()).Choices.Should().Equal("4 Cães", "3 Lobos", "Agora não");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "hunt_4_dog");
+        await s.KillAsync(Dog, 4);
+        line = await s.Bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        line.Title.Should().Be("Caçada 5");
+        await server.WaitOnTheTickAsync(() => !s.Player.RewardPending, "the prize is written: until then he is busy", ct);
+        s.Player.Player.Gold.Should().BeInRange(gold + 500, gold + 900);
+
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        (await s.ReadAsync()).Choices.Should().HaveCount(2, "one kind, and a no");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "hunt_5_wolf");
+        await s.KillAsync(Wolf, 5);
+        await s.WaitAsync(Id, "done");
+        await s.Bot.WaitForAsync<QuestInfo>(q => q.Index == line.Index && q.Begin == false, Timeout, ct);
+        await server.OnTheTickAsync(() => (s.Of(Id).State.GetFlag("paid_level"), s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count)).Should().Be((5, 5)));
+    }
+
+    /// <summary>What one of a party kills counts for each who is near and hunts it</summary>
+    [Fact]
+    public async Task AHuntInAParty_CountsForWhoIsNearAsync()
+    {
+        const string Id = "level_hunts";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = HuntServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 3);
+        await using var _ = s.Bot;
+        var (friend, _) = await server.EnterGameAsync("vizinho", "Vizinho", ct);
+        await using var __ = friend;
+        var guest = (PlayerEntity)server.Player("Vizinho");
+        await s.Bot.SendAsync(new PartyInviteRequest { Vid = guest.Vid }, ct);
+        await friend.WaitForAsync<PartyInvite>(p => p.LeaderVid == s.Player.Vid, Timeout, ct);
+        await friend.SendAsync(new PartyInviteAnswer { LeaderVid = s.Player.Vid, Accept = 1 }, ct);
+        await s.Bot.WaitForAsync<PartyLink>(p => p.Pid == guest.Player.Id, Timeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            foreach (var one in new[] { s.Player, guest }) one.QuestOf(Id).State.SetName("hunt_3_dog");
+        });
+
+        await s.KillAsync(Dog, 2);
+
+        await server.WaitOnTheTickAsync(() => (s.Of(Id).State.GetFlag("killed"), guest.QuestOf(Id).State.GetFlag("killed")) == (2, 2), "both count the two dogs", ct);
+    }
+
+    private static readonly string OnePrize = """
+        quest one_prize "Prémio" | "Prize"
+
+        monster dog = 101
+        item potion = 27001
+
+        start {
+            by itself
+            offer {
+                tell "Há cães a mais." | "There are too many dogs."
+            }
+        }
+
+        hunt 3: kill 3 dog "Cães" | "Dogs" {
+            yang 500 to 900
+            item 5 potion
+        }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>The prize of a hunt comes with the last kill, with a click on the line or with the login, and each of them is asked for more than once: kills beyond the
+    /// last in the same tick, two clicks one after the other, all three together, and all of them again once it is paid. He has it once, in the database too</summary>
+    [Theory]
+    [InlineData("kill")]
+    [InlineData("click")]
+    [InlineData("login")]
+    [InlineData("together")]
+    public async Task ThePrizeOfAHunt_IsPaidOnce_WhateverAsksForItAsync(string route)
+    {
+        const string Id = "one_prize";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = HuntServer((Id, OnePrize));
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 3);
+        var characterId = s.Player.Player.Id;
+        var gold = s.Player.Player.Gold;
+        (int Potions, long Yang) Prize() => (s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count), (long)s.Player.Player.Gold - gold);
+        void AskAgain()
+        {
+            _ = s.Of(Id).OpenLetterAsync();
+            s.Player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Login));
+        }
+
+        async Task LeaveAndReturnAsync(string state)
+        {
+            await s.Bot.DisposeAsync();
+            await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.State == state, "the logout saved the hunt", ct);
+            s = await EnterAsync(server, ct);
+        }
+
+        var line = await s.Bot.WaitForAsync<QuestInfo>(q => q is { Begin: true, Title: "Prémio 3" }, Timeout, ct);
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        (await s.ReadAsync()).Choices.Should().HaveCount(2);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "hunt_3_dog");
+
+        if (route == "kill") await s.KillAsync(Dog, 6);
+        else
+        {
+            var filler = new List<ItemInstance>();
+            foreach (var kind in new[] { TestServer.Sword, TestServer.QuestClaw }) // the big ones first, then single cells until none is left
+            {
+                while (true)
+                {
+                    try { filler.Add(await server.GiveItemAsync(s.Player, kind)); }
+                    catch (InvalidOperationException) { break; } // no place left for another one
+                }
+            }
+
+            await s.KillAsync(Dog, 6);
+            await s.Bot.SyncAsync(ct);
+            (await server.ReadAsync(() => (s.Of(Id).State.Name, s.Of(Id).State.GetFlag("killed"), Prize()))).Should().Be(("hunt_3_dog", 3, (0, 0L)), "no room: he keeps the hunt, and has no part of the prize");
+            await server.OnTheTickAsync(async () =>
+            {
+                foreach (var item in filler) (await s.Player.DestroyItemAsync(item)).Should().BeTrue(); // from the database too: he comes back later
+                if (route != "together") return;
+                AskAgain();
+                AskAgain();
+            });
+            if (route == "click") for (var i = 0; i < 2; i++) await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+            if (route == "login") await LeaveAndReturnAsync("hunt_3_dog");
+        }
+
+        await s.WaitAsync(Id, "done");
+        await server.WaitOnTheTickAsync(() => !s.Player.RewardPending, "the prize is written", ct);
+        var paid = await server.ReadAsync(Prize);
+        paid.Potions.Should().Be(5);
+        paid.Yang.Should().BeInRange(500, 900, "twice the least would be more than the most");
+
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        await server.OnTheTickAsync(AskAgain);
+        await s.KillAsync(Dog, 3);
+        await s.Bot.SyncAsync(ct);
+        (await server.ReadAsync(Prize)).Should().Be(paid);
+        await LeaveAndReturnAsync("done");
+        await using var last = s.Bot;
+        (await server.ReadAsync(Prize)).Should().Be(paid, "it is what was written, and the login pays nothing more");
+    }
+
+    /// <summary>The number of an answer comes from the client: one that was not offered chooses nothing, and the question is still there for the right one</summary>
+    [Fact]
+    public async Task AnAnswerAboveTheOptionsOfAHunt_ChoosesNothing_AndTheQuestionStaysAsync()
+    {
+        const string Id = "level_hunts";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = HuntServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 3);
+        await using var _ = s.Bot;
+        var line = await s.Bot.WaitForAsync<QuestInfo>(q => q is { Begin: true, Title: "Caçada 3" }, Timeout, ct);
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        (await s.ReadAsync()).Choices.Should().HaveCount(3);
+
+        foreach (var answer in new byte[] { 3, 4, 250, 251, 255 }) // the first one above, and both sides of the number that means "next"
+        {
+            await s.Bot.AnswerQuestAsync(answer, ct);
+            await s.Bot.SyncAsync(ct);
+            (await server.ReadAsync(() => (s.Of(Id).State.Name, ReferenceEquals(s.Player.CurrentQuest, s.Of(Id))))).Should().Be(("", true), $"{answer} is no option");
+        }
+
+        await s.Bot.AnswerQuestAsync(1, ct);
+        await s.WaitAsync(Id, "hunt_3_wolf");
+    }
+
+    /// <summary>A duel keeps nobody from his quests: the page opens as a person's talk does, he chooses, and the duel goes on</summary>
+    [Fact]
+    public async Task TheLineOfAHunt_OpensInADuelAsync()
+    {
+        const string Id = "level_hunts";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = HuntServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 3);
+        await using var _ = s.Bot;
+        var (rival, _) = await server.EnterGameAsync("vizinho", "Vizinho", ct);
+        await using var __ = rival;
+        var line = await s.Bot.WaitForAsync<QuestInfo>(q => q is { Begin: true, Title: "Caçada 3" }, Timeout, ct);
+        await s.Bot.ChatAsync("/pvp Vizinho", ct);
+        await rival.WaitForAsync<Pvp>(p => p.Mode == 1, Timeout, ct);
+        await rival.ChatAsync("/pvp Guioes", ct);
+        await s.Bot.WaitForAsync<Pvp>(p => p.Mode == 2, Timeout, ct);
+
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        (await s.ReadAsync()).Choices.Should().HaveCount(3);
+        await s.Bot.AnswerQuestAsync(0, ct);
+
+        await s.WaitAsync(Id, "hunt_3_dog");
+        (await server.ReadAsync(() => s.Player.InDuel)).Should().BeTrue();
+    }
+
+    /// <summary>In a trade the line does nothing; and a trade that begins while the hunt is being offered ends the question, so the answer after it chooses nothing</summary>
+    [Fact]
+    public async Task TheLineOfAHunt_DoesNothingInATradeAsync()
+    {
+        const string Id = "level_hunts";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = HuntServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 3);
+        await using var _ = s.Bot;
+        var (other, _) = await server.EnterGameAsync("vizinho", "Vizinho", ct);
+        await using var __ = other;
+        var neighbour = server.Player("Vizinho");
+        await s.Bot.WaitForAsync<SpawnCharacter>(c => c.Vid == neighbour.Vid, Timeout, ct);
+        var line = await s.Bot.WaitForAsync<QuestInfo>(q => q is { Begin: true, Title: "Caçada 3" }, Timeout, ct);
+        (string, bool, bool) Now() => (s.Of(Id).State.Name, s.Player.CurrentQuest is null, s.Player.Trade is null);
+
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        (await s.ReadAsync()).Choices.Should().HaveCount(3);
+        await s.Bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = neighbour.Vid }, ct);
+        await s.Bot.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start, Timeout, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.Bot.SyncAsync(ct);
+        (await server.ReadAsync(Now)).Should().Be(("", true, false), "the trade ended the question");
+
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.Bot.SyncAsync(ct);
+        (await server.ReadAsync(Now)).Should().Be(("", true, false), "no page opens in a trade, and the trade goes on");
+
+        await s.Bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Cancel }, ct);
+        await server.WaitOnTheTickAsync(() => s.Player.Trade is null, "the trade is over", ct);
+        await s.Bot.SendAsync(new ScriptButton { Index = line.Index }, ct);
+        (await s.ReadAsync()).Choices.Should().HaveCount(3);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "hunt_3_dog");
+    }
+
     /// <summary>The claws go into a trade after the keeper asked for them. A trade that begins ends the question, so the yes that comes after it answers nothing. And
     /// should a trade ever be there while the question is open, the yes takes nothing and the keeper says that it cannot be done now</summary>
     [Fact]
@@ -1536,6 +1824,117 @@ public sealed class QuestScriptTests
         await server.FollowWarpAsync("setas", bot, "Setas", ct);
 
         await bot.WaitForAsync<Pallasite.API.Packets.Quest.TargetCreate>(t => t.Vid == there.Vid, Timeout, ct);
+    }
+
+    /// <summary>
+    /// The feast of the page for writers: nothing before it, an arrow at its start, a page left open over the end begins nothing, whoever has begun may go on for
+    /// three days, his wax stays, and with next year's dates it is there again
+    /// </summary>
+    [Fact]
+    public async Task AQuestOfASeason_ComesAndGoesWithItsPeriodAsync()
+    {
+        const string Id = "night_lanterns";
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock(); // 2030-03-01 12:00
+        var dates = new Dictionary<string, string?>
+        {
+            ["Game:Periods:Dates:Halloween:Start"] = "2030-03-01 13:00",
+            ["Game:Periods:Dates:Halloween:End"] = "2030-03-03 00:00",
+        };
+        await using var server = new TestServer
+        {
+            Configuration = dates,
+            ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
+            ExtraExperience = string.Concat(Enumerable.Range(6, 16).Select(n => $"{n * 1000}\n")), // the start asks level 10
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), [$"{Id}.quest"] = Example(Id).Replace("wolf 20%", "wolf 100%", StringComparison.Ordinal) },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 10);
+        var characterId = s.Player.Player.Id;
+        int Wax() => s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count);
+        async Task GatherAsync(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                await s.KillAsync(Wolf, 1);
+                var fallen = await s.Bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, Timeout, ct);
+                await s.Bot.SendAsync(new ItemPickup { Vid = fallen.Vid }, ct);
+                await s.Bot.WaitForAsync<GroundItemRemove>(g => g.Vid == fallen.Vid, Timeout, ct);
+            }
+        }
+
+        async Task LeaveAsync()
+        {
+            await s.Bot.DisposeAsync();
+            await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.State == "gather", "the logout saved the quest", ct);
+        }
+
+        // the day before: nobody shows the way to the Guard, and he has nothing to say
+        await Task.Delay(1500, ct); // longer than the pass that looks at it
+        s.Bot.TryTake<TargetCreate>(t => t.Vid == s.Guard.Vid, out var early).Should().BeFalse("the feast has not begun");
+        early.Should().BeNull();
+
+        // it begins, and ends, while he stands there
+        clock.Ahead = TimeSpan.FromHours(1);
+        var arrow = await s.Bot.WaitForAsync<TargetCreate>(t => t.Vid == s.Guard.Vid, Timeout, ct);
+        await s.TalkAsync(s.Guard, "As lanternas");
+        clock.Ahead = TimeSpan.FromHours(36); // midnight: it is over
+        await s.Bot.WaitForAsync<TargetDelete>(t => t.Id == arrow.Id, Timeout, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Isto já não está disponível para ti.");
+        s.Of(Id).State.Name.Should().BeEmpty("he accepted what was over");
+
+        // in its last second he begins, and what he takes from the wolves is his
+        clock.Ahead = TimeSpan.FromHours(36) - TimeSpan.FromSeconds(1);
+        await s.TalkAsync(s.Guard, "As lanternas");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "gather");
+        await GatherAsync(2);
+        (await server.ReadAsync(Wax)).Should().Be(2);
+
+        // after the end no wolf has any, and what he has is still taken
+        clock.Ahead = TimeSpan.FromHours(37);
+        await s.KillAsync(Wolf, 2);
+        await s.Bot.SyncAsync(ct);
+        s.Bot.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, out var _).Should().BeFalse("the feast is over");
+        await LeaveAsync();
+
+        // the three days go by while he is away
+        clock.Ahead = TimeSpan.FromHours(36 + 72);
+        s = await EnterAsync(server, ct, level: 10);
+        await s.WaitAsync(Id, "");
+        (await server.ReadAsync(Wax)).Should().Be(2, "nothing is taken out of a bag");
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.State.Length is null or 0, "the logout saved that he is out of it", ct);
+
+        // next year: other dates in the options, and another start of the server
+        (dates["Game:Periods:Dates:Halloween:Start"], dates["Game:Periods:Dates:Halloween:End"]) = ("2031-03-01 00:00", "2031-03-03 00:00");
+        clock.Ahead = TimeSpan.FromDays(365);
+        await server.RestartAsync();
+        for (var round = 0; round < 2; round++)
+        {
+            s = await EnterAsync(server, ct, level: 10);
+            if (round == 1) break;
+            await s.TalkAsync(s.Guard, "As lanternas");
+            await s.Bot.AnswerQuestAsync(0, ct);
+            await s.WaitAsync(Id, "gather");
+            await GatherAsync(3);
+            (await server.ReadAsync(Wax)).Should().Be(5, "what he had from the last feast counts");
+            var gold = s.Player.Player.Gold;
+            await s.TalkAsync(s.Guard);
+            await s.Bot.AnswerQuestAsync(0, ct);
+            await s.WaitAsync(Id, "rest");
+            await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => s.Player.Player.Gold) == gold + 5000, "he was paid", ct);
+            await s.Bot.DisposeAsync();
+            await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.State == "rest", "the logout saved the round", ct);
+        }
+
+        // once in each feast, also over a new login
+        await using var _ = s.Bot;
+        await s.TalkAsync(s.Guard, "Este ano já tens a tua parte feita.");
     }
 
     private static async Task<QuestStateData?> SavedAsync(TestServer server, uint characterId, string quest)

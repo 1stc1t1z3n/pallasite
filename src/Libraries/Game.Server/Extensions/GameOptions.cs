@@ -58,6 +58,9 @@ public class GameOptions
 
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
+    /// <summary>Named periods and what only drops in them (docs/design/event-periods.md)</summary>
+    public Periods.PeriodsOptions Periods { get; set; } = new();
+
     public KingdomWar.KingdomWarOptions KingdomWar { get; set; } = new();
 
     public SashOptions Sash { get; set; } = new SashOptions();
@@ -99,6 +102,9 @@ public class GameOptions
     public bool YangUnitWaitIsValid => YangUnitWaitSeconds is >= MinYangUnitWaitSeconds and <= MaxYangUnitWaitSeconds;
 
     public PortalOptions Portals { get; set; } = new();
+
+    /// <summary>The wait before a log out, a change of character or a quit (docs/design/logout-wait.md)</summary>
+    public LogoutOptions Logout { get; set; } = new();
 
     public MapsOptions Maps { get; set; } = new();
 
@@ -538,16 +544,23 @@ public class DeathOptions
 
     /// <summary>
     /// The vnums of the items that halve the experience a death takes while worn in one of the two special places (the unique slots). Not used
-    /// up by a death. Empty (the default): no item does. The half is taken after the cap, so what the death text says is what is lost
+    /// up by a death. Empty (the default): the Goddess Tear (<see cref="ClassicHalfLossItems"/>); a list here replaces it. The half is taken after
+    /// the cap, so what the death text says is what is lost
     /// </summary>
     // Empty by default: the configuration binder adds to a list that already has items.
     public IReadOnlyList<uint> HalfLossItems { get; set; } = [];
 
-    /// <summary>One of <see cref="HalfLossItems"/> is worn, as <paramref name="isWorn"/> says</summary>
-    public bool Halves(Func<uint, bool> isWorn)
+    /// <summary>The Goddess Tear (public wiki: a death by a monster takes half while it is worn)</summary>
+    public static readonly IReadOnlyList<uint> ClassicHalfLossItems = [70012];
+
+    /// <summary>
+    /// One of <see cref="HalfLossItems"/> is worn, as <paramref name="isWorn"/> says; with that list empty, one of the classic list unless
+    /// <paramref name="classic"/> is off (<see cref="SpecialItemsOptions.ClassicItems"/>)
+    /// </summary>
+    public bool Halves(Func<uint, bool> isWorn, bool classic = true)
     {
         ArgumentNullException.ThrowIfNull(isWorn);
-        foreach (var vnum in HalfLossItems)
+        foreach (var vnum in HalfLossItems.Count > 0 || !classic ? HalfLossItems : ClassicHalfLossItems)
         {
             if (isWorn(vnum)) return true;
         }
@@ -591,8 +604,17 @@ public class DeathItemsOptions
     /// <summary>The four negative ranks (https://en-wiki.metin2.gameforge.com/index.php/Rank)</summary>
     public static readonly IReadOnlyList<DeathItemsBand> WikiBands = [new(-1, 20, 5, 5, 1), new(-4000, 40, 10, 10, 2), new(-8000, 60, 20, 30, 3), new(-12000, 80, 40, 40, 4)];
 
-    /// <summary>The vnums of the items that, worn, are what falls in place of everything else. Empty (the default): no item does</summary>
+    /// <summary>
+    /// The vnums of the items that, worn, are what falls in place of everything else. Empty (the default): Lucy's Ring
+    /// (<see cref="ClassicGuardItems"/>); a list here replaces it
+    /// </summary>
     public IReadOnlyList<uint> GuardItems { get; set; } = [];
+
+    /// <summary>Lucy's Ring (public wiki: he loses the ring instead of the items)</summary>
+    public static readonly IReadOnlyList<uint> ClassicGuardItems = [70049];
+
+    /// <summary>The list in use: the operator's, or the classic one unless <paramref name="classic"/> is off (<see cref="SpecialItemsOptions.ClassicItems"/>)</summary>
+    public IReadOnlyList<uint> GuardItemsInUse(bool classic = true) => GuardItems.Count > 0 || !classic ? GuardItems : ClassicGuardItems;
 
     /// <summary>The band of a rank, in the points the client shows: the lowest one it reaches. Null: nothing is lost</summary>
     public DeathItemsBand? BandAt(int points)
@@ -1869,10 +1891,42 @@ public class SpecialItemsOptions
 {
     /// <summary>
     /// The kinds: one list for each, with the numbers of the items, and the effect they have (<see cref="SpecialItemEffect"/>, by name) with its percent
-    /// where it has one. Two worn items of one kind are refused, as are two of the same item. Empty (the default): the three of the original, 70050 (the
-    /// rank recovers faster by time), 70051 (faster by kill) and 70043 (the chance of the items doubled). An entry here replaces them all
+    /// where it has one. Two worn items of one kind are refused, as are two of the same item. Empty (the default): the classic kinds
+    /// (<see cref="OriginalKinds"/>). An entry here replaces them all
     /// </summary>
     public IReadOnlyList<SpecialKind> Kinds { get; set; } = [];
+
+    /// <summary>
+    /// The items that are fireworks and the kind of each (docs/design/fireworks.md). Empty (the default): the classic seven
+    /// (<see cref="ClassicFireworks"/>). A list here replaces them
+    /// </summary>
+    public IReadOnlyList<FireworkItem> Fireworks { get; set; } = [];
+
+    /// <summary>Six colours (purple, yellow, sky blue, red, green, white) and the one of Christmas</summary>
+    public static readonly IReadOnlyList<FireworkItem> ClassicFireworks =
+        [new(50100, 7), new(50101, 8), new(50102, 9), new(50103, 10), new(50104, 11), new(50105, 12), new(50106, 13)];
+
+    /// <summary>The least time between two fireworks of one player (0: none)</summary>
+    public int FireworkWaitMs { get; set; } = 1000;
+
+    /// <summary>The kind of the firework that the item is, or null</summary>
+    internal byte? FireworkOf(uint item)
+    {
+        foreach (var firework in Fireworks.Count > 0 || !ClassicItems ? Fireworks : ClassicFireworks)
+        {
+            if (firework.Item == item) return firework.Kind;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// One switch for the four lists that are classic when empty: <see cref="Fireworks"/>, <see cref="Kinds"/>, <see cref="DeathOptions.HalfLossItems"/> and
+    /// <see cref="DeathItemsOptions.GuardItems"/>. False: an empty list means no item does it. A list of the operator counts either way
+    /// </summary>
+    public bool ClassicItems { get; set; } = true;
+
+    private static readonly IReadOnlyList<SpecialKind> NoKinds = [];
 
     /// <summary>Putting a special item on is refused for this long after his own last attack or skill (taking it off is not)</summary>
     public int PutOnAfterAttackMs { get; set; } = 1500;
@@ -1883,16 +1937,22 @@ public class SpecialItemsOptions
     /// <summary>How often the time left of a worn item is saved, in minutes (it is also saved when it is taken off and at a logout; a map change does not save)</summary>
     public int SaveMinutes { get; set; } = 10;
 
-    /// <summary>The three of the original: the same behaviour as when their numbers were fixed in the code</summary>
+    /// <summary>
+    /// The classic items whose effect the public wikis state: 70050 (the rank recovers faster by time), 70051 (faster by kill), the Thief's Gloves
+    /// (the chance of the items doubled), the Experience Ring (50 % more experience) and the Leader's Book (30 % for the party). The rings are one
+    /// kind, and so are the gloves: that is our choice, so that two never add up
+    /// </summary>
     public static readonly IReadOnlyList<SpecialKind> OriginalKinds =
     [
         new() { Name = "rank-by-time", Items = [70050], Effect = nameof(SpecialItemEffect.RankByTime) },
         new() { Name = "rank-by-kill", Items = [70051], Effect = nameof(SpecialItemEffect.RankByKill) },
-        new() { Name = "double-items", Items = [70043], Effect = nameof(SpecialItemEffect.DropChance) },
+        new() { Name = "double-items", Items = [70043, 72004, 72005, 72006], Effect = nameof(SpecialItemEffect.DropChance) },
+        new() { Name = "experience", Items = [70005, 72001, 72002, 72003], Effect = nameof(SpecialItemEffect.Experience), Percent = 50 },
+        new() { Name = "leader-book", Items = [70003], Effect = nameof(SpecialItemEffect.LeaderBook), Percent = 30 },
     ];
 
-    /// <summary>The kinds in use: the operator's, or the original's</summary>
-    public IReadOnlyList<SpecialKind> InUse => Kinds is { Count: > 0 } ? Kinds : OriginalKinds;
+    /// <summary>The kinds in use: the operator's, or the classic ones unless <see cref="ClassicItems"/> is off</summary>
+    public IReadOnlyList<SpecialKind> InUse => Kinds is { Count: > 0 } ? Kinds : ClassicItems ? OriginalKinds : NoKinds;
 
     /// <summary>The index of one list of kinds: one reference, read once, so a reader never sees a list with the index of another</summary>
     private sealed class KindIndex(IReadOnlyList<SpecialKind> from, Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> map)
@@ -1938,6 +1998,9 @@ public class SpecialItemsOptions
         if (PutOnAfterAttackMs is < 0 or > 60_000) return "Game:Special:PutOnAfterAttackMs goes from 0 to 60000";
         if (WarnMinutes is < 0 or > 1440) return "Game:Special:WarnMinutes goes from 0 to 1440";
         if (SaveMinutes is < 1 or > 1440) return "Game:Special:SaveMinutes goes from 1 to 1440";
+        if (FireworkWaitMs is < 0 or > 60_000) return "Game:Special:FireworkWaitMs goes from 0 to 60000";
+        if (Fireworks is null || Fireworks.Count > 100 || Fireworks.Any(f => f is null || f.Item == 0 || f.Kind is < 7 or > 13) || Fireworks.DistinctBy(f => f.Item).Count() != Fireworks.Count)
+            return "Game:Special:Fireworks has up to 100 entries, each an Item (not 0, no two the same) and a Kind from 7 to 13";
         var seen = new Dictionary<uint, string>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var kind in InUse)
@@ -1976,6 +2039,12 @@ public class SpecialItemsOptions
     }
 }
 
+/// <summary>An item that is a firework, and the kind the client draws for it</summary>
+public sealed record FireworkItem(uint Item, byte Kind)
+{
+    public FireworkItem() : this(0, 0) { }
+}
+
 /// <summary>A kind of special item: the numbers of the items, and what they do</summary>
 public class SpecialKind
 {
@@ -1988,4 +2057,15 @@ public class SpecialKind
 
     /// <summary>The percent (or points) of the effect, for those that have one (Experience, LeaderBook, MoveSpeed); 0 for the others</summary>
     public int Percent { get; set; }
+}
+
+/// <summary>Seconds, 0 is no wait</summary>
+public class LogoutOptions
+{
+    public int Seconds { get; set; } = 3;
+
+    /// <summary>The wait of who gave or took a hit, an arrow or a skill in the last <see cref="FightSeconds"/> seconds, and for that long</summary>
+    public int FightSeconds { get; set; } = 10;
+
+    internal bool IsValid => Seconds is >= 0 and <= 600 && FightSeconds is >= 0 and <= 600;
 }

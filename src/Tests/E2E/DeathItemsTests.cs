@@ -73,6 +73,30 @@ public sealed class DeathItemsTests
         await other.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
     }
 
+    /// <summary>With no list of guard items Lucy's Ring, worn, falls in place of everything else</summary>
+    [Fact]
+    public async Task AWornLucysRing_FallsInPlaceOfTheOthersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // every roll of the bag and of what is worn wins
+        await using var server = new TestServer { GameSettings = o => o.Death.Items = new DeathItemsOptions { MinLevel = 1, Bands = [new DeathItemsBand(-1, 100, 10, 100, 10)] } };
+        await server.InitializeAsync();
+        var (bot, player, dog) = await EnterAsync(server, "Lucia", ct);
+        await using var _b = bot;
+        await server.GiveItemAsync(player, TestServer.LucyRing);
+        var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.LucyRing, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.LucyRing && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
+        var sword = await server.GiveItemAsync(player, TestServer.Sword);
+        await server.OnTheTickAsync(() => player.Player.Alignment = -50_000);
+
+        await DieAsync(server, player, dog);
+
+        await bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.LucyRing, HeadlessClient.DefaultTimeout, ct);
+        bot.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().ContainSingle();
+        (await RowsAsync(server, player.Player.Id, ct)).Should().Equal(sword.Id);
+    }
+
     /// <summary>His own shop is open: what is for sale stays, the other item falls</summary>
     [Fact]
     public async Task WithHisOwnShopOpen_OnlyWhatIsForSaleStaysAsync()

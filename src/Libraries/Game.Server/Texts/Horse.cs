@@ -117,6 +117,8 @@ public static partial class Texts
 
         public static readonly Text Revived = new("horse.revived", "O teu cavalo voltou à vida.", "Your horse is back to life.");
 
+        public static readonly Text MedalAtStable = new("horse.medal-at-stable", "Leva a medalha ao Rapaz do Estábulo.", "Take the medal to the Stable Boy.");
+
         public static readonly Text HerbAtStable = new("horse.herb-at-stable", "Entrega a erva ao Rapaz do Estábulo.", "Give the herb to the Stable Boy.");
 
         public static readonly Text StableRevive = new("horse.stable.revive", "Reviver o meu cavalo", "Revive my horse");

@@ -125,7 +125,7 @@ Section: `Game:Death`. The experience a death by a monster takes when the charac
 |`Bands`|list|empty (the classic bands)|`false`|`[{"From":10,"Percent":4}]`|the share of the experience the next level needs that a death takes, from each level on. Empty: the classic bands, 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63. What you write replaces them (it does not add to them). `From` 1 to 250, `Percent` 0 to 100|
 |`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
 |`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
-|`HalfLossItems`|list of item numbers|empty|`false`|`[72001]`|A worn item of this list (in one of the two special places) halves the experience a death takes, after the cap. It is not used up. Each number from 1, up to 100 items|
+|`HalfLossItems`|list of item numbers|empty (then `[70012]`, the Goddess Tear)|`false`|`[72001]`|A worn item of this list (in one of the two special places) halves the experience a death takes, after the cap. It is not used up. A list replaces the classic one. Each number from 1, up to 100 items|
 
 #### Items lost with a negative rank
 
@@ -136,7 +136,7 @@ Section: `Game:Death:Items`. A death may leave items of a character with a negat
 |`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes items|
 |`MinLevel`|`int`|`50`|`false`|`50`|Nothing is lost below this level. 1 to 250|
 |`Bands`|list|empty (the four ranks of the public wiki)|`false`|`[{"AtOrBelow":-1,"BagPercent":12.5,"BagItems":3,"WornPercent":2,"WornItems":1}]`|From which rank points down (as the client shows them, -20000 to -1) which chances and limits count. `BagPercent` and `WornPercent` 0 to 100, decimals allowed; a roll that wins takes 1 to `BagItems` (0 to 200) or 1 to `WornItems` (0 to 30). Empty: from -1, 20 % and 5, 5 % and 1; from -4000, 40 % and 10, 10 % and 2; from -8000, 60 % and 20, 30 % and 3; from -12000, 80 % and 40, 40 % and 4. What you write replaces them|
-|`GuardItems`|list of item numbers|empty|`false`|`[12345]`|Items that protect the others: while one of these is worn, a roll that wins takes only that item, in place of everything else. Empty by default: no item protects, name the one of your item table that should. Each number from 1, up to 100 items|
+|`GuardItems`|list of item numbers|empty (then `[70049]`, Lucy's Ring)|`false`|`[12345]`|Items that protect the others: while one of these is worn, a roll that wins takes only that item, in place of everything else. A list replaces the classic one. Each number from 1, up to 100 items|
 
 ### Special
 
@@ -144,7 +144,10 @@ Section: `Game:Special`. The two special equipment places and what the items wor
 
 |Key|Type|Default|Required|Example|Description|
 |-|-|-|-|-|-|
-|`Kinds`|list|empty (the three of the original)|`false`|see below|The kinds of special items. Each has a `Name` (unique), the `Items` (item numbers, none in two kinds) and optionally an `Effect` and a `Percent`. Two worn items of one kind are refused, and so are two of the same item. Empty: the three kinds of the original (see below). Writing the list **replaces** them: copy the ones you still want|
+|`Kinds`|list|empty (the classic kinds)|`false`|see below|The kinds of special items. Each has a `Name` (unique), the `Items` (item numbers, none in two kinds) and optionally an `Effect` and a `Percent`. Two worn items of one kind are refused, and so are two of the same item. Empty: the three kinds of the original (see below). Writing the list **replaces** them: copy the ones you still want|
+|`ClassicItems`|`bool`|`true`|`false`|`false`|One switch for the four lists that are classic when empty: `Fireworks`, `Kinds`, `Game:Death:HalfLossItems` and `Game:Death:Items:GuardItems`. `false`: an empty list means that no item does it. A list of your own counts either way|
+|`Fireworks:N:Item`, `:Kind`|list|empty (then 50100 to 50106, kinds 7 to 13)|`false`|`50100`, `7`|The items that are [fireworks](../../design/fireworks.md) and what the client draws: `7` to `12` the six colours, `13` Christmas. A list replaces the classic one, up to 100 items|
+|`FireworkWaitMs`|`int`|`1000`|`false`|`0`, `5000`|The least time between two fireworks of one player, `0` to `60000`; one too soon is not used up|
 |`PutOnAfterAttackMs`|`int`|`1500`|`false`|`1500`|Putting a special item on is refused for this long after the player's own attack or skill. 0 to 60000|
 |`WarnMinutes`|`int`|`5`|`false`|`5`|The player is told this many minutes before a worn item runs out. 0 to 1440 (0: no warning)|
 |`SaveMinutes`|`int`|`10`|`false`|`10`|How often the time left of a worn item is saved. It is also saved when the item is taken off and at a logout (not at a map change). 1 to 1440|
@@ -169,7 +172,7 @@ The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of th
 
 The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
 
-The original's three kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`) and `double-items` (70043, `DropChance`).
+The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50) and `leader-book` (70003, `LeaderBook`, 30). A list of your own replaces all of them, so write in it the ones you keep.
 
 A full example (the item numbers are an example: write the ones of your item data):
 
@@ -370,6 +373,15 @@ Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal wh
 |`GotoSeconds`|`int`|`1`|`false`|`1`|seconds between two portals inside one map. 0 to 600|
 |`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
 
+### Log out
+
+Section: `Game:Logout`. The wait before a log out, a change of character or a quit: `docs/design/logout-wait.md`.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Seconds`|`int`|`3`|`false`|`0`, `3`|seconds counted before the player leaves. 0 is no wait. 0 to 600|
+|`FightSeconds`|`int`|`10`|`false`|`10`|the wait of who gave or took a hit, an arrow or a skill in that many seconds before he asks. 0 to 600|
+
 ### Maps
 
 A realm opens its maps one by one: the client may not have them all yet, or an event opens one.
@@ -555,10 +567,10 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxDropPercent`|`int`|`100`|`false`|`25`|The highest chance, in percent, of a `drop` of a quest|
 |`Game:Quests:Limits:MaxDropPercentWithoutBring`|`int`|`25`|`false`|`10`|The same for a drop that no hand-over (`bring`, `hand`) of its step asks for|
 |`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
-|`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give. An amount above it is a fault; a part of what the player misses is paid up to it|
-|`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience in one reward of a quest from a file (a file holds 1 to 50)|
-|`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, all its payments together|
-|`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file may give, all its payments together|
+|`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give. An amount above it is a fault; a part of what the player misses, or of what a level needs, is paid up to it|
+|`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience, or of a level's, in one reward of a quest from a file (a file holds 1 to 50)|
+|`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, or of one that is once `each time`, all its payments together. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
+|`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file, or of one that is once `each time`, may give, all its payments together, with what a shop pays for their items. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
 |`Game:Quests:Limits:LastingBonuses`|`map of string to int`|`{}`|`false`|`{ "life": 1000, "attack_speed": 5 }`|The bonuses that scripts may give for good (`bonus life 100`), by their names in [the language](../Guides/writing-quests.md), each with the most that all the scripts of the realm give together, 1 to 100000. A bonus that is not named here is a fault and stops the start. Taking a name away later stops the start too, until the script no longer gives it|
 |`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|
 |`Game:Quests:Limits:NpcsNeverUsed`|`uint[]`|`[]`|`false`|`[20001]`|NPCs no quest from a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons). The realm may add, never take away|
@@ -636,6 +648,46 @@ Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main
 |`AreaO`, `AreaX`|`X`, `Y`, `Width`, `Height`|none|with `Enabled`|`{"X":10,"Y":10,"Width":20,"Height":20}`|the ground of yes and of no, in meters; an area holds its near edges, not its far ones|
 |`Stands:N`|as above|empty|with `Enabled`||where those who are out watch; O, X and the stands do not overlap|
 
+## Periods
+
+Section: `Game:Periods`
+
+Named periods with a start and an end, and the items every monster may also drop in them (see `docs/design/event-periods.md`). None by default. They begin and end while the server runs, and every player online reads a notice; changing the configuration needs a restart. A bad date or time zone, an end that is not after the start, a drop of a period or of an item that does not exist, or a chance or level range out of bounds stops the start with a line that says which.
+
+Quests may name a period too (see [A quest of a season](../Guides/writing-quests.md#a-quest-of-a-season)). What to know then:
+
+- **Leave a period that a quest names here, with its old dates**, when it is over. A quest that names a period which is not here stops the start.
+- A quest that is done once `each time` opens again when a period of its name **starts after the moment the player accepted**. Next year's dates do that, and so does a `Start` that is moved to later while the period runs: whoever had accepted before it can do the quest, and be paid, again. The server cannot tell the two apart and does not warn. Another `End` opens nothing.
+- With more than one game process, give each **the same dates** and keep the clocks of the machines synchronised. Otherwise a quest is open on one and shut on another.
+- A clock that jumps ahead ends a period early, and a quest that closes some days after it as well. The server writes a warning when its clock moves by a minute or more against the time that passed.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Game:Periods:TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the dates below|
+|`Game:Periods:Dates:<name>:Start`|`string`||`true`|`"2027-10-25 00:00"`|`yyyy-MM-dd HH:mm`; the period is on from this minute|
+|`Game:Periods:Dates:<name>:End`|`string`||`true`|`"2027-11-02 00:00"`|It is over at this minute|
+|`Game:Periods:Drops:N:Period`|`string`||`true`|`"halloween"`|The name of a period above (case does not matter)|
+|`Game:Periods:Drops:N:Item`|`uint`||`true`|`50011`|An item of `item_proto`|
+|`Game:Periods:Drops:N:Chance`|`decimal`||`true`|`0.5`, `100`|Percent, above 0 and up to 100, before the level difference, `Game:Rates:Item` and the bonuses, which count as for any common drop|
+|`Game:Periods:Drops:N:MinLevel`|`byte`|`1`|`false`|`10`|Lowest level **of the monster**|
+|`Game:Periods:Drops:N:MaxLevel`|`byte`|`255`|`false`|`60`|Highest level of the monster, included|
+
+```json
+{
+  "Game": {
+    "Periods": {
+      "TimeZone": "Europe/Lisbon",
+      "Dates": {
+        "halloween": { "Start": "2027-10-25 00:00", "End": "2027-11-02 00:00" }
+      },
+      "Drops": [
+        { "Period": "halloween", "Item": 50011, "Chance": 0.5, "MinLevel": 1, "MaxLevel": 75 }
+      ]
+    }
+  }
+}
+```
+
 ## Features
 
 Section: `Features`
@@ -661,6 +713,7 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 |`Schedule:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days it starts on. Empty: every day|
 |`Schedule:N:Start`|`string`|`00:00`|`false`|`"20:00"`|Hour it starts at. It may cross midnight|
 |`Schedule:N:Minutes`|`int`|`60`|`false`|`90`|How long it takes, `1` to `1440`|
+|`Schedule:N:Period`|`string`|empty|`false`|`"halloween"`|A [period](#periods): the entry counts only inside it, and ends with it. A name that no period has stops the start|
 
 ```json
 {

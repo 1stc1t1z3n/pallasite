@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using NSubstitute;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.PlayerUtils;
 using Xunit;
 
 namespace Game.Tests;
@@ -30,21 +31,50 @@ public partial class ItemDropPersistenceTests
         _player.QuickSlotBar.Slots[0].Should().BeEquivalentTo(exists
             ? new QuickSlotData { Type = type, Position = position }
             : new QuickSlotData { Type = 1, Position = 3 }, "what does not exist changes nothing");
-        _connection.ReceivedCalls().Count().Should().Be(exists ? 1 : 0, "and has no answer");
+        _connection.ReceivedCalls().Should().ContainSingle("the answer is what the bar holds there, taken or not");
     }
 
     [Fact]
-    public void QuickBar_SwapAndRemove_OutsideTheEightPlaces_DoNothing()
+    public void QuickBar_AChange_OutsideTheFourPages_ChangesNothing()
     {
-        _connection.ClearReceivedCalls();
-
-        _player.QuickSlotBar.Swap(0, 8);
+        _player.QuickSlotBar.Swap(0, 32);
         _player.QuickSlotBar.Swap(255, 0);
-        _player.QuickSlotBar.Remove(8);
-        _player.QuickSlotBar.Add(8, new QuickSlotData { Type = 1, Position = 3 });
+        _player.QuickSlotBar.Remove(32);
+        _player.QuickSlotBar.Add(32, new QuickSlotData { Type = 1, Position = 3 });
 
-        _connection.ReceivedCalls().Should().BeEmpty();
         _player.QuickSlotBar.Slots.Should().AllSatisfy(s => s.Should().BeNull());
+    }
+
+    [Fact]
+    public async Task QuickBar_TheLaterPages_AreSwappedSavedLoadedAndClearedAsTheFirst()
+    {
+        await _player.QuickSlotBar.LoadAsync();
+        _player.QuickSlotBar.Add(31, new QuickSlotData { Type = 1, Position = 3 });
+        _player.QuickSlotBar.Add(9, new QuickSlotData { Type = 3, Position = 5 });
+        _player.QuickSlotBar.Swap(9, 16);
+        await _player.QuickSlotBar.PersistAsync();
+        await _player.QuickSlotBar.LoadAsync();
+
+        _player.QuickSlotBar.Slots.Select((slot, place) => (slot, place)).Where(x => x.slot is not null)
+            .Select(x => x.place).Should().Equal(16, 31);
+
+        ((QuickSlotBar)_player.QuickSlotBar).ClearItemAt(3);
+        _player.QuickSlotBar.Remove(16);
+
+        _player.QuickSlotBar.Slots.Should().AllSatisfy(s => s.Should().BeNull());
+    }
+
+    [Fact]
+    public async Task QuickBar_TwoItemsThatChangeCells_KeepBothShortcuts()
+    {
+        await _player.QuickSlotBar.LoadAsync();
+        _player.QuickSlotBar.Add(0, new QuickSlotData { Type = 1, Position = 3 });
+        _player.QuickSlotBar.Add(1, new QuickSlotData { Type = 1, Position = 4 });
+
+        ((QuickSlotBar)_player.QuickSlotBar).Follow(cell => (ushort)(cell == 3 ? 4 : 3));
+
+        _player.QuickSlotBar.Slots[0].Should().BeEquivalentTo(new QuickSlotData { Type = 1, Position = 4 });
+        _player.QuickSlotBar.Slots[1].Should().BeEquivalentTo(new QuickSlotData { Type = 1, Position = 3 });
     }
 
     [Fact]

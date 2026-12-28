@@ -114,7 +114,7 @@ The killer mark changes nothing here: only the rank counts. A marked player with
 - an item held at the moment of the death: for sale in his own shop, in the sash window, with a write not answered yet, or past its time;
 - what is in the storage or on the market: it is not in the bag.
 
-**The guard item.** `GuardItems` lists item numbers, and is empty by default: no item guards until the operator names one. With one of them worn, a roll that wins takes only that item. If the item is one that never falls, it stays and still guards.
+**The guard item.** `GuardItems` lists item numbers; empty, as it comes, is Lucy's Ring (70049): the public wiki says he loses the ring instead of the items. With one of them worn, a roll that wins takes only that item. If the item is one that never falls, it stays and still guards.
 
 **In what order**
 

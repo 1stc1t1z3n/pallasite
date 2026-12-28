@@ -69,10 +69,8 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
             }
         }
 
-        var instance = new ItemInstance
-        {
-            ItemId = item.Id, Count = context.Arguments.Count, PlayerId = context.Player.Player.Id,
-        };
+        var instance = _itemManager.CreateItem(item, context.Arguments.Count);
+        instance.PlayerId = context.Player.Player.Id;
         if (!await PlayerEntity.GiveAsync(context.Player, instance))
         {
             context.Player.SendText(Texts.Gm.NoRoom);

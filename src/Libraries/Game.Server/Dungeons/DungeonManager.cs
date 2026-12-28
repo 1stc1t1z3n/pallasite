@@ -682,7 +682,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     }
 
     /// <summary>The copy, the places and the warps, in one step with no await (everything was checked just before)</summary>
-    private bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
+    internal bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
     {
         var real = (World.World)world;
         var account = leader.Connection.AccountId ?? Guid.Empty;
@@ -729,6 +729,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         };
         copy.Rules = run;
         _running.Add(run);
+        var leaderPays = dungeon.Entry.Takes is { LeaderOnly: true };
+        if (leaderPays) (made[0], made[made.IndexOf(leader)]) = (leader, made[0]); // his travel begins first: nobody goes when he cannot
         foreach (var member in made)
         {
             var slot = member.CopyPlace?.Slot ?? 0;
@@ -738,6 +740,20 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             member.EnterCopy(at.X, at.Y);
             if (member.WarpTo is null)
             {
+                if (leaderPays && member == leader)
+                {
+                    // nobody goes when the leader who pays cannot go: nothing is taken and the copy ends
+                    foreach (var other in made)
+                    {
+                        real.RemovePlace(other.Player.Id);
+                        if (other != leader) other.SendText(Texts.Dungeons.Left, leader.Name);
+                    }
+
+                    logger.LogWarning("Dungeon {Id}: the warp of the leader {Name} to the entry was refused: nobody goes", dungeon.Id, leader.Name);
+                    copy.Closing = true;
+                    return false;
+                }
+
                 // the warp cannot be made (no core for the entry): this one stays, and its place goes
                 real.RemovePlace(member.Player.Id);
                 logger.LogWarning("Dungeon {Id}: the warp of {Name} to the entry was refused", dungeon.Id, member.Name);
@@ -761,7 +777,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         foreach (var member in made)
         {
             var going = member.WarpTo is not null;
-            if (!going) continue; // a leader who does not go pays nothing, and the run stands for those who do
+            if (!going) continue; // never the leader who pays for all: nobody goes then
             if (takes is not null && (!takes.LeaderOnly || member == leader) && member.Spend(takes.Item, takes.Count) is var took && took < takes.Count)
                 logger.LogError("Dungeon {Id}: the entry took {Took} of {Count} of the item {Item} from {Name}", dungeon.Id, took, takes.Count, takes.Item, member.Name); // cannot happen: checked just before
             if (hours is null) continue;
@@ -773,15 +789,16 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             await unit.CommitAsync();
         }
-        catch (DeadLetterException e)
-        {
-            // the database refused it: the sessions in that write end and the things are still theirs, so the run ends too, or they would come back to it with them
-            logger.LogError(e, "Dungeon {Id}: what the entry of copy {Number} took was not written: the copy closes", dungeon.Id, copy.Number);
-            copy.Closing = true;
-        }
         catch (WriteBehindStoppedException)
         {
             // the server is stopping: the copy goes with it
+        }
+        catch (Exception e)
+        {
+            // refused, or not known whether it was written (the queue ends the sessions in both), or a fault: the run ends too, or they
+            // would come back to it with what it was to take. Nothing is given back in memory: the next login reads the database
+            logger.LogError(e, "Dungeon {Id}: what the entry of copy {Number} took was not written, or may not have been: the copy closes", dungeon.Id, copy.Number);
+            copy.Closing = true;
         }
     }
 

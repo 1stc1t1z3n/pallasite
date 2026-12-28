@@ -920,7 +920,6 @@ public sealed partial class MonsterEntity : Entity
 
         // todo:
         // - horse riding skill drops
-        // - event item drops
 
         // Who owns each: the biggest damager when one item falls; with two or more, in turns to those with a tenth of the damage
         // (yang is nobody's, and the quest items are the biggest damager's)

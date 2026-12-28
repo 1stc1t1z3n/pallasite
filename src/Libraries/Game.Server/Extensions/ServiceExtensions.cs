@@ -64,11 +64,13 @@ public static class ServiceExtensions
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
+            .Validate(o => o.Periods.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Periods is not valid") // the text says which entry
             .Validate(o => o.Polymorph.IsValid, PolymorphOptions.Error)
             .Validate(o => o.Pvp.IsValid, PvpOptions.Error)
             .Validate(o => o.NewCharacter.IsValid, NewCharacterOptions.Error)
             .Validate(o => o.Storage.IsValid, StorageOptions.Error)
             .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
+            .Validate(o => o.Logout.IsValid, "Game:Logout:Seconds and FightSeconds go from 0 to 600")
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Death.IsValid, DeathOptions.Error)
@@ -262,6 +264,8 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<ServerFlags>());
         services.AddSingleton<QuestTexts>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<QuestTexts>());
+        services.AddSingleton<Periods.EventPeriods>();
+        services.AddSingleton<Pallasite.API.Features.IEventPeriods>(provider => provider.GetRequiredService<Periods.EventPeriods>());
         services.AddLoadable<IDropProvider, DropProvider>();
         services.AddLoadable<SpecialItemGroups, SpecialItemGroups>();
         services.AddLoadable<INpcShopProvider, TsvShopProvider>();
