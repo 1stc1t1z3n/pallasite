@@ -5,7 +5,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
-using Pallasite.Game.Persistence;
+using Pallasite.Game.Commands;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World.Entities;
 

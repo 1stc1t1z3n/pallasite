@@ -4,8 +4,6 @@ using Pallasite.API.Game;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.KingdomWar;
-using Pallasite.Game.Persistence;
-
 namespace Pallasite.Game.Commands;
 
 [Command("kingdomwar", "Leads the kingdom war: /kingdomwar announce <minutes> | open | status | close | stop")]

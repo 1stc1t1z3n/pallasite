@@ -1,6 +1,11 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Packets;
+using Pallasite.Game;
+using Pallasite.Game.Commands;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Xunit;
@@ -46,9 +51,22 @@ public sealed class GmCommandChangeTests
         (await RunAsync("/ipurge")).Should().StartWith("Registo: destroyed ").And.Contain($"{TestServer.Sword} x1");
         (await RunAsync("/horse 1")).Should().Contain("Registo: horse level 0 -> 1");
         (await RunAsync("/full_set Alvo")).Should().Contain("Alvo: given items");
+        // past the last level of the table nothing changes, and only the staff is told
+        var told = Count(target, Texts.Gm.Advanced.Format(Language.Pt, 4));
+        (await RunAsync("/advance Alvo 200")).Should().Be("Alvo: level 4 -> 4");
+        await staff.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Gm.NotAdvanced.Format(Language.Pt, "Alvo", 4), TestServer.ConditionTimeout, ct);
+        await target.SyncAsync(ct);
+        Count(target, Texts.Gm.Advanced.Format(Language.Pt, 4)).Should().Be(told);
+
+        (await RunAsync("/affect MOV_SPEED 10 60 Alvo")).Should().Be("Alvo: affect MOV_SPEED +10 for 60 s");
+        (await RunAsync("/hp 5 Alvo")).Should().StartWith("Alvo: hp ");
+        (await RunAsync("/sp 5 Alvo")).Should().StartWith("Alvo: sp ");
+        (await RunAsync("/setjob 1")).Should().StartWith("Registo: skill group ").And.Contain(" -> ");
+        (await RunAsync("/setskillother Alvo 1 1")).Should().StartWith("Alvo: skill ");
+        (await RunAsync("/reload_perms Alvo")).Should().Be("Alvo: permissions reloaded, groups 0 -> 0");
         (await RunAsync("/eventflag sino_tocado 3")).Should().Be("flag sino_tocado: 0 -> 3");
         (await RunAsync("/eventflag sino_tocado")).Should().BeEmpty("reading changes nothing");
-        (await RunAsync("/makeguild Registos")).Should().BeEmpty();
+        (await RunAsync("/makeguild Registos")).Should().StartWith("guild Registos (#").And.EndWith(") made, its master is Registo");
         (await RunAsync("/deleteguild Registos")).Should().StartWith("guild Registos (#").And.EndWith(") removed, 0 yang in its vault");
 
         (await RunAsync("/market_review alvo hold \"motivo escrito\"")).Should().Be($"account {account}: hold none -> held");
@@ -58,6 +76,18 @@ public sealed class GmCommandChangeTests
         (await RunAsync("/lift alvo")).Should().Be($"account {account}: 1 sanctions lifted");
         (await RunAsync("/suspend alvo 0 \"teste\"")).Should().Be($"account {account}: SUSPEND until lifted");
         (await RunAsync("/ban alvo \"teste\"")).Should().Be($"account {account}: BAN until lifted");
+    }
+
+    private static int Count(Client bot, string line) =>
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is ChatOutcoming m && m.Message == line);
+
+    [Fact]
+    public void ALongList_IsCountedNotCut()
+    {
+        var list = GmCommandChange.Listed(Enumerable.Range(0, 90).Select(i => $"{10000 + i} x1").ToList());
+
+        list.Should().StartWith("10000 x1, 10001 x1").And.EndWith(" more").And.Contain(" x1 and ");
+        list.Length.Should().BeLessThan(180);
     }
 
     /// <summary>Types the command and returns what its line says it changed, once the line is written</summary>

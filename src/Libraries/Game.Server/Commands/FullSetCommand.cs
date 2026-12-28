@@ -1,5 +1,5 @@
-﻿using CommandLine;
-using Pallasite.Game.Persistence;
+﻿using System.Globalization;
+using CommandLine;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -49,7 +49,7 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
         finally
         {
             // in the line of the command also when it stops half way
-            GmCommandChange.Note($"{target.Name}: given items {string.Join(',', given)}");
+            GmCommandChange.Note($"{target.Name}: given items {GmCommandChange.Listed(given.ConvertAll(x => x.ToString(CultureInfo.InvariantCulture)))}");
         }
     }
 

@@ -29,12 +29,17 @@ public class ReloadPermissionsCommand : ICommandHandler<ReloadPermissionsCommand
         // Reload permissions for target player or all players
         if (target is not null)
         {
+            var before = target.Groups.Count;
             await target.ReloadPermissionsAsync();
+            GmCommandChange.Note($"{target.Name}: permissions reloaded, groups {before} -> {target.Groups.Count}");
         }
         else
         {
-            var players = _world.GetPlayers();
+            var players = _world.GetPlayers().ToList();
+            var before = players.ConvertAll(x => x.Groups.ToHashSet());
             await Task.WhenAll(players.Select(x => x.ReloadPermissionsAsync()));
+            var changed = players.Where((x, i) => !before[i].SetEquals(x.Groups)).Count();
+            GmCommandChange.Note($"permissions reloaded for {players.Count} players, {changed} with other groups");
         }
 
         context.Player.SendText(Texts.Gm.PermissionsReloaded);

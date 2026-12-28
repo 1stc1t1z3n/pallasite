@@ -16,7 +16,9 @@ public class SetJobCommand : ICommandHandler<SetJobCommandOptions>
             return Task.CompletedTask;
         }
 
+        var before = context.Player.Player.SkillGroup;
         context.Player.Skills.SetSkillGroup(job);
+        GmCommandChange.Note($"{context.Player.Name}: skill group {before} -> {context.Player.Player.SkillGroup}");
 
         return Task.CompletedTask;
     }

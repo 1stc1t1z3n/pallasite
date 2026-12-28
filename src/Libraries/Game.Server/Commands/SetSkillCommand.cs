@@ -9,8 +9,10 @@ public class SetSkillCommand : ICommandHandler<SetSkillCommandOptions>
 {
     public Task ExecuteAsync(CommandContext<SetSkillCommandOptions> context)
     {
+        var before = context.Player.Skills[context.Arguments.SkillId]?.Level;
         context.Player.Skills.SetLevel(context.Arguments.SkillId, context.Arguments.Level);
         context.Player.Skills.Send();
+        GmCommandChange.Note($"{context.Player.Name}: skill {context.Arguments.SkillId} {before} -> {context.Player.Skills[context.Arguments.SkillId]?.Level}");
 
         return Task.CompletedTask;
     }
