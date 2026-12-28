@@ -24,7 +24,7 @@ public partial class PlayerEntity
     internal bool Invisible
     {
         get => _invisible;
-        private set => _invisible = value;
+        set => _invisible = value; // set by ToggleWatching and ArriveWatching, and by a test
     }
 
     /// <summary>2 for the operator group, 1 for any other permission group, 0 for none (as the sanctions rank accounts)</summary>

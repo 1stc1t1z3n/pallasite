@@ -57,7 +57,8 @@ public class PartyLeaveHandler : IGamePacketHandler<PartyLeave>
         PartyRules.NotifyRemoval(before, disbanded, targetId, world);
         return Task.CompletedTask;
     }
-    private static bool InDungeon(IPlayerEntity? player) => (player as PlayerEntity)?.CopyPlace is not null;
+    // on the map of a guild war a party is left and broken up as outside
+    private static bool InDungeon(IPlayerEntity? player) => (player as PlayerEntity)?.CopyPlace is { Map.ForGuildWar: false };
 
     /// <summary>The text of the refusal, or null: the one who asks, or the member concerned, is inside a dungeon (an ending: anybody online is)</summary>
     private static Text? WhyNot(PartyData party, IPlayerEntity requester, uint targetId, IWorld world)

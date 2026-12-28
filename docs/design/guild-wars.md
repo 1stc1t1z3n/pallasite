@@ -160,7 +160,7 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | `WarMinMembers` | 8 | members a guild needs to declare, accept and start |
 | `WarSeconds` | 1800 | how long a war runs |
 | `WarStartSeconds` | 60 | wait between the accept and the start |
-| `WarMapsEnabled` | off | wars on maps of their own ([guild-war-maps.md](guild-war-maps.md)) |
+| `WarMapsEnabled` | on | wars on maps of their own ([guild-war-maps.md](guild-war-maps.md)) |
 | `WarArenaMap` | empty | the map of the arena war; empty: none |
 | `WarMapReadySeconds` | 180 | from the accept of such a war to the copy of its map |
 | `WarArenaKills` | 100 | points that win the arena war |

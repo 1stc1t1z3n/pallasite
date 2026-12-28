@@ -16,8 +16,9 @@ public partial class PlayerEntity
     /// <summary>A war of this player's guild has begun and not ended (any kind)</summary>
     internal bool InGuildWar => Player.GuildId is not null && _pvp.InWar(this);
 
-    /// <summary>Where the guild's skills do not reach: in a match of an arena, in a duel, and in a copy of a map (a dungeon), from the moment the place in the copy is given, before he arrives. The one place that asks it</summary>
-    internal bool OutOfGuildSkills => InMatch || InDuel || CopyPlace is not null || Map is Pallasite.Game.World.Map { IsCopy: true };
+    /// <summary>Where the guild's skills do not reach: in a match of an arena, in a duel, and in a copy of a map (a dungeon; not the copy of a guild war), from the moment the place in the copy is given, before he arrives. The one place that asks it</summary>
+    internal bool OutOfGuildSkills => InMatch || InDuel || CopyPlace is { Map.ForGuildWar: false } ||
+                                      Map is Pallasite.Game.World.Map { IsCopy: true, ForGuildWar: false };
 
     /// <summary>Whether the member can receive the effect: online, alive, and not out of its reach</summary>
     internal bool CanReceiveGuildSkill => !Dead && !LeftTheGame && !Invisible && !OutOfGuildSkills;

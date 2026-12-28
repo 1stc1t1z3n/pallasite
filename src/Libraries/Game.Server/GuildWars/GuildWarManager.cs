@@ -197,11 +197,13 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         // the sides' places, in metres of the map (docs/design/guild-war-maps.md)
         var (x, y) = player.Player.GuildId == war.A ? (48, 52) : (183, 206);
         var entry = ((int)copy.Position.X + x * 100, (int)copy.Position.Y + y * 100);
-        if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is null)
+        if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is not { } place)
         {
             player.SendText(Texts.War.JoinClosed);
             return;
         }
+        // a fallen member stands up where he fell at once, or at his side's place after a wait, with the whole life either way
+        place.Restart = new RestartRule(TimeSpan.Zero, TimeSpan.FromSeconds(7), Town: entry, HereFull: true, TownFull: true, Protect: 5);
         player.EnterCopy(entry.Item1, entry.Item2);
         if (player.WarpTo is null) world.RemovePlace(player.Player.Id); // the warp was refused: he stays
     }

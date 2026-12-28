@@ -37,13 +37,13 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
 
     private void Score(War war, uint guild, int points, int newKill)
     {
-        ApplyPoint(war, guild, points, newKill);
-        book.Announce(book.Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (guild, points, newKill)));
+        if (ApplyPoint(war, guild, points, newKill)) book.Announce(book.Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (guild, points, newKill)));
     }
 
-    public void ApplyPoint(War war, uint guild, int points, int newKill)
+    /// <summary>False: not counted</summary>
+    public bool ApplyPoint(War war, uint guild, int points, int newKill)
     {
-        if (!war.Has(guild) || war.Over) return; // no point after the time is up
+        if (!war.Has(guild) || war.Over) return false; // no point after the time is up
         if (guild == war.A) (war.ScoreA, war.KillsA) = (war.ScoreA + points, war.KillsA + newKill);
         else (war.ScoreB, war.KillsB) = (war.ScoreB + points, war.KillsB + newKill);
         war.Dirty = true;
@@ -55,6 +55,7 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
 
         var packet = new GuildWarPoint { Gaining = guild, Other = war.Other(guild), Points = war.ScoreOf(guild) };
         foreach (var member in book.MembersOf(war.A, war.B)) member.Connection.Send(packet);
+        return true;
     }
 
     public async Task FlushAsync(War war)

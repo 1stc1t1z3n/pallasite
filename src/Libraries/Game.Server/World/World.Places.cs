@@ -132,7 +132,7 @@ public partial class World
         if (GetPlayerByPid(characterId) is PlayerEntity { LeftTheGame: false } player)
         {
             player.DismissHorse();
-            player.EndGuildEffects(); // the guild skills do not reach into a copy or a match
+            player.EndGuildEffects(); // the guild skills do not reach into a dungeon or a match; no warp keeps them, the way into a war's copy either
             // the one place that gives a place (the dungeons and the arena both come here): a rider stays in the saddle only for a copy that takes horses,
             // and his warp gets him on again where he arrives
             if (!copy.Horses) player.GetOffHorse();

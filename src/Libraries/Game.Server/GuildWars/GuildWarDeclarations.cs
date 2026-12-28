@@ -39,9 +39,10 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
         // sends the command again and again waits
         if (Paced(leader) || !IsLeaderInMemory(leader)) return;
 
-        if (type != 0 && (type != 1 || !book.Options.WarMapsEnabled || book.Options.WarArenaMap.Length == 0 || world.GetMapByName(book.Options.WarArenaMap) is null))
+        var noMap = type == 1 && (book.Options.WarArenaMap.Length == 0 || world.GetMapByName(book.Options.WarArenaMap) is null);
+        if (type != 0 && (type != 1 || !book.Options.WarMapsEnabled || noMap))
         {
-            leader.SendText(Texts.War.TypeUnavailable);
+            leader.SendText(noMap && book.Options.WarMapsEnabled ? Texts.War.NoMap : Texts.War.TypeUnavailable);
             return;
         }
 

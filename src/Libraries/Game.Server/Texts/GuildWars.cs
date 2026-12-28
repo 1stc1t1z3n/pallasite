@@ -19,6 +19,10 @@ public static partial class Texts
             "Esse tipo de guerra ainda não está disponível.",
             "That kind of war is not available yet.");
 
+        public static readonly Text NoMap = new("war.no-map",
+            "Este servidor não tem mapa para esse tipo de guerra.",
+            "This server has no map for that kind of war.");
+
         public static readonly Text OwnBusy = new("war.own-busy",
             "A tua Guild já está numa guerra.",
             "Your guild is already in a war.");

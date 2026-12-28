@@ -1046,8 +1046,9 @@ public class GuildOptions
     /// <summary>Seconds between the accept and the start of a war, so both guilds can gather</summary>
     public int WarStartSeconds { get; set; } = 60;
 
-    /// <summary>Wars on maps of their own (docs/design/guild-war-maps.md). Off until a war can end by itself with members inside</summary>
-    public bool WarMapsEnabled { get; set; }
+    /// <summary>Wars on maps of their own (docs/design/guild-war-maps.md); each kind also needs its map. With several machines their clocks must
+    /// agree: a difference near 10 minutes would end a healthy war as a draw</summary>
+    public bool WarMapsEnabled { get; set; } = true;
 
     /// <summary>The map of the arena war (war type 1); empty: there are no arena wars</summary>
     public string WarArenaMap { get; set; } = "";

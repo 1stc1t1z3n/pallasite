@@ -20,9 +20,8 @@ Pages (Gameforge wikis): German [Gilde](https://de-wiki.metin2.gameforge.com/ind
 
 Shield, annihilation, time attack, rounds, other score limits and bets: not built.
 
-The map wars stand behind an option that starts **off**: while it is off, a declaration of type 1 or 2 is refused with a sentence. It turns on by
-default in WM-4 and never before: until then going in takes a rider off the horse, guild skills are refused on the copy and a restart in town
-takes the fallen out, and the war is not the classic one.
+The map wars stand behind the option `Game:Guild:WarMapsEnabled`, **on** by default. The arena war also needs its map (`WarArenaMap`, a map this
+realm serves): without it the server starts as usual and refuses a declaration of that kind with a sentence.
 
 ## 2. Declaring
 
@@ -59,7 +58,8 @@ map, so for now only members on that process are asked and go in; a later step l
 
 ### A side with nobody
 
-Looked at from 1 min after the start, each second. The side with nobody on the map is told that the war ends in 1 min
+Looked at from 1 min after the start, each second. Present is a member who came in to fight, also while he lies dead, until he is taken out; not an
+unseen member of the staff, and not a watcher. The side with nobody on the map is told that the war ends in 1 min
 unless somebody **of that side** comes. Then: less than 5 min since the start, a draw; later, the side with people wins; both sides empty, the
 higher score wins and equal scores are a draw. No war is won by score in its first 30 s.
 
@@ -70,7 +70,7 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
 
 ## 5. On the map
 
-- A death: "here" at once in the arena, after 2 s in the flag war; "town" is the own side's place, after 7 s. Full HP and SP, 5 s of protection.
+- A death: "here" at once in the arena, after 2 s in the flag war (WM-7); "town" is the own side's place, after 7 s. Full HP and SP, 5 s of protection.
   No answer for 3 min: off the map, with half the HP, to the start of his kingdom. No loss of experience, items or alignment.
 - He may come back while the war runs. One who logs out inside is put where he was before he entered.
 - Nothing more is refused than what the server already refuses in a fight: potions, mounts and polymorph stay. No private shop is opened there.
@@ -120,7 +120,8 @@ field war.
 
 **The process that serves the map is down.** A war that waits is cancelled by the others 10 s after it should have started. A war that already runs
 ends as a draw after 10 minutes without it: the record only, no points and no prize. The row says when that process last ran the war, so one that
-comes back late does not run a war the others ended.
+comes back late does not run a war the others ended. The clocks of the machines must agree: a difference near 10 minutes would end a healthy war
+as a draw.
 
 A leader counts as online on any process of the realm.
 
@@ -149,7 +150,7 @@ A leader counts as online on any process of the realm.
 | The ladder moves only with `LadderMinKills` different victims | not for map wars; the gain halved within 12 h is their rule | the end of a map war does not ask it | WM-3 |
 | Every war kill in the world scores | only kills on the copy | the score asks where the kill was | WM-3 |
 | A place keeps one who logs out, to come back into the copy | he logs in where he was before | the place ends at his logout | WM-2 |
-| `World.Enter` takes a rider off and ends guild effects; copies refuse guild skills | mounts stay; guild skills work as in any war of the guild | the war copy keeps the horse, refuses no guild skill and ends no guild effect at entry | WM-4 |
+| `World.Enter` takes a rider off and ends guild effects; copies refuse guild skills | mounts stay; guild skills work as in any war of the guild | the war copy keeps the horse and refuses no guild skill; an effect carried ends at the way in, as at every warp (effects are not saved) | WM-4 |
 | A copy refuses leaving or breaking up a party | on a war map a party is left or broken up as outside | the war copy refuses neither | WM-4 |
 | Kingdom languages scramble a line between kingdoms | between watchers as everywhere else | nothing, no special case | WM-6 |
 
