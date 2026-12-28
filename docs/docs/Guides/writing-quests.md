@@ -255,7 +255,7 @@ With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 - the damage of a party is not added up: each player has his own;
 - of two with as much, it is the one who hit first;
 - who died, left the game, went to another map or is more than 50 m away does not count. It goes to the next one who is there, and who struck last is always there;
-- a Metin stone is no exception.
+- a Metin stone is no exception: the one who did most of the damage counts whatever his share was. The 5% is asked only of a goal without `alone`. That is our choice.
 
 **The server's own two lines.** To change what every quest says with a full bag and when the player is busy, make the file `data/quests/realm.json`:
 
@@ -713,8 +713,8 @@ step hunt {
 
 - **The letter goes when he accepts**, in the same write as the first step: he has the letter or the quest, never both and never neither. Without an `offer` nothing is asked, and it goes at once.
 - **Whoever may not begin keeps it** and reads why: he is in the quest already, he is under the level (the text of `otherwise`), or the rest of the `start` does not suit him.
-- **With `repeats` it may pay yang and experience**, which no other quest that repeats may: each prize costs an item. So the check looks at where the item comes from. It is an error when a shop sells it, when brewing, a smith or the Alchemist makes it, or when a quest that can be done again gives it. A quest that is done once may give one. What a shop sells is known only at the start of the server.
-- **One prize** is at most `Game:Quests:Limits:MaxYang`, counting what a shop pays for its items. There is no limit for a day: how many letters fall is yours to decide, in the drop tables, and the yang they make in a day is that number times the prize.
+- **With `repeats` it may pay yang and experience**, which no other quest that repeats may: each prize costs an item. So the check looks at where the item comes from. It is an error when a shop sells it, when brewing, a smith or the Alchemist makes it, or when a quest that can be done again gives it. A quest that is done once may give one. What a shop sells is known only at the start of the server. The start also warns when the item comes from a chest, a dungeon's prize or a period's drop as well: that is allowed, and each of those is one more prize.
+- **One item used** pays at most `Game:Quests:Limits:MaxYang`, counting what a shop pays for its items. That is the whole round: a quest that `repeats` pays in its `finish` only, and has no `pay` on the way. The experience of the prize is held to `MaxExperience`, and a part of the experience of a level to `MaxExperiencePercent`. There is no limit for a day: how many letters fall is yours to decide, in the drop tables, and the yang they make in a day is that number times the prize.
 - `on accept` has no place here: the item always leads to the first step.
 
 To try it: `--play-quest old_letter.quest --level 5`, then `bag letter_of_old 2` and `use letter_of_old`.

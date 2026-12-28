@@ -433,9 +433,9 @@ done now (a trade is open, he is dead) nothing changes and he keeps the book. A 
 
 **Limits, with no limit a day.**
 
-- *One prize.* The most that a `pick` can give, all its parts at their highest, with what a shop pays for the items, is held to `MaxYang`; the experience to `MaxExperience`; the items to theirs. `MaxYangDaily` is not used: it is for what comes back by itself every day.
+- *One prize.* All that one item can pay, with what a shop pays for the items, is held to `MaxYang` as one sum: a round has one `finish` and no `pay`, and of a `pick` all its parts count at their highest. The experience is held to `MaxExperience`, or a part of a level to `MaxExperiencePercent`; the items to theirs. `MaxYangDaily` is not used: it is for what comes back by itself every day.
 - *Many prizes.* What holds them is that each costs an item, so the check looks at where the item comes from. It is an error when a shop of the realm sells it, when a craft makes it (brewing, a smith, the Alchemist), or when a quest that can be done again gives it, this one too: that would be yang without an end. A quest that is done once may give one.
-  It is a warning when a shop pays more for the item than the quest gives for it, where that is only yang and items: everybody would sell it.
+  It is a warning when a shop pays more for the item than the quest gives for it, where that is only yang and items: everybody would sell it. It is one too when the item also comes from a chest, a dungeon's prize or a period's drop: allowed, but each is one more prize.
 - *How many fall* is the operator's number, in the drop tables, and no check can judge it. `--describe-quests` therefore says what each book pays **on average**: "easy: 11 hunts, about 18200 experience and 6720 yang, an item 7 times in 10". Times the books that fall in a day, that is the yang that the books make.
 - There is no lowest level by itself. `level 10 otherwise "..." | "..."` in `start` sets one: below it the book is refused and kept.
 

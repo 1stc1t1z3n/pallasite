@@ -374,6 +374,31 @@ public sealed class QuestFilesStartTests : IDisposable
         log.Messages.Count(l => l.Contains("can be had all year", StringComparison.Ordinal)).Should().Be(warnings);
     }
 
+    /// <summary>A second source of the item that begins a quest is allowed, and said: each one is a prize more</summary>
+    [Theory]
+    [InlineData("", true, false)]
+    [InlineData("chest", true, true)]
+    [InlineData("period", true, true)]
+    [InlineData("chest", false, false)]
+    public async Task AnItemThatBeginsAQuest_AndComesFromElsewhereToo_IsAWarning(string from, bool repeats, bool warned)
+    {
+        await WriteAsync("q_one.quest", Script.Replace("monster dog = 106", "monster dog = 106\nitem claw = 30028", StringComparison.Ordinal)
+            .Replace("from boss\n", $"on use claw\n{(repeats ? "    repeats\n" : "")}", StringComparison.Ordinal).Replace("boss: @a \"", "tell @a \"", StringComparison.Ordinal));
+        using var files = new PhysicalFileProvider(_root);
+        var items = new Items(Item(30028));
+        var options = new Pallasite.Game.Extensions.GameOptions();
+        if (from == "period") options.Periods.Drops.Add(new Pallasite.Game.Periods.PeriodDrop { Item = 30028, Period = "halloween" });
+        var log = new ListLogger<QuestManager>();
+        await using var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(items)
+            .AddSingleton(Chest(files, items, from == "chest" ? 30028u : 0)).AddSingleton(Microsoft.Extensions.Options.Options.Create(options)).BuildServiceProvider();
+        var manager = new QuestManager(services, log);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+
+        manager.ValidateDefinitions();
+
+        log.Messages.Count(l => l.Contains("also comes from a chest", StringComparison.Ordinal)).Should().Be(warned ? 1 : 0);
+    }
+
     [Fact]
     public void EveryWayAnItemLeavesItsOwner_AsksOnlyFlagsThatTheServerBindsToAQuestsDrop()
     {

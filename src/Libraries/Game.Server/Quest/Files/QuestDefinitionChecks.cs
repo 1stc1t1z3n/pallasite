@@ -167,6 +167,7 @@ internal static class QuestDefinitionChecks
         }
 
         for (var i = 0; i < d.Script.Pays.Count; i++) Paid(d.Script.Pays[i].Reward, $"/pays/{i}");
+        var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray();
         if (d.Script.Repeats && d.Script.BeginsByUse) Begun();
         else if (d.Script.Repeats && items is not null) for (var i = 0; i < d.Script.Pays.Count; i++) Exchanged(d.Script.Pays[i], $"/pays/{i}");
         if (!d.Start.Daily) return;
@@ -177,8 +178,7 @@ internal static class QuestDefinitionChecks
         var (mostYang, mostPercent) = ((long)(limits.MaxYangDaily * ofDay), (long)(limits.MaxExperiencePercentDaily * ofDay));
         var round = d.Script.EachTime ? "A round of this quest, once 'each time'," : "A round of this daily quest";
         var shrunk = ofDay < 1 ? $", and for a period of {Scripts.ScriptQuest.Lasting((long)(ofDay * 86400))} its part of a day is {{0}}" : "";
-        var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray();
-        RoundOfYang();
+        RoundOfYang(round, mostYang, Limit("MaxYangDaily", limits.MaxYangDaily, mostYang));
         Round(r => r.PercentOfMissing + r.PercentOfLevel, mostPercent, limits.MaxExperiencePercentDaily, "xp", pays.Any(p => p.Reward.PercentOfLevel > 0) ? "% of the experience of a level" : "% of the missing experience", "MaxExperiencePercentDaily");
 
         string Limit(string name, long whole, long most) => $"Game:Quests:Limits:{name} is {whole}{string.Format(System.Globalization.CultureInfo.InvariantCulture, shrunk, most)}.";
@@ -190,29 +190,22 @@ internal static class QuestDefinitionChecks
         }
 
         // the yang of a round with what a shop pays for its items, for the class and path that get the most
-        void RoundOfYang()
+        decimal RoundOfYang(string round, long mostYang, string limit)
         {
             var yang = Players().Max(who => pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => p.Reward.Yang + Prize(p.Reward, who))));
-            if (yang <= mostYang) return;
+            if (yang <= mostYang) return yang;
             var alone = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => (long)p.Reward.Yang));
             var at = pays.MaxBy(p => p.Reward.Yang + Players().Max(who => Prize(p.Reward, who))).At;
-            if (alone > mostYang) Fault($"{at}/yang", "over_limit", $"{round} gives {alone} yang; {Limit("MaxYangDaily", limits.MaxYangDaily, mostYang)}");
-            else Fault($"{at}/items", PrizeWorthCode, $"{round} gives {Up(yang)} yang, with what a shop pays for its items; {Limit("MaxYangDaily", limits.MaxYangDaily, mostYang)} Give less, or an item that no shop buys.");
+            if (alone > mostYang) Fault($"{at}/yang", "over_limit", $"{round} gives {alone} yang; {limit}");
+            else Fault($"{at}/items", PrizeWorthCode, $"{round} gives {Up(yang)} yang, with what a shop pays for its items; {limit} Give less, or an item that no shop buys.");
+            return yang;
         }
 
-        // one of the item for each prize, as often as he has one: so each prize is held to the limits of one, and the item must not be there without an end
+        // one of the item for each round, as often as he has one: so the yang of a round is held to the limit of one prize, and the item must not be there without an end
         void Begun()
         {
-            var most = 0m;
-            for (var i = 0; i < d.Script.Pays.Count; i++)
-            {
-                var pay = d.Script.Pays[i];
-                var worth = Players().Max(who => pay.Reward.Yang + Prize(pay.Reward, who));
-                most = Math.Max(most, worth);
-                if (worth > limits.MaxYang && pay.Reward.Yang <= limits.MaxYang)
-                    Fault($"/pays/{i}/items", PrizeWorthCode, $"This prize is worth {Up(worth)} yang, with what a shop pays for its items; Game:Quests:Limits:MaxYang is {limits.MaxYang}, for one prize. Give less, or an item that no shop buys.");
-            }
-
+            // a payment that is over it alone was said above
+            var most = pays.Any(p => p.Reward.Yang > limits.MaxYang) ? limits.MaxYang : RoundOfYang("Each item used", limits.MaxYang, $"Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
             var experience = d.Script.Pays.Any(p => p.Reward.Experience > 0 || p.Reward.PercentOfMissing > 0 || p.Reward.PercentOfLevel > 0);
             foreach (var use in d.Script.Uses)
             {

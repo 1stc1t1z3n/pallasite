@@ -215,6 +215,24 @@ public sealed class QuestDefinitionChecksTests
         });
     }
 
+    /// <summary>All the yang of a round that begins with an item is held to one limit: it has one 'finish' and no 'pay' beside it, and of two ways to the end he gets one, so they are not added up</summary>
+    [Theory]
+    [InlineData("", "yang 60000", null)]
+    [InlineData("if level > 50 {\nfinish {\nyang 60000\n}\n} else ", "yang 60000", null)]
+    [InlineData("if level > 50 {\nfinish {\nyang 5\n}\n} else ", "yang 99995\nitem 1 third", "Each item used gives 100005 yang, with what a shop pays for its items; Game:Quests:Limits:MaxYang is 100000. Give less, or an item that no shop buys.")]
+    [InlineData("", "yang 100001", "The reward gives 100001 yang; Game:Quests:Limits:MaxYang is 100000.")]
+    [InlineData("if level > 50 {\npay half {\nyang 60000\n}\n} else ", "yang 60000", "'pay' pays once ever, and this quest 'repeats'. Pay in 'finish', or take 'repeats' out of 'start'.")]
+    public void ARoundThatBeginsWithAnItem_IsHeldToOneLimit(string before, string end, string? fault)
+    {
+        var report = new ContentReport();
+        var script = Book(end).Replace("if done {", before + "if done {", StringComparison.Ordinal);
+        var d = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(script), report);
+
+        if (d is not null) QuestDefinitionChecks.Check(d, null, null, new Items(new ItemData { Id = 30028, Type = 3 }, new ItemData { Id = 3, Type = 3, SellPrice = 50 }), new QuestLimits(), new HashSet<uint>(), report);
+
+        report.Faults.Select(f => f.Message).Should().Equal(fault is null ? [] : [fault]);
+    }
+
     /// <summary>A tradeable drop needs no flags; the check says when nobody could give it away, and when every shop would pay for it without an end</summary>
     [Theory]
     [InlineData(0u, 0u, null)]
