@@ -44,6 +44,8 @@ The start is refused when two plots share a number or ground, a plot is outside 
 
 The number and the ground above are only an example of the shape; the cost is the classic cost of the Guild house (materials: Foundation Stone 90010, Trunk 90011, Plywood 90012).
 
+Stones and trees are decorations: give them no `group`. Their classic cost is 300,000 yang and 5 to 9 Foundation Stones for each of the 10 stones, and 2,000,000 yang and 5 to 9 Trunks for each of the 9 trees. A wall is at least 100 cm wide and deep, so a thinner trunk or stone is left without `walls` and can be walked through.
+
 |Field|Notes|
 |---|---|
 |`number`|Number of the building, 1 to 65535, sent to the client as its race. The database keeps the building by it|
