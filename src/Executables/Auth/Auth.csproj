@@ -4,6 +4,9 @@
         <OutputType>Exe</OutputType>
         <AssemblyName>Pallasite.Auth</AssemblyName>
         <RootNamespace>Pallasite.Auth</RootNamespace>
+        <!-- A method with a loop is compiled optimized at its first call. Otherwise it starts unoptimized and stays so while the process
+             compiles new code, as after a start: a password check then took over 10 s and logins got no answer -->
+        <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
     </PropertyGroup>
 
     <ItemGroup>
