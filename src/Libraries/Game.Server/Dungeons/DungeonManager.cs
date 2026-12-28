@@ -700,7 +700,6 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             made.Add(member);
         }
 
-        _lastMade[account] = now;
         var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds),
             options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null)
         {
@@ -744,6 +743,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             }
         }
 
+        _lastMade[account] = now; // only an entry that went begins the leader's wait
         _ = TakeAtEntryAsync(leader, dungeon, copy, made); // everything is taken before it first waits, in this tick
         logger.LogInformation("Dungeon {Id}: copy {Number} for {Count} players of owner {Owner}", dungeon.Id, copy.Number, made.Count, owner);
         return true;
