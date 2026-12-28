@@ -270,6 +270,8 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects());
         await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == s.PlayerA || dog.Target == s.PlayerB), "it looks again", ct);
         proto.AiFlag &= ~EAiFlags.AGGRESSIVE;
+        // it was spawned aggressive and stays so: left on the map, it hits the players of the next tests of this class
+        await server.OnTheTickAsync(() => dog.Map!.DespawnEntity(dog));
     }
 
     [Fact]

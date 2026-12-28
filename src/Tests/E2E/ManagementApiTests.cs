@@ -39,9 +39,11 @@ public sealed partial class ManagementApiTests
         return http;
     }
 
-    private static async Task<(TestServer Server, int Port)> StartAsync(Action<string, HostingOptions>? hosting = null)
+    private static async Task<(TestServer Server, int Port)> StartAsync(Action<string, HostingOptions>? hosting = null, Dictionary<string, string?>? extra = null)
     {
-        var server = new TestServer { Configuration = Config(0), Hosting = hosting ?? ((_, _) => { }) };
+        var config = Config(0);
+        foreach (var (key, value) in extra ?? []) config[key] = value;
+        var server = new TestServer { Configuration = config, Hosting = hosting ?? ((_, _) => { }) };
         await server.InitializeAsync();
         return (server, Port(server));
     }

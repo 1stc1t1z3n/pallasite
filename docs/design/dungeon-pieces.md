@@ -1,6 +1,6 @@
 # Dungeon pieces for a tower of many floors
 
-Author: `game-designer`, 27 Dec 2026. State: **first the classic tower, then the rest.** P1 to P3, P6 and P10 to P22 are built (DG-15 to DG-20, DG-22 and DG-25 of the [backlog](../plan/BACKLOG.md)); P4, P5 and P7 to P9 wait for a realm that asks.
+Author: `game-designer`, 27 Dec 2026. State: **first the classic tower, then the rest.** P1 to P3, P6 and P10 to P22 are built (DG-15 to DG-20, DG-22, DG-23 and DG-25 of the [backlog](../plan/BACKLOG.md)); P4, P5 and P7 to P9 wait for a realm that asks.
 It adds to [instances.md](instances.md), which stays the page of the engine. Numbers in the examples are invented; the numbers of a real dungeon belong to the realm's own file.
 
 **For the player:** the classic climb. Strangers and friends meet at the first stone and go up together, look for the true stone among false ones, drag key stones from the

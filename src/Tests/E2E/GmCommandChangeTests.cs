@@ -61,6 +61,8 @@ public sealed class GmCommandChangeTests
         (await RunAsync("/affect MOV_SPEED 10 60 Alvo")).Should().Be("Alvo: affect MOV_SPEED +10 for 60 s");
         (await RunAsync("/hp 5 Alvo")).Should().StartWith("Alvo: hp ");
         (await RunAsync("/sp 5 Alvo")).Should().StartWith("Alvo: sp ");
+        (await RunAsync("/set_maxhp 700")).Should().StartWith("Registo: max hp ").And.EndWith(" -> 700");
+        (await RunAsync("/set_maxsp 300")).Should().StartWith("Registo: max sp ").And.EndWith(" -> 300");
         (await RunAsync("/setjob 1")).Should().StartWith("Registo: skill group ").And.Contain(" -> ");
         (await RunAsync("/setskillother Alvo 1 1")).Should().StartWith("Alvo: skill ");
         (await RunAsync("/reload_perms Alvo")).Should().Be("Alvo: permissions reloaded, groups 0 -> 0");

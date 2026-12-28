@@ -189,12 +189,12 @@ public sealed class GuildSkillsTests(GuildSkillsServer fixture) : IClassFixture<
         effect.Duration.Should().BeInRange(300 + 51 - 100 - 15, 300 + 51 - 100, "it was cast 100 s ago");
         await fil.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildSkill.Cast, "Habil5", Texts.GuildSkill.Name(0).Format(Language.Pt)), Timeout, ct);
 
-        // the same message again, and an older one: nothing more. A cast that counts comes after them, so they were looked at
+        // the same message again, and an older one: nothing more. Each is awaited to its end, so it was looked at
         await Server.OnTheTickAsync(() => filPlayer.RemoveAffects(GuildSkills.FirstAffect));
-        await other.AnnounceCastAsync(v, first);
-        await other.AnnounceCastAsync(v, Cast(0, evaId, secondsAgo: 200));
-        await other.AnnounceCastAsync(v, Cast(0, evaId)); // before the guild's wait allows another
-        await Task.Delay(500, ct);
+        var here = (GuildSync)Server.Services.GetRequiredService<IGuildSync>();
+        await Server.OnTheTickAsync(() => here.ReceiveCastAsync(v, first));
+        await Server.OnTheTickAsync(() => here.ReceiveCastAsync(v, Cast(0, evaId, secondsAgo: 200)));
+        await Server.OnTheTickAsync(() => here.ReceiveCastAsync(v, Cast(0, evaId))); // before the guild's wait allows another
         await other.AnnounceCastAsync(v, Cast(1, evaId));
         await fil.WaitForAsync<AffectAdd>(a => a.Type == GuildSkills.FirstAffect + 1, Timeout, ct);
         await Server.OnTheTickAsync(() =>
@@ -203,6 +203,35 @@ public sealed class GuildSkillsTests(GuildSkillsServer fixture) : IClassFixture<
             gilPlayer.HasAffect(GuildSkills.FirstAffect).Should().BeFalse("he is on his way into a copy");
             gilPlayer.HasAffect(GuildSkills.FirstAffect + 1).Should().BeFalse();
         });
+
+        // half the wait (600 s) is counted here, from when the last one came: the clock of the process that cast does not count for it
+        var clock = new Clock();
+        var scopes = new CountedScopes(Server.Services.GetRequiredService<IServiceScopeFactory>());
+        var timed = new GuildSync(cache, scopes, NullLogger<GuildSync>.Instance, Server.Services.GetRequiredService<SimulationThread>(), Server.World,
+            Options.Create(new GameOptions()), clock);
+        async Task<(bool Given, int Reads)> ReceivedAsync(DateTimeOffset at)
+        {
+            var (given, before) = (false, scopes.Made);
+            await Server.OnTheTickAsync(async () =>
+            {
+                filPlayer.RemoveAffects(GuildSkills.FirstAffect);
+                await timed.ReceiveCastAsync(v, new GuildSkillCast { Index = 0, CasterId = evaId, MoreSeconds = 51, At = at });
+                given = filPlayer.HasAffect(GuildSkills.FirstAffect);
+            });
+            return (given, scopes.Made - before);
+        }
+
+        var start = clock.Now;
+        (await ReceivedAsync(start)).Should().Be((true, 1));
+        clock.Now = start.AddSeconds(299);
+        (await ReceivedAsync(clock.Now)).Should().Be((false, 0), "within half the wait, and the guild is not read for it");
+        clock.Now = start.AddSeconds(301);
+        (await ReceivedAsync(start)).Should().Be((false, 0), "the same message, however late");
+        (await ReceivedAsync(clock.Now.AddSeconds(-330))).Should().Be((true, 1), "a cast of a process whose clock is 330 s behind");
+        clock.Now = clock.Now.AddSeconds(301);
+        (await ReceivedAsync(clock.Now.AddSeconds(330))).Should().Be((true, 1), "a cast of a process whose clock is 330 s ahead");
+        clock.Now = clock.Now.AddSeconds(301);
+        (await ReceivedAsync(clock.Now)).Should().Be((true, 1), "the one after it");
 
         // a cast made here: told to the others once, with what it was, and a refused one is not told
         var told = new System.Collections.Concurrent.ConcurrentQueue<GuildChangedMessage>();
@@ -214,12 +243,35 @@ public sealed class GuildSkillsTests(GuildSkillsServer fixture) : IClassFixture<
         await eva.SendAsync(new GuildUseSkill { SkillId = 156 }, ct);
         (await fil.WaitForAsync<AffectAdd>(a => a.Type == GuildSkills.FirstAffect + 4, Timeout, ct)).ApplyValue.Should().Be(14);
         await fil.WaitForAsync<GuildSkillList>(l => l.Spirit < l.SpiritMax, Timeout, ct);
-        for (var i = 0; i < 100 && told.IsEmpty; i++) await Task.Delay(20, ct);
-        var message = told.Should().ContainSingle().Subject;
+        // the cast is handled to its end, so what it tells was told before the marker
+        await eva.SyncAsync(ct);
+        await other.AnnounceChangedAsync(v, uint.MaxValue);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(told.Any(m => m.PlayerId == uint.MaxValue)), "the marker", ct);
+        var message = told.Where(m => m.PlayerId != uint.MaxValue).Should().ContainSingle().Subject;
         (message.PlayerId, message.Cast!.Index, message.Cast.CasterId, message.Cast.MoreSeconds).Should().Be((0u, 4, evaId, 0));
 
         // the war ends: what came from the other process goes too
         await fil.WaitForAsync<AffectRemove>(a => a.Type == GuildSkills.FirstAffect + 1, TimeSpan.FromSeconds(60), ct);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override long GetTimestamp() => Now.UtcTicks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    }
+
+    /// <summary>One scope is one read of the guild</summary>
+    private sealed class CountedScopes(IServiceScopeFactory scopes) : IServiceScopeFactory
+    {
+        public int Made { get; private set; }
+
+        public IServiceScope CreateScope()
+        {
+            Made++;
+            return scopes.CreateScope();
+        }
     }
 
     [Fact]

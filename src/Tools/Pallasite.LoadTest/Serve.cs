@@ -47,27 +47,34 @@ internal static class Serve
     {
         using var logs = new ServerLog();
         var server = await StartAsync(o, logs);
-        var host = server.Host;
-        using var metrics = new TickMetrics();
-        // the startup warnings (no animations, no quests: client data is not in the repo) are the same on every run
-        logs.Clear();
-        if (o.War) await WarServe.ConfigureAsync(host, o);
-        metrics.Mark("ramp");
-        Console.WriteLine($"READY {server.AuthPort} {server.GamePort}");
-
-        while (await Console.In.ReadLineAsync() is { } line && line != "STOP")
+        try
         {
-            if (line.StartsWith("MARK", StringComparison.Ordinal)) metrics.Mark(line.Length > 5 ? line[5..] : "steady");
-            else if (line.StartsWith("WAR ", StringComparison.Ordinal)) Console.WriteLine("DONE " + await WarServe.RunAsync(host, line[4..], o));
+            var host = server.Host;
+            using var metrics = new TickMetrics();
+            // the startup warnings (no animations, no quests: client data is not in the repo) are the same on every run
+            logs.Clear();
+            if (o.War) await WarServe.ConfigureAsync(host, o);
+            metrics.Mark("ramp");
+            Console.WriteLine($"READY {server.AuthPort} {server.GamePort}");
+
+            while (await Console.In.ReadLineAsync() is { } line && line != "STOP")
+            {
+                if (line.StartsWith("MARK", StringComparison.Ordinal)) metrics.Mark(line.Length > 5 ? line[5..] : "steady");
+                else if (line.StartsWith("WAR ", StringComparison.Ordinal)) Console.WriteLine("DONE " + await WarServe.RunAsync(host, line[4..], o));
+            }
+
+            var game = host.Services.GetRequiredService<IGameServer>();
+            var result = new ServerResult(metrics.Windows(), game.Connections.Length,
+                game.Connections.Count(c => c.Player is not null),
+                Process.GetCurrentProcess().PeakWorkingSet64 / 1048576.0, logs.Warnings, logs.Errors, logs.SlowTicks,
+                logs.Entries());
+            Console.WriteLine("RESULT " + JsonSerializer.Serialize(result));
+        }
+        finally
+        {
+            await StopAsync(server);
         }
 
-        var game = host.Services.GetRequiredService<IGameServer>();
-        var result = new ServerResult(metrics.Windows(), game.Connections.Length,
-            game.Connections.Count(c => c.Player is not null),
-            Process.GetCurrentProcess().PeakWorkingSet64 / 1048576.0, logs.Warnings, logs.Errors, logs.SlowTicks,
-            logs.Entries());
-        Console.WriteLine("RESULT " + JsonSerializer.Serialize(result));
-        await StopAsync(server);
         return 0;
     }
 
@@ -78,6 +85,21 @@ internal static class Serve
     internal static async Task<Running> StartAsync(Options o, ILoggerProvider? logs = null)
     {
         var dataDir = Directory.CreateTempSubdirectory("qc-loadtest-").FullName;
+        IHost? started = null;
+        try
+        {
+            return await StartInAsync(o, logs, dataDir, host => started = host);
+        }
+        catch
+        {
+            started?.Dispose();
+            DeleteData(dataDir); // a start that failed leaves no folder behind
+            throw;
+        }
+    }
+
+    private static async Task<Running> StartInAsync(Options o, ILoggerProvider? logs, string dataDir, Action<IHost> built)
+    {
         // one map that covers the SHINSOO start position, as in Tests/E2E/TestServer.cs, and the seed protos
         await File.WriteAllTextAsync(Path.Combine(dataDir, "atlasinfo.txt"), $"{MapName} {MapX} {MapY} 4 5\n" + (o.War ? WarServe.Atlas : ""));
         foreach (var proto in new[] { "item_proto", "mob_proto" })
@@ -112,6 +134,7 @@ internal static class Serve
         });
         if (logs is not null) builder.Logging.AddProvider(logs);
         var host = builder.Build();
+        built(host);
         await SingleHost.MigrateAsync(host.Services);
         await Parallel.ForEachAsync(Enumerable.Range(0, o.Bots), async (i, _) =>
         {
@@ -147,10 +170,15 @@ internal static class Serve
         }
 
         server.Host.Dispose();
+        DeleteData(server.DataDir);
+    }
+
+    private static void DeleteData(string dataDir)
+    {
         SqliteConnection.ClearAllPools();
         try
         {
-            Directory.Delete(server.DataDir, true);
+            Directory.Delete(dataDir, true);
         }
         catch (IOException)
         {
