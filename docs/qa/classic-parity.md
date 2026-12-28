@@ -270,6 +270,7 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
+| Asking to join a party | the question goes to the leader, also when a member was asked; same kingdom, at most 30 levels from the leader and at most 8 members; 10 s to answer, one open question for each player; the box "refuse party requests" refuses without a reason; refused from inside a dungeon or a match and to a leader in a dungeon or hidden from the asker; a player in a party carries the group state bit, which is where the client offers the question | [party] for the levels and the size, else no public source | at most 3 wait for one leader, and 30 s before asking the same leader again after a no: our choice; `S/PartyRequests.cs` | `E2E/PartyRequestTests` | TESTED |
 | Members, level gap to the leader | 8, 30 levels | [party] | `S/PartyRules.cs:25` | CP `GuildAndPartyLimits`, `PartyGuildHandlerTests` | PROVEN |
 | The leader leaves, or only two are left | the party ends; logging out keeps the member | no public source | `S/PartyManager.cs:67` | `PartyGuildHandlerTests`, `E2E/PartyTests` | TESTED |
 | Leaving, removing and ending a party inside a dungeon | refused when the one who asks is inside | no public source | refused when the one who asks or the member concerned is inside (an ending: anybody in the game); a text says so; `S/PacketHandlers/Game/Party/PartyLeaveHandler.cs` | `E2E/PartyCallTests` | DIFFERENT ON PURPOSE |
