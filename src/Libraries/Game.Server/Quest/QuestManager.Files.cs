@@ -125,7 +125,7 @@ internal sealed partial class QuestManager
         var limits = options.Limits;
         var never = new HashSet<uint>();
         if (_serviceProvider.GetService<Teleporters.TeleporterManager>() is { } teleporters) never.UnionWith(teleporters.All.Select(t => t.Npc));
-        if (_serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>() is { } dungeons) never.UnionWith(dungeons.GuardNpcs);
+        var guards = _serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>()?.GuardNpcs.ToHashSet() ?? [];
         var shops = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
         var shopNpcs = shops.Select(x => x.Monster).ToHashSet();
         var (ordinary, made) = (OrdinaryItems.Of(_serviceProvider), OrdinaryItems.MadeIn(_serviceProvider));
@@ -143,6 +143,9 @@ internal sealed partial class QuestManager
             var d = registered.Definition!;
             var own = new ContentReport();
             QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game, alchemist, game.Periods, sold, made);
+            // a step may go on with the guard of a dungeon (docs/design/quests/quest-language.md); an offer on him would never be heard
+            if (d.Script.From.Length > 0 && d.Script.Names[d.Script.From].Any(guards.Contains))
+                own.Error(d.Source, d.PlaceOf("/start"), ContentCodes.BadValue, $"'{d.Script.From}' is the guard of a dungeon: a quest may go on with him, but cannot begin with him.");
             PlainDrops(d, own, sold, dungeonPrizes);
             foreach (var use in d.Script is { Repeats: true, BeginsByUse: true } ? d.Script.Uses.Where(u => elsewhere.Contains(u.Item)) : [])
                 own.Warn(d.Source, d.PlaceOf($"/takes/{use.Item}"), Files.QuestCheck.BookSourceCode, $"Item {use.Item}, which begins this quest, also comes from a chest, a dungeon's prize or a period's drop. Count those too: each item is one more prize.");

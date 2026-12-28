@@ -1207,7 +1207,7 @@ public sealed class TestServer : IAsyncLifetime
     /// </summary>
     /// <summary>The seed has no NPC: a guard is a monster of the seed (<paramref name="monsterId"/>) that says it is an NPC, for this one entity only;
     /// <paramref name="asId"/> gives it the id of an NPC of the realm (a quest listens to that id)</summary>
-    public MonsterEntity SpawnGuard(uint monsterId, int x, int y, uint? asId = null)
+    public MonsterEntity SpawnGuard(uint monsterId, int x, int y, uint? asId = null, IMap? on = null)
     {
         var real = Services.GetRequiredService<IMonsterManager>();
         var proto = new Pallasite.API.Core.Models.MonsterData();
@@ -1215,7 +1215,7 @@ public sealed class TestServer : IAsyncLifetime
             property.SetValue(proto, property.GetValue(real.GetMonster(monsterId)));
         proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
         proto.Id = asId ?? monsterId;
-        return SpawnMonster(proto.Id, x, y, new GuardProto(real, proto));
+        return SpawnMonster(proto.Id, x, y, new GuardProto(real, proto), on);
     }
 
     private sealed class GuardProto(IMonsterManager real, Pallasite.API.Core.Models.MonsterData npc) : IMonsterManager
@@ -1225,9 +1225,9 @@ public sealed class TestServer : IAsyncLifetime
         public System.Collections.Immutable.ImmutableArray<Pallasite.API.Core.Models.MonsterData> GetMonsters() => real.GetMonsters();
     }
 
-    public MonsterEntity SpawnMonster(uint monsterId, int x, int y, IMonsterManager? monsters = null)
+    public MonsterEntity SpawnMonster(uint monsterId, int x, int y, IMonsterManager? monsters = null, IMap? on = null)
     {
-        var map = World.GetMapAt((uint)x, (uint)y) ?? throw new InvalidOperationException("No map there");
+        var map = on ?? World.GetMapAt((uint)x, (uint)y) ?? throw new InvalidOperationException("No map there");
         var monster = new MonsterEntity(monsters ?? Services.GetRequiredService<IMonsterManager>(),
             Services.GetRequiredService<IDropProvider>(), Services.GetRequiredService<IAnimationManager>(),
             Services, map, Services.GetRequiredService<ILogger<TestServer>>(), monsterId, x, y);
