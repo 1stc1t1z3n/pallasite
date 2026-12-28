@@ -67,7 +67,7 @@ public static partial class Texts
             "Espera {0} segundos antes de abrir outra vez.", "Wait {0} seconds before opening again.");
 
         public static readonly Text Shut = new("dungeon.shut",
-            "A masmorra está fechada. Volta a tentar daqui a {0} minutos.", "The dungeon is shut. Try again in {0} minutes.");
+            "A masmorra está fechada. Volta a tentar daqui a {0} min.", "The dungeon is shut. Try again in {0} min.");
 
         public static readonly Text GroundLost = new("dungeon.ground-lost",
             "O que ficar no chão perde-se quando esta cópia fechar.", "What is left on the ground is lost when this copy closes.");

@@ -382,6 +382,7 @@ A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one 
 `"entry": { ..., "shutSeconds": 1800 }`: from an entry, for everybody on the game server, the guard refuses until the time has passed and the copy has ended. Who clicks reads it after what he lacks on his own (level, quest, wait) and before the number of players. A new line says the minutes left. An entry that does not happen shuts nothing.
 - 1 to 86400 seconds; not with `sharedFloor`. Files that share the count of the day's prizes share the shut time.
 - Kept in memory: a restart opens the place. With more than one game server each counts alone.
+- The shut time runs even when the group leaves early. With `everyHoursFor` `leader` the others do not wait, so what the entry gives must be limited by what it takes.
 
 ### P22. Numbers of one file
 

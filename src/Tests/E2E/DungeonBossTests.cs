@@ -245,14 +245,17 @@ public sealed class DungeonBossTests
         }
     }
 
-    /// <summary><c>everyHoursFor</c> leader: only who started waits. <c>shutSeconds</c>: nobody else goes in meanwhile. <c>monstersAtOnce</c> of the file</summary>
+    /// <summary><c>everyHoursFor</c> leader: only who starts is asked and begins to wait. <c>shutSeconds</c>: nobody else goes in meanwhile, and who clicks hears first what he lacks himself. <c>monstersAtOnce</c> of the file</summary>
     [Fact]
     public async Task TheLeaderAloneWaits_AndThePlaceIsShutToTheNextGroupAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var file = File(", \"everyHours\": 1, \"everyHoursFor\": \"leader\", \"shutSeconds\": 600").Replace("\"timeLimitSeconds\"", "\"monstersAtOnce\": 120, \"timeLimitSeconds\"", StringComparison.Ordinal);
+        var file = File(", \"everyHours\": 1, \"everyHoursFor\": \"leader\", \"shutSeconds\": 600").Replace("\"timeLimitSeconds\"", "\"monstersAtOnce\": 120, \"timeLimitSeconds\"", StringComparison.Ordinal)
+            .Replace("\"maxLevel\": 100", "\"maxLevel\": 20", StringComparison.Ordinal);
         await using var server = await NewServerAsync(file);
         await using var first = await PartyByTheGuardAsync(server, "fecha1", "fecha2", ct);
+        static int Minutes() => (int)(TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / 60);
+        await server.OnTheTickAsync(() => PrizeBook.WentIn(first.Member.GetQuestInstance<DungeonQuest>()!.State, "boss_cave", Minutes() - 30)); // a wait of his own: he goes with the leader all the same
         await first.A.SendAsync(new ClickNpc { Vid = first.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("fecha1", first.A, "Fecha1", ct), server.FollowWarpAsync("fecha2", first.B, "Fecha2", ct));
         var player = (PlayerEntity)server.Player("Fecha1");
@@ -260,18 +263,27 @@ public sealed class DungeonBossTests
 
         var (leader, member, most) = await server.ReadAsync(() =>
         {
-            int Waits(string name) => PrizeBook.MinutesToWait(((PlayerEntity)server.Player(name)).GetQuestInstance<DungeonQuest>()!.State, "boss_cave", 1,
-                (int)(TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / 60));
+            int Waits(string name) => PrizeBook.MinutesToWait(((PlayerEntity)server.Player(name)).GetQuestInstance<DungeonQuest>()!.State, "boss_cave", 1, Minutes());
             return (Waits("Fecha1"), Waits("Fecha2"), run.MostAtOnce);
         });
         leader.Should().BeInRange(58, 60);
-        member.Should().Be(0);
+        member.Should().BeInRange(28, 30, "the entry begins no wait of his");
         most.Should().Be(120);
 
-        await using var second = await PartyByTheGuardAsync(server, "fecha3", "fecha4", ct);
-        await second.A.SendAsync(new ClickNpc { Vid = second.Guard }, ct);
-        await second.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Shut.Format(Language.Pt, 10), Timeout, ct);
-        (await server.ReadAsync(() => second.Leader.CopyPlace)).Should().BeNull();
+        // one alone, too few for this dungeon: with the level wrong he hears of the level, with it right of the shut place
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (alone, _) = await server.EnterGameAsync("fecha3", "Fecha3", ct);
+        await using var _alone = alone;
+        var third = (PlayerEntity)server.Player("Fecha3");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => third.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        var level = await server.ReadAsync(() => third.GetPoint(EPoint.LEVEL));
+        await server.OnTheTickAsync(() => third.Player.Level = 21);
+        await alone.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await alone.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Level.Format(Language.Pt, "Fecha3", 1, 20), Timeout, ct);
+        await server.OnTheTickAsync(() => third.Player.Level = (byte)level);
+        await alone.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await alone.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Shut.Format(Language.Pt, 10), Timeout, ct);
+        (await server.ReadAsync(() => third.CopyPlace)).Should().BeNull();
     }
 
     private const uint Elder = 21_110;
