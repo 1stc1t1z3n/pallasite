@@ -46,6 +46,14 @@ public static partial class Texts
             "Isto já não está disponível para ti.",
             "This is no longer available to you.");
 
+        public static readonly Text AlreadyBegun = new("quests.already-begun",
+            "Já tens esta missão. Acaba-a primeiro.",
+            "You have this quest already. Finish it first.");
+
+        public static readonly Text NotForYou = new("quests.not-for-you",
+            "Ainda não podes usar isto.",
+            "You cannot use this yet.");
+
         public static readonly Text SeasonOver = new("quests.season-over",
             "O tempo desta missão acabou: {0}. O que juntaste continua contigo.",
             "The time of this quest is over: {0}. What you gathered stays with you.");

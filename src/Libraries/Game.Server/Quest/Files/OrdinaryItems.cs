@@ -23,8 +23,23 @@ internal static class OrdinaryItems
         return Named(Get<IItemManager>(), Get<IDropProvider>() as DropProvider, Get<SpecialItemGroups>(), Get<RefineTables>(), Get<BrewingService>(), Get<JewelleryOres>(), Get<AlchemistService>());
     }
 
-    /// <summary>From a data folder, for the check tool that has no server; and the Alchemist's file, whose rule by kind and level is no list</summary>
-    public static async Task<(HashSet<uint> Items, AlchemistFile Alchemist)> LoadAsync(IFileProvider files, IItemManager items, CancellationToken token)
+    /// <summary>What the crafts of a running server make, as often as the players like: brewing, the smiths and the Alchemist</summary>
+    public static HashSet<uint> MadeIn(IServiceProvider services)
+    {
+        T? Get<T>() where T : class => services.GetService(typeof(T)) as T;
+        return Made(Get<IItemManager>(), Get<RefineTables>(), Get<BrewingService>(), Get<AlchemistService>());
+    }
+
+    private static HashSet<uint> Made(IItemManager? items, RefineTables? refine, BrewingService? brewing, AlchemistService? alchemist)
+    {
+        var made = new HashSet<uint>(brewing?.File.Recipes.Select(r => r.Item) ?? []);
+        if (alchemist is not null) made.UnionWith(alchemist.File.NamedItems);
+        if (refine is not null && items is ItemManager { Items: { IsDefault: false } table }) made.UnionWith(table.Where(i => Refine.Row(i, refine) is not null).Select(i => i.UpgradeId));
+        return made;
+    }
+
+    /// <summary>From a data folder, for the check tool that has no server; what the crafts make; and the Alchemist's file, whose rule by kind and level is no list</summary>
+    public static async Task<(HashSet<uint> Items, HashSet<uint> Made, AlchemistFile Alchemist)> LoadAsync(IFileProvider files, IItemManager items, CancellationToken token)
     {
         var factory = NullLoggerFactory.Instance;
         var drops = new DropProvider(NullLogger<DropProvider>.Instance, Options.Create(new GameOptions()), items, new ParserService(factory, files), files, new Random());
@@ -39,7 +54,7 @@ internal static class OrdinaryItems
         await ores.LoadAsync(token);
         var alchemist = new AlchemistService(NullLogger<AlchemistService>.Instance, files, items);
         await alchemist.LoadAsync(token);
-        return (Named(items, drops, chests, refine, brewing, ores, alchemist), alchemist.File);
+        return (Named(items, drops, chests, refine, brewing, ores, alchemist), Made(items, refine, brewing, alchemist), alchemist.File);
     }
 
     /// <summary>The one list of what names an ordinary item: a new craft adds its own here</summary>

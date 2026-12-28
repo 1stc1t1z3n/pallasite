@@ -237,7 +237,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return null;
     }
 
-    private bool Hunts(ScriptGoal goal, QuestEventArgs e) => (e.Own || !goal.Alone) && (Rides || !goal.Mounted) && Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), e.Id) >= 0;
+    private bool Hunts(ScriptGoal goal, QuestEventArgs e) => (goal.Alone ? e.Own : !e.OnlyOwn) && (Rides || !goal.Mounted) && Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), e.Id) >= 0;
 
     private Task KilledAsync(QuestEventArgs e)
     {
@@ -663,11 +663,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>What the script does when he uses this stack (<c>on use</c>). The dialog waits for his answers, so nobody waits for the task</summary>
     internal async Task UseAsync(ItemInstance item)
     {
-        if (Player.CurrentQuest is not null || UseOf(item.ItemId) is not { Acts: var acts }) return;
-        var run = new ScriptRun(this, "", Now) { Used = item };
+        if (Player.CurrentQuest is not null || UseOf(item.ItemId) is not { } use) return;
+        var run = new ScriptRun(this, "", Now) { Used = item, Offers = use.Begins };
         try
         {
-            await DoAsync(run, acts);
+            if (use.Begins) await BeginAsync(run);
+            else await DoAsync(run, use.Acts);
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
@@ -675,10 +676,26 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             throw;
         }
 
-        var silent = run.Page.Count == 0;
+        var silent = run.Page.Count == 0 && !(use.Begins && run.Pages > 0); // after an offer the window closes as after a talk
         Show(run, more: false);
         Done(silent);
+        if (use.Begins && State.Name == run.At) await SettleAsync(run.Now, run.Entered); // what the step asks for may be there already
     }
+
+    /// <summary>The item he used begins the quest: at once, or after the offer. Whoever may not begin reads why, and keeps the item</summary>
+    private async Task BeginAsync(ScriptRun run)
+    {
+        if (State.Name.Length != 0 && !Resting) Player.SendChatInfo(Say(Texts.Quests.AlreadyBegun));
+        else if (NotNow(run.Now) is { } later) await SayAsync(run, later);
+        else if (!Offered(run.Now) || Player.Player.Level < MinLevel && script.TooLow is null) Player.SendChatInfo(Say(Texts.Quests.NotForYou));
+        else if (script.Offer.Length > 0 || Player.Player.Level < MinLevel) await OfferAsync(run);
+        else if (!StillThere(run)) await BusyAsync(run);
+        else await RunAsync(run, First(run, 0));
+    }
+
+    /// <summary>What accepting does: into the step, and with an item that begins the quest the item goes in the same write</summary>
+    private Act[] First(ScriptRun run, int step) => run.Used is not { } used ? script.Accepted ?? [new GoAct(0, step, false)]
+        : [new PayAct(0, null, new RewardDef(0, 0, [], 0), [], step, null) { Together = true, Takes = [([used.ItemId], 1)] }];
 
     internal int Alignment => Player is PlayerEntity p ? GrandMasterTraining.AlignmentOf(p) : 0;
 
@@ -781,7 +798,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             else Text(Say(Texts.Quests.NoLongerOffered));
         }
         else if (!StillThere(run)) await BusyAsync(run);
-        else await RunAsync(run, script.Accepted ?? [new GoAct(0, hunt?.Kinds[answer].Step ?? 0, false)]);
+        else await RunAsync(run, First(run, hunt?.Kinds[answer].Step ?? 0));
     }
 
     /// <summary>An event with nobody talking to the player: its lines go to the chat</summary>

@@ -179,9 +179,10 @@ internal static class ScriptTools
         }
 
         into.Append(c, $"{(pt ? s.Title.Pt : s.Title.En)} ({s.Id})\n");
-        foreach (var use in s.Uses) into.Append(c, $"  {(pt ? "Ao usar" : "On use")}: {Called(use.Item, MarkKind.Item)}\n");
-        if (s.Uses.Length > 0) return into.ToString();
-        into.Append(c, $"  {(pt ? "Quem" : "Who")}: {(s.ByItself ? pt ? "vem por si" : "comes by itself" : Called(s.Names[s.From][0], MarkKind.Npc))}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
+        foreach (var use in s.Uses.Where(u => !u.Begins)) into.Append(c, $"  {(pt ? "Ao usar" : "On use")}: {Called(use.Item, MarkKind.Item)}\n");
+        if (s.Steps.Length == 0) return into.ToString();
+        var used = string.Join(pt ? " ou " : " or ", s.Uses.Select(u => Called(u.Item, MarkKind.Item)));
+        into.Append(c, $"  {(pt ? "Quem" : "Who")}: {(s.BeginsByUse ? pt ? $"começa ao usar {used}, que se gasta" : $"begins with the use of {used}, which is used up" : s.ByItself ? pt ? "vem por si" : "comes by itself" : Called(s.Names[s.From][0], MarkKind.Npc))}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
         if (s.Classes.Length > 0) into.Append(c, $", {string.Join("/", s.Classes)}");
         if (s.Kingdoms.Length > 0) into.Append(c, $", {string.Join("/", s.Kingdoms)}");
         if (s.After.Length > 0) into.Append(c, $", {(pt ? "depois de" : "after")} {string.Join(", ", s.After)}");
@@ -327,7 +328,7 @@ internal static class ScriptTools
         One("refuse", s.Refuse);
         One("refused", s.Refused);
         Event("on accept", s.Accepted);
-        foreach (var use in s.Uses) Event($"on use {named.NameOf(MarkKind.Item, use.Item.ToString(CultureInfo.InvariantCulture))}", use.Acts);
+        foreach (var use in s.Uses.Where(u => !u.Begins)) Event($"on use {named.NameOf(MarkKind.Item, use.Item.ToString(CultureInfo.InvariantCulture))}", use.Acts);
         foreach (var step in s.Steps)
         {
             Line(0, "");

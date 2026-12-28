@@ -167,7 +167,7 @@ public partial class PlayerEntity
         if ((QuestListens & bit) == 0) return;
         foreach (var quest in Quests.Values)
         {
-            if (quest is not Quest.Quest q || (q.Listens & bit) == 0 || (only is not null && !ReferenceEquals(q, only))) continue;
+            if (quest is not Quest.Quest q || (q.Listens & bit) == 0 || (only is not null && !ReferenceEquals(q, only)) || e.OnlyOwn && q is not Quest.Scripts.ScriptQuest) continue;
             var handlers = q.Events;
             for (var i = 0; i < handlers.Count; i++)
             {
@@ -195,13 +195,18 @@ public partial class PlayerEntity
     /// <see cref="PartyExperience.Range"/> of the victim, whether they took part or not. Nothing is allocated:
     /// a player alone with no listening quest costs one bit test; in a party the members are read from the player's own list (no lookup, no lock).
     /// </summary>
-    internal void RaiseKillToQuests(Entity victim)
+    /// <param name="victim">What fell</param>
+    /// <param name="most">Who did most of the damage; himself when nobody is given</param>
+    /// <returns>Whether <paramref name="most"/> was among those told (when he is not, see <see cref="RaiseOwnKillToQuests"/>)</returns>
+    internal bool RaiseKillToQuests(Entity victim, PlayerEntity? most = null)
     {
+        most ??= this;
+        var told = ReferenceEquals(most, this);
         var members = Party?.Members;
         if (members is null)
         {
-            if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent(KillArgs(victim));
-            return;
+            if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent(KillArgs(victim) with { Own = told });
+            return told;
         }
 
         QuestEventArgs? args = null; // made when somebody listens: the monster's rules are not asked for nothing
@@ -210,15 +215,25 @@ public partial class PlayerEntity
         {
             if (ReferenceEquals(mates[i], this))
             {
-                if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent((args ??= KillArgs(victim)));
+                if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent((args ??= KillArgs(victim)) with { Own = ReferenceEquals(most, this) });
                 continue;
             }
 
             if (mates[i] is not { LeftTheGame: false } other || other.Dead || other.Map != Map ||
                 (other.QuestListens & (1 << (int)QuestEventKind.Kill)) == 0) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY) >= PartyExperience.Range) continue;
-            other.RaiseQuestEvent((args ??= KillArgs(victim)) with { Own = false });
+            var own = ReferenceEquals(most, other);
+            told |= own;
+            other.RaiseQuestEvent((args ??= KillArgs(victim)) with { Own = own });
         }
+
+        return told;
+    }
+
+    /// <summary>He did most of the damage, and neither he nor one of his party struck last: only the goals that say <c>alone</c> hear of it</summary>
+    internal void RaiseOwnKillToQuests(Entity victim)
+    {
+        if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent(KillArgs(victim) with { OnlyOwn = true });
     }
 
     private QuestEventArgs KillArgs(Entity victim) =>
