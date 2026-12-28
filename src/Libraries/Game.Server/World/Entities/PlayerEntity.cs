@@ -1704,8 +1704,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public async Task ReloadPermissionsAsync()
     {
-        Groups.Clear();
-        await LoadPermGroupsAsync();
+        var repository = _scope.ServiceProvider.GetRequiredService<ICommandPermissionRepository>();
+        PermissionsRead(await repository.GetGroupsForPlayerAsync(Player.Id));
     }
 
     private async Task LoadPermGroupsAsync()

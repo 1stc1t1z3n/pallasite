@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types;
@@ -16,6 +17,7 @@ using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Party;
 using Pallasite.Game;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -130,7 +132,7 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         await b.WaitForAsync<MessengerLogin>(m => m.Name == "Vigia" && b.PacketLog.Count > back, Timeout, ct);
         await b.WaitForAsync<SpawnCharacter>(s => s.Vid == pa.Vid && b.PacketLog.Count > back, Timeout, ct);
         Since(b, back).OfType<GuildMemberOnlinePacket>().Should().Contain(p => p.PlayerId == pa.Player.Id);
-        (await LoggedAsync(pa.Player.Id, 4, ct)).Where(x => x is not null).Should().Equal("watching started", "watching ended");
+        (await LoggedAsync(pa.Player.Id, 2, ct)).Should().Equal("watching started", "watching ended");
     }
 
     // case 18
@@ -234,6 +236,7 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         await Task.Delay(700, ct);
         dog.Target.Should().NotBe(pa);
         proto.AiFlag &= ~EAiFlags.AGGRESSIVE;
+        await server.OnTheTickAsync(dog.Die); // the other tests share the world
     }
 
     // case 21
@@ -260,7 +263,7 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         Since(b, mark).Where(p => p is SpawnCharacter or CharacterInfo || Names(p, arrived.Vid)).Should().BeEmpty("not even for one tick");
 
         await a.DisposeAsync();
-        (await LoggedAsync(id, 3, ct)).Where(x => x is not null).Should().Equal("watching started", "watching ended: left the game");
+        (await LoggedAsync(id, 2, ct)).Should().Equal("watching started", "watching ended: left the game");
     }
 
     // case 22
@@ -281,7 +284,7 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         await c.SyncAsync(ct);
         var mark = c.PacketLog.Count;
 
-        await server.OnTheTickAsync(pa.ToggleWatching);
+        await server.OnTheTickAsync(() => { pa.ToggleWatching(); });
         await c.SyncAsync(ct);
 
         Since(c, mark).OfType<RemoveCharacter>().Any(r => r.Vid == pa.Vid).Should().Be(!sees);
@@ -303,6 +306,85 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         (await LoggedAsync(pa.Player.Id, 1, ct)).Should().Equal("permission");
     }
 
+    // a packet that nobody had thought of: refused by the one list
+    [Fact]
+    public async Task AGuildSkill_IsRefusedToWhoWatchesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Feiticeiro", ct);
+        await using var _ = a;
+        var (b, _) = await server.EnterGameAsync("wPlateia", "Plateia", ct);
+        await using var __ = b;
+        await OperatorAsync(pa, ct);
+        await WatchAsync(a, pa, b, ct);
+
+        await a.SendAsync(new GuildUseSkill { SkillId = 152, TargetVid = pa.Vid }, ct);
+
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Gm.Watching.Format(Language.Pt), Timeout, ct);
+    }
+
+    [Theory]
+    [InlineData("D", true)]
+    [InlineData("F", false)]
+    public async Task InAFightOrADuel_ItDoesNotBeginAsync(string suffix, bool duel)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Brigao" + suffix, ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Rival" + suffix, ct);
+        await using var __ = b;
+        await OperatorAsync(pa, ct);
+        if (duel)
+        {
+            await a.ChatAsync("/pvp " + pb.Name, ct);
+            await b.WaitForAsync<Pvp>(p => p.Mode == 1, Timeout, ct);
+            await b.ChatAsync("/pvp " + pa.Name, ct);
+            await a.WaitForAsync<Pvp>(p => p.Mode == 2, Timeout, ct);
+        }
+        else
+        {
+            var logout = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Logout;
+            logout.FightSeconds = 10; // 0 in the tests, so that bots leave at once
+            await server.OnTheTickAsync(pa.NoteFight); // the clock a hit given or taken starts
+        }
+
+        await a.ChatAsync("/invisible", ct);
+
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Gm.WatchingNotNow.Format(Language.Pt), Timeout, ct);
+        pa.Invisible.Should().BeFalse();
+        server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Logout.FightSeconds = 0;
+    }
+
+    [Fact]
+    public async Task APermissionTakenAway_EndsItOnTheReload_SeenAndHurtAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Deposto", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Curador", ct);
+        await using var __ = b;
+        await OperatorAsync(pa, ct);
+        var mark = await WatchAsync(a, pa, b, ct);
+
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            await db.PermissionUsers.Where(x => x.PlayerId == pa.Player.Id).ExecuteDeleteAsync(ct);
+        }
+
+        await server.OnTheTickAsync(() => pa.ReloadPermissionsAsync());
+
+        await b.WaitForAsync<SpawnCharacter>(s => s.Vid == pa.Vid && b.PacketLog.Count > mark, Timeout, ct);
+        var dog = server.SpawnMonster(TestServer.WildDog, pa.PositionX + 300, pa.PositionY);
+        await server.OnTheTickAsync(() =>
+        {
+            pa.Invisible.Should().BeFalse();
+            pa.Damage(dog, EDamageType.POISON, 1).Should().NotBe(-1);
+            dog.Die(); // the other tests share the world
+        });
+        (await LoggedAsync(pa.Player.Id, 2, ct)).Should().Equal("watching started", "watching ended: permission lost");
+    }
+
     // "staff with the state on see a hidden player" (docs/design/visibility.md)
     [Fact]
     public async Task WhoWatches_SeesAHiddenPlayer_AndLosesHimWhenHeEndsItAsync()
@@ -317,9 +399,9 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         await a.WaitForAsync<RemoveCharacter>(r => r.Vid == pb.Vid, Timeout, ct);
         var mark = a.PacketLog.Count;
 
-        await server.OnTheTickAsync(pa.ToggleWatching);
+        await server.OnTheTickAsync(() => { pa.ToggleWatching(); });
         await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid && a.PacketLog.Count > mark, Timeout, ct);
-        await server.OnTheTickAsync(pa.ToggleWatching);
+        await server.OnTheTickAsync(() => { pa.ToggleWatching(); });
         await a.WaitForAsync<RemoveCharacter>(r => r.Vid == pb.Vid && a.PacketLog.Count > mark, Timeout, ct);
     }
 }

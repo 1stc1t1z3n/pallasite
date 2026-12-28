@@ -40,15 +40,20 @@ public partial class PlayerEntity
         else RecordWatching("watching ended");
     }
 
-    internal void ToggleWatching()
+    /// <summary>He is in a fight or a match of any kind: watching does not begin there</summary>
+    private bool InFightOrMatch => Dead || InMatch || InDuel || InFight(_logout.FightSeconds) || _pvp.InWar(this) ||
+                                   War?.Fights(this) == true || Services.GetService<Quiz.QuizService>()?.Plays(this) == true;
+
+    /// <summary><c>/invisible</c>. What it did, for the log of the staff commands; null when refused</summary>
+    internal string? ToggleWatching()
     {
         _simulation?.AssertTick();
         var on = !Invisible;
         // in a dungeon nobody leaves his party, and a match counts who is in it
-        if (on && (Dead || InMatch || (CopyPlace is not null && Party is not null)))
+        if (on && (InFightOrMatch || (CopyPlace is not null && Party is not null)))
         {
             this.SendText(Texts.Gm.WatchingNotNow);
-            return;
+            return null;
         }
 
         if (on)
@@ -57,23 +62,18 @@ public partial class PlayerEntity
             CancelTrade(TradeEnd.Left);
             OwnShop?.Close(Shops.ShopEndReason.Left);
             Visiting?.Leave(this);
-            _pvp.Leave(this);
         }
         else
         {
             EndStealth(); // still watching: nothing of it is seen
         }
 
-        // who saw whom before: the one question, asked on both sides of the change
-        var near = NearbyEntities.OfType<PlayerEntity>().Select(x => (Other: x, SawHim: IsSeenBy(x), SawThem: x.IsSeenBy(this))).ToList();
-        Invisible = on;
-        Hidden = ComputeHidden();
-        if (on) EndStealth(); // hidden all along: no packet says it
-        foreach (var (other, sawHim, sawThem) in near)
+        SeeAgain(() =>
         {
-            Change(this, other, sawHim);
-            Change(other, this, sawThem);
-        }
+            Invisible = on;
+            Hidden = ComputeHidden();
+            if (on) EndStealth(); // hidden all along: no packet says it
+        });
 
         (Map as Map)?.Watched(on);
         PositionChanged = true; // the aggressive monsters near look again
@@ -87,7 +87,32 @@ public partial class PlayerEntity
         Services.GetService<Friends.FriendsManager>()?.SetUnseen(this, on);
         Services.GetService<Marriages.MarriageService>()?.OnlinePartnerOf(this)?.RefreshLovers();
         this.SendText(on ? Texts.Gm.WatchingOn : Texts.Gm.WatchingOff);
-        RecordWatching(on ? "watching started" : "watching ended");
+        return on ? "watching started" : "watching ended";
+    }
+
+    /// <summary>Makes a change of who may see whom and puts on the screens, his and those near, what it changed</summary>
+    private void SeeAgain(Action change)
+    {
+        // who saw whom before: the one question, asked on both sides of the change
+        var near = NearbyEntities.OfType<PlayerEntity>().Select(x => (Other: x, SawHim: IsSeenBy(x), SawThem: x.IsSeenBy(this))).ToList();
+        change();
+        foreach (var (other, sawHim, sawThem) in near)
+        {
+            Change(this, other, sawHim);
+            Change(other, this, sawThem);
+        }
+    }
+
+    /// <summary>The groups read again from the database: until they are here the rank from before counts. A lost permission ends the watching</summary>
+    private void PermissionsRead(IEnumerable<Guid> groups)
+    {
+        SeeAgain(() =>
+        {
+            Groups.Clear();
+            foreach (var group in groups) Groups.Add(group);
+        });
+        if (Invisible && !Services.GetRequiredService<ICommandManager>().CanUseCommand(this, "invisible") && ToggleWatching() is { } ended)
+            RecordWatching(ended + ": permission lost");
     }
 
     /// <summary><paramref name="subject"/> appears on or leaves the screen of <paramref name="viewer"/>, if the change made a difference</summary>

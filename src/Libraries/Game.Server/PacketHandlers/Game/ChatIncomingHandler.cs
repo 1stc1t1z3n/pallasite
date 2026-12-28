@@ -62,13 +62,19 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
             if ((ctx.Connection.Player as PlayerEntity)?.AllowCommand() == false) return;
             // The storage lines carry a password: taken here, never by the command parser nor a log
             if (ctx.Connection.Player is PlayerEntity { } storage && await storage.Storage.HandleLineAsync(storage, text)) return;
+            if (ctx.Connection.Player is PlayerEntity { Invisible: true } watcher &&
+                _commandManager.CommandOfEveryPlayer(text) is { } name && name is not ("logout" or "quit" or "phase_select" or "language" or "sort_bag"))
+            {
+                watcher.RefuseWatching();
+                return;
+            }
+
             await _commandManager.HandleAsync(ctx.Connection, text);
             return;
         }
 
         // S2-10: the lines count after the commands, as the original's chat flood counter, the empty ones too
         var entity = ctx.Connection.Player as PlayerEntity;
-        if (entity?.RefuseWatching() == true) return; // no line of any kind: whispers have their own packet
         if (entity is not null && !entity.AllowChat()) return;
         if (entity?.IsChatBlocked(withTimeLeft: true) == true) return; // after the counter, as the original
 

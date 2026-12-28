@@ -48,7 +48,6 @@ public partial class PlayerEntity
     /// <summary>A hidden player cannot drop an item or yang: refused with a text (picking up stays allowed)</summary>
     private bool RefuseHidden()
     {
-        if (RefuseWatching()) return true;
         if (!Hidden) return false;
         this.SendText(Texts.Refusal.Hidden);
         return true;

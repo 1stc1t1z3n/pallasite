@@ -121,15 +121,31 @@ the server takes does. His death ends it too; the next restart in place gives a 
 Choices where the rules above say nothing (all ours):
 
 - The rank is 2 for the operator group, 1 for any other permission group. Only staff see him, so a player without a group never does.
-- It is refused to who is dead, in a match, or in a dungeon with a party (nobody leaves a party inside one).
-- While he watches, every activity but the storage is refused (also fishing, mining, riding the arena and the dungeons).
+- It is refused to who is dead, when he is in a fight or a match of any kind, or in a dungeon with a party (nobody leaves a party inside one).
+- A lost permission ends it at once, as a second `/invisible` would. While the permissions are being read the rank from before counts.
 - A refused act answers with a text; a whisper to him skips his blocks and costs the sender no chat tag.
 - His friends see a logout and a login. A request for his friendship by name, a marriage proposal and the challenge of a guild war whose
   leader he is are answered as for somebody who is not in the game. His partner's ring says the same.
 - The log of the staff commands has a line when it starts and one when it ends, also when leaving the game or a lost permission ends it.
-  A warp that never arrives leaves no line of its end.
+  A warp that never arrives leaves no line of its end, also when the connection drops in the middle of it.
 - The count of players that `/who` and the management API give leaves him out; the list of who is online still has him, so nothing
   treats his character as offline.
+
+**What he may send.** He looks, walks, whispers, uses the staff commands and his own storage and inventory windows, no more. One place
+refuses the rest (`GameConnection.PassesWhileWatching`), so a packet added later is refused until somebody puts it on this list:
+
+| Passes | |
+|---|---|
+| the connection | the handshake with the time, the pong, the client version, the hack check |
+| walking | move, sit and stand |
+| looking | choosing a target and asking about it |
+| whisper | |
+| his own windows | moving an item in his bag, the quick bar, putting into and taking from the storage, the mall checkout |
+| chat | only a command line |
+
+Of the commands that every player may use, only `logout`, `quit`, `phase_select`, `language` and `sort_bag` run (the storage's own lines
+are read before them). Refused, among the rest: attacks and skills, guild skills and everything of the guild, party, trade, shops and the
+market, NPCs and quests, using an item or an item on another, refining, raising a skill, friends.
 
 ---
 

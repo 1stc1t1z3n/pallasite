@@ -413,6 +413,23 @@ public sealed class FriendsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AnAnswer_ShowsTheAskerOnlineByHisCharacterId_NotByAVidAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+        core.Players.Remove("Ana"); // gone from here, and her presence with her
+        await _shared.DelAsync("friends:online:ana");
+
+        await core.Manager.AnswerAsync(rui.Entity, true, "Ana");
+
+        rui.Logins.Should().BeEmpty("nobody with her id is in the game");
+    }
+
+    [Fact]
     public async Task AStaffMemberWhoWatches_OnOffOnAtOnce_EndsOfflineToHisFriendsAsync()
     {
         TaskCompletionSource<string>? slow = null;

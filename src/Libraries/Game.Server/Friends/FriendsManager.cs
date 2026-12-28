@@ -618,7 +618,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             return;
         }
 
-        var online = World?.GetPlayerById(askerId) is not null || await cache.Shared.ExistsAsync(KeyOf(name)) > 0;
+        var online = World?.GetPlayerByPid(askerId) is { } asker && !Unseen(asker, target) || await cache.Shared.ExistsAsync(KeyOf(name)) > 0;
         if (!_members.TryGetValue(target.Player.Id, out var again) || again != member) return; // left meanwhile
         Befriended(member, askerId, name, online);
         await TellAsync(MessageKind.Accepted, askerId, name, target);

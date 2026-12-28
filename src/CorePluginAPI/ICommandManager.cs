@@ -15,4 +15,7 @@ public interface ICommandManager
     bool CanUseCommand(IPlayerEntity player, string cmd);
     Task HandleAsync(IGameConnection connection, string chatline);
     Dictionary<Guid, PermissionGroup> Groups { get; }
+
+    /// <summary>The name of the command the chat line runs when every player may use it; null for a command that needs a permission, or none</summary>
+    string? CommandOfEveryPlayer(string chatline) => chatline;
 }

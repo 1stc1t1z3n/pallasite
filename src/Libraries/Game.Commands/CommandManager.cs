@@ -157,6 +157,13 @@ internal class CommandManager : ICommandManager, ILoadable
         return false;
     }
 
+    public string? CommandOfEveryPlayer(string chatline)
+    {
+        ArgumentNullException.ThrowIfNull(chatline);
+        var args = SplitArgs(chatline.TrimStart('/')); // the same reading as the one that runs it
+        return args.Length > 0 && _commandHandlers.TryGetValue(args[0], out var found) && found.BypassPerm ? found.Command : null;
+    }
+
     public async Task HandleAsync(IGameConnection connection, string chatline)
     {
         if (connection.Player is null)

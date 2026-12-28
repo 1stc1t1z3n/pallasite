@@ -23,6 +23,6 @@ public class ShootHandler : IGamePacketHandler<Shoot>
     /// <summary>On the tick once it runs (S1-60, see <see cref="TickPacketHandlers"/>), here otherwise</summary>
     internal static void Apply(IGameConnection connection, Shoot packet, PvpManager pvp)
     {
-        if (connection.Player is PlayerEntity { OwnShop: null } player && !player.RefuseWatching()) player.Shoot(packet.Type, pvp); // a shop is open: no fighting
+        if (connection.Player is PlayerEntity { OwnShop: null } player) player.Shoot(packet.Type, pvp); // a shop is open: no fighting
     }
 }

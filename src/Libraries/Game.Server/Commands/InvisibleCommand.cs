@@ -8,7 +8,7 @@ public class InvisibleCommand : ICommandHandler
 {
     public Task ExecuteAsync(CommandContext context)
     {
-        (context.Player as PlayerEntity)?.ToggleWatching();
+        if ((context.Player as PlayerEntity)?.ToggleWatching() is { } done) GmCommandChange.Note(done);
         return Task.CompletedTask;
     }
 }

@@ -22,7 +22,7 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
     public Task ExecuteAsync(GamePacketContext<PartyInviteRequest> ctx, CancellationToken token = default)
     {
         var inviter = ctx.Connection.Player;
-        if (inviter is null || (inviter as PlayerEntity)?.RefuseWatching() == true) return Task.CompletedTask;
+        if (inviter is null) return Task.CompletedTask;
 
         var world = inviter.Map!.World;
         var target = world.GetPlayerById(ctx.Packet.Vid) is { } found && !found.IsHiddenFrom(inviter) ? found : null;
