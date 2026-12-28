@@ -407,6 +407,7 @@ public class Map : IMap, IMovementTerrain
 
         _attributes = await loadAttributesTask;
         _spawnPoints.AddRange(await loadSpawnPointsTask);
+        LeaveOutUnknownMonsters();
         CheckTownPoints();
 
         _logger.LogDebug("Loaded {SpawnPointsCount} spawn points for map {MapName}", _spawnPoints.Count, Name);
@@ -414,6 +415,16 @@ public class Map : IMap, IMovementTerrain
         NoteNothingWithoutExperience();
 
         Populate();
+    }
+
+    /// <summary>A spawn line of a number that the monsters' table does not have is said once and left out for good (copies take what is left)</summary>
+    private void LeaveOutUnknownMonsters()
+    {
+        var unknown = _spawnPoints.Where(p => p.Type == ESpawnPointType.MONSTER).Select(p => p.Monster).Distinct()
+            .Where(id => _monsterManager.GetMonster(id) is null).ToHashSet();
+        if (unknown.Count == 0) return;
+        var lines = _spawnPoints.RemoveAll(p => p.Type == ESpawnPointType.MONSTER && unknown.Contains(p.Monster));
+        _logger.LogWarning("Map {Map}: {Numbers} of its spawn files is not in the monsters' table: {Lines} lines left out", Name, string.Join(", ", unknown), lines);
     }
 
     /// <summary>
