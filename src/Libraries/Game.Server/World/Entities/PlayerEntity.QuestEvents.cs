@@ -61,6 +61,9 @@ public partial class PlayerEntity
     /// <summary>The vid of the NPC he gave an item to last: a quest that goes on talking looks at whether he is still near it</summary>
     internal uint GivingTo { get; set; }
 
+    /// <summary>The vid of the NPC he clicked last: the condition of a click event can tell one person of a number from another</summary>
+    internal uint ClickedVid { get; set; }
+
     /// <summary>The vid of the NPC whose talk opened the window of the skill path for this player (0: none). The choice is accepted only while it holds</summary>
     internal uint SkillPathOfferedBy { get; private set; }
 

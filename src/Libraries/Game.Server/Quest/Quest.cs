@@ -551,7 +551,8 @@ public abstract class Quest : IQuest
 
         // a page with no options (a [NEXT] or a text box) that gets an option's answer: the client closed its window (Esc sends the refusal of the
         // offer, "not now") and nothing is left to answer. The talk ends as a refusal does; keeping it open would keep the player from every person
-        if (_currentNextTask is { Task.IsCompleted: false } || _currentInputTask is { Task.IsCompleted: false })
+        if (_currentNextTask is { Task.IsCompleted: false } || _currentInputTask is { Task.IsCompleted: false } ||
+            _currentPickTask is { Task.IsCompleted: false })
         {
             Cancel();
             return true;
@@ -566,8 +567,33 @@ public abstract class Quest : IQuest
     /// </summary>
     public bool Input(string text) => _currentInputTask?.TrySetResult(text) ?? false;
 
-    /// <summary>The dialog waits at an option to choose or a text to type (a [NEXT] is no question)</summary>
-    internal bool WaitsAtQuestion => _currentChoiceTask is { Task.IsCompleted: false } || _currentInputTask is { Task.IsCompleted: false };
+    /// <summary>
+    /// The bag place the player picked (CG 114, ScriptSelectItem), answering <see cref="SelectItemAsync"/>. Returns false, and changes
+    /// nothing, if no pick waits for it.
+    /// </summary>
+    public bool Pick(uint place) => _currentPickTask?.TrySetResult(place) ?? false;
+
+    private TaskCompletionSource<uint>? _currentPickTask;
+
+    /// <summary>
+    /// Sends the page that asks the player to pick an item of his bag and waits for its place. The place comes from the client: the
+    /// caller reads what is there again. A place of 0 cannot be told from no pick: take it as none.
+    /// </summary>
+    protected async Task<uint> SelectItemAsync()
+    {
+        _currentPickTask?.TrySetCanceled();
+        _currentPickTask = new TaskCompletionSource<uint>();
+
+        _questScript += "[SELECT_ITEM]";
+
+#pragma warning disable VSTHRD003 // avoid awaiting foreign tasks - is ok here
+        return await WaitAsync(_currentPickTask.Task, SendScript);
+#pragma warning restore VSTHRD003
+    }
+
+    /// <summary>The dialog waits at an option to choose, a text to type or an item to pick (a [NEXT] is no question)</summary>
+    internal bool WaitsAtQuestion => _currentChoiceTask is { Task.IsCompleted: false } || _currentInputTask is { Task.IsCompleted: false } ||
+                                     _currentPickTask is { Task.IsCompleted: false };
 
     public void Cancel()
     {
@@ -575,10 +601,11 @@ public abstract class Quest : IQuest
         _questScript = ""; // what was written for a page that never left does not go into the next dialog
         EndWait();
         // the three waits are taken first: a script that goes on inline may open a wait of another kind, and that one stays
-        var (next, choice, input) = (_currentNextTask, _currentChoiceTask, _currentInputTask);
+        var (next, choice, input, pick) = (_currentNextTask, _currentChoiceTask, _currentInputTask, _currentPickTask);
         next?.TrySetCanceled();
         choice?.TrySetCanceled();
         input?.TrySetCanceled();
+        pick?.TrySetCanceled();
     }
 
     /// <summary>

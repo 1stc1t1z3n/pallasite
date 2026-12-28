@@ -62,7 +62,6 @@ public class IgnoredClientPacketsHandler :
     IGamePacketHandler<ChangeNameRequest>,
     IGamePacketHandler<DragonSoulRefineRequest>,
     IGamePacketHandler<QuestConfirmAnswer>,
-    IGamePacketHandler<ScriptSelectItem>,
     IGamePacketHandler<GuildSymbolUpload>,
     IGamePacketHandler<ShopSellOne>
 {
@@ -71,7 +70,6 @@ public class IgnoredClientPacketsHandler :
     public Task ExecuteAsync(GamePacketContext<ChangeNameRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<DragonSoulRefineRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<QuestConfirmAnswer> ctx, CancellationToken token = default) => Task.CompletedTask;
-    public Task ExecuteAsync(GamePacketContext<ScriptSelectItem> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildSymbolUpload> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<ShopSellOne> ctx, CancellationToken token = default) => Task.CompletedTask;
 }

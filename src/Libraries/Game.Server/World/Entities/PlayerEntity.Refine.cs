@@ -1,4 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Pallasite.Game.PacketHandlers.Game.Guild;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Services;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
@@ -27,7 +31,8 @@ public partial class PlayerEntity
     /// a bonus item or a sash used on it (<see cref="UseOneOnAsync"/>), which is this same write with one item used up.
     /// </summary>
     internal async Task RefineAsync(IReadOnlyList<(ItemInstance Item, byte Uses)> uses, ItemInstance target,
-        uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes = null, bool failed = false)
+        uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes = null, bool failed = false,
+        GuildMoney? share = null)
     {
         ArgumentNullException.ThrowIfNull(uses);
         ArgumentNullException.ThrowIfNull(target);
@@ -36,7 +41,7 @@ public partial class PlayerEntity
         Bag.Mark(target);
         try
         {
-            await RefineMarkedAsync(uses, target, vnum, destroy, gold, changes);
+            await RefineMarkedAsync(uses, target, vnum, destroy, gold, changes, share);
         }
         finally
         {
@@ -46,7 +51,7 @@ public partial class PlayerEntity
     }
 
     private async Task RefineMarkedAsync(IReadOnlyList<(ItemInstance Item, byte Uses)> uses, ItemInstance target,
-        uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes)
+        uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes, GuildMoney? share)
     {
         var (oldSockets, oldAttributes) = (target.Sockets, target.Attributes);
         var counts = new byte[uses.Count];
@@ -88,6 +93,9 @@ public partial class PlayerEntity
                 charged = before - Player.Gold;
             }
 
+            // the guild's part of a stranger's fee, in the same unit (never on top of the fee)
+            if (share is not null) _writeBehind?.ShareGuildMoney(Player.Id, share, _session);
+
             committing = true;
             await unit.CommitAsync();
         }
@@ -105,6 +113,7 @@ public partial class PlayerEntity
             throw;
         }
 
+        if (share is not null) TellShare(share, gold);
         if (gold != 0) this.SendPoints();
         if (destroy)
         {
@@ -121,6 +130,16 @@ public partial class PlayerEntity
             if (counts[i] == uses[i].Uses) await RemoveAndForgetAsync(used);
             else this.SendItem(used);
         }
+    }
+
+    /// <summary>The log line of a guild's share, and the guild's windows</summary>
+    private void TellShare(GuildMoney share, uint fee)
+    {
+        var written = share.Written ?? share.Amount;
+        _logger.LogInformation("Guild money: {Amount} yang of a fee of {Fee} to guild {GuildId}, {Lost} lost to the most it keeps", written, fee,
+            share.GuildId, share.Amount - written);
+        EconomyMeter.Yang(MoveReason.GuildShare, written); // the fee counts as destroyed whole: this part stayed in the game
+        GameEventManager.RunWithoutWaiting(GuildMoneyHandler.TellAsync(this, share.GuildId), _logger);
     }
 
     private async Task RemoveAndForgetAsync(ItemInstance item)

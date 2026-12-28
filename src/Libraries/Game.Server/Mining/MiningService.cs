@@ -405,52 +405,66 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
     /// A raw ore given to a smelter: a stack of at least 100, a spirit stone (unless the ore needs none) and the price. Every check first, then the ore, the stone and the yang
     /// leave in one write and the refined ore comes with 60 % at the smelter of that ore (30 % at another); a failure loses the three.
     /// </summary>
-    internal async Task SmeltAsync(PlayerEntity p, uint npc, ItemInstance ore)
+    /// <param name="terms">what a guild's alchemist takes: his fee instead of the price, the guild's part of it, and the spirit stone the
+    /// player chose (null when the ore needs none) (docs/design/guild-land.md)</param>
+    /// <returns>null when nothing was taken (and the player told why), else whether the smelting succeeded</returns>
+    internal async Task<bool?> SmeltAsync(PlayerEntity p, uint npc, ItemInstance ore, (uint Fee, GuildMoney? Share, ItemInstance? Stone)? terms = null)
     {
         var kind = _file.OreOf(ore.ItemId)!;
         if (ore.Window != WindowType.INVENTORY || p.IsHeld(ore) || ore.PlayerId != p.Player.Id)
         {
             p.SendText(Texts.Digging.Busy);
-            return;
+            return null;
         }
 
         if (ore.Count < MiningRules.OrePerSmelt)
         {
             p.SendText(Texts.Digging.SmeltFew, MiningRules.OrePerSmelt);
-            return;
+            return null;
         }
 
         ItemInstance? stone = null;
-        if (kind.NeedsStone && _file.SpiritStones.Count > 0)
+        if (NeedsStone(kind))
         {
-            stone = p.Inventory.Items.FirstOrDefault(i => i.Window == WindowType.INVENTORY && !p.IsHeld(i) && !i.IsKey && _file.SpiritStones.Contains(i.ItemId));
+            stone = terms is { } chosen
+                ? chosen.Stone is { } picked && IsStone(p, picked) ? picked : null
+                : p.Inventory.Items.FirstOrDefault(i => IsStone(p, i));
             if (stone is null)
             {
                 p.SendText(Texts.Digging.SmeltNoStone);
-                return;
+                return null;
             }
         }
 
-        if (p.GetPoint(EPoint.GOLD) < kind.Price)
+        var price = terms?.Fee ?? kind.Price;
+        if (p.GetPoint(EPoint.GOLD) < price)
         {
-            p.SendText(Texts.Digging.SmeltNoYang, kind.Price);
-            return;
+            p.SendText(Texts.Digging.SmeltNoYang, price);
+            return null;
         }
 
-        var success = Between(1, 101) <= MiningRules.SmeltChance(kind.Smelter == npc);
+        var success = Between(1, 101) <= _file.SmeltChance(kind.Smelter == npc);
         var refined = success ? items.CreateItem(items.GetItem(kind.Refined)!, 1) : null;
         PlayerEntity.Granted granted;
         using (var move = MoveScope.BeginWithLines(MoveReason.Smelted))
         {
-            granted = await p.SmeltAsync(ore, MiningRules.OrePerSmelt, stone, kind.Price, refined);
+            granted = await p.SmeltAsync(ore, MiningRules.OrePerSmelt, stone, price, refined, terms?.Share);
         }
 
         if (!granted.Done)
         {
             p.SendText(granted.Outcome == PlayerEntity.GrantOutcome.NoSpace ? Texts.Digging.NoRoom : Texts.Digging.Busy);
-            return;
+            return null;
         }
 
         p.SendText(success ? Texts.Digging.SmeltOk : Texts.Digging.SmeltFailed);
+        return success;
     }
+
+    internal bool NeedsStone(OreKind kind) => kind.NeedsStone && _file.SpiritStones.Count > 0;
+
+    /// <summary>A spirit stone in his bag that nothing holds</summary>
+    internal bool IsStone(PlayerEntity p, ItemInstance item) =>
+        item.Window == WindowType.INVENTORY && item.PlayerId == p.Player.Id && !p.IsHeld(item) && !item.IsKey &&
+        ReferenceEquals(p.Inventory.GetItem((ushort)item.Position), item) && _file.SpiritStones.Contains(item.ItemId);
 }

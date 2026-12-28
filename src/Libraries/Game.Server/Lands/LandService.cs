@@ -117,6 +117,8 @@ internal sealed partial class LandService(ILogger<LandService> logger, IFileProv
         }
 
         foreach (var row in _rows.Values) Place(row);
+        ValidateSmiths(monsters);
+        SyncSmiths();
 
         static FatalLoadException Fault(string what) => new($"{FileName}: {what}");
     }
@@ -200,6 +202,7 @@ internal sealed partial class LandService(ILogger<LandService> logger, IFileProv
             if (had == has && (!had || before.Guild == after.Guild)) continue;
             _logins.Remove(before.Guild); // a plot freed or in new hands: the next login of either guild is written again
             _logins.Remove(after.Guild);
+            _changed.Add(plot.Id);
             if (has)
             {
                 _owners[plot.Id] = after;
@@ -213,6 +216,8 @@ internal sealed partial class LandService(ILogger<LandService> logger, IFileProv
 
             Tell(plot, has ? after : null);
         }
+
+        SyncSmiths();
     }
 
     private void Tell(Plot plot, (uint Guild, string Name)? owner)

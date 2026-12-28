@@ -47,7 +47,8 @@ public partial class PlayerEntity
     /// <paramref name="refined"/> (null: the smelting failed) comes, all or nothing. What happens to the count of the stone and to the yang is put back when the
     /// database refuses; any other failure (it may come after the commit) gives nothing back and ends the session, as everywhere.
     /// </summary>
-    internal async Task<Granted> SmeltAsync(ItemInstance ore, byte pieces, ItemInstance? stone, uint price, ItemInstance? refined)
+    internal async Task<Granted> SmeltAsync(ItemInstance ore, byte pieces, ItemInstance? stone, uint price, ItemInstance? refined,
+        GuildMoney? share = null)
     {
         var (stoneCount, stoneGone, charged) = (stone?.Count ?? 0, false, 0u);
         if (stone is not null) Bag.Mark(stone);
@@ -76,12 +77,16 @@ public partial class PlayerEntity
                     AddPoint(EPoint.GOLD, -(int)price);
                     charged = before - Player.Gold;
                 }
+
+                // the guild's part of a stranger's fee, in the same unit (never on top of the fee)
+                if (share is not null) _writeBehind?.ShareGuildMoney(Player.Id, share, _session);
             }, Undo: () =>
             {
                 if (stone is not null) stone.Count = stoneCount;
                 Player.Gold += charged;
             }));
 
+            if (granted.Done && share is not null) TellShare(share, price);
             if (granted.Done && stone is not null)
             {
                 if (stoneGone) await RemoveAndForgetAsync(stone);
