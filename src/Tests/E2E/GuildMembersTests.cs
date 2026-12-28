@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
@@ -93,6 +94,64 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         var penalty = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetJoinPenaltyAsync(id);
         return (await db.GuildMembers.AnyAsync(x => x.PlayerId == id), penalty.WithdrawDays > 0);
+    }
+
+    /// <summary>Members nobody plays, written straight into the database, until the guild has <paramref name="total"/></summary>
+    private async Task FillAsync(uint guild, int total)
+    {
+        using var scope = Server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        for (var i = await db.GuildMembers.CountAsync(x => x.GuildId == guild); i < total; i++)
+        {
+            var player = new Pallasite.Game.Persistence.Entities.Player
+            {
+                Id = 900_000u + guild * 100 + (uint)i, AccountId = Guid.NewGuid(), Name = $"N{guild}x{i}", Empire = EEmpire.SHINSOO,
+                CreatedAt = default, UpdatedAt = default, PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 1,
+                Experience = 0, Gold = 0, St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = 0, PositionY = 0, Health = 1,
+                Mana = 1, Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0,
+                AvailableSkillPoints = 0
+            };
+            db.Players.Add(player);
+            db.GuildMembers.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildMember
+                { Player = player, GuildId = guild, RankPosition = GuildConstants.DEFAULT_JOIN_RANK });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task MemberLimit_InTheWindowAndOnInviting_FollowsTheGuildLevelAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var leader = await EnterAsync("Limite1", ct);
+        await using var guest = await EnterAsync("Limite2", ct);
+        var guild = await FoundAsync("Limite1", "LimiteA");
+        var guestVid = Server.Player("Limite2").Vid;
+
+        // an invitation with one place left, which another takes before the answer
+        await FillAsync(guild, 31);
+        await leader.SendAsync(new GuildInviteIncoming { InvitedPlayerId = guestVid }, ct);
+        await guest.WaitForAsync<GuildInviteOutgoing>(p => p.GuildId == guild, Timeout, ct);
+        await FillAsync(guild, 32);
+        await guest.SendAsync(new GuildInviteResponse { GuildId = guild, WantsToJoin = true }, ct);
+        await guest.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Full), Timeout, ct);
+
+        // full at level 1: not even invited
+        await leader.SendAsync(new GuildInviteIncoming { InvitedPlayerId = guestVid }, ct);
+        await leader.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Full), Timeout, ct);
+
+        // level 2 takes two more, and the window says 34
+        using (var scope = Server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.Where(x => x.Id == guild)
+                .ExecuteUpdateAsync(x => x.SetProperty(g => g.Level, (byte)2), ct);
+        }
+
+        await leader.SendAsync(new GuildInviteIncoming { InvitedPlayerId = guestVid }, ct);
+        await guest.WaitForAsync<GuildInviteOutgoing>(p => p.GuildId == guild, Timeout, ct);
+        await guest.SendAsync(new GuildInviteResponse { GuildId = guild, WantsToJoin = true }, ct);
+        var window = await guest.WaitForAsync<GuildInfo>(p => p.GuildId == guild, Timeout, ct);
+        (window.MaxMemberCount, window.MemberCount).Should().Be(((ushort)34, (ushort)33));
     }
 
     [Fact]
