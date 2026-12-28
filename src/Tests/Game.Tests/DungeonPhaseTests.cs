@@ -40,11 +40,16 @@ public sealed partial class DungeonPhaseTests : IDisposable
         return provider;
     }
 
-    private readonly TickWorld _tick = new(0, 0, groups: Groups(), items: Protos());
+    private readonly TickWorld _tick;
+    private Func<Coordinates, EMapAttributes>? _ground; // a wall a test puts up: none until it does
     private uint _nextId = 700;
 
     // some tests make a copy for each of many seeds and keep them all: more than the 30 of Game:Dungeons:MaxCopies
-    public DungeonPhaseTests() => _tick.Get<IOptions<GameOptions>>().Value.Dungeons.MaxCopies = 1_000;
+    public DungeonPhaseTests()
+    {
+        _tick = new(0, 0, groups: Groups(), items: Protos(), ground: c => _ground?.Invoke(c) ?? EMapAttributes.NONE);
+        _tick.Get<IOptions<GameOptions>>().Value.Dungeons.MaxCopies = 1_000;
+    }
 
     public void Dispose() => _tick.Dispose();
 
@@ -58,12 +63,12 @@ public sealed partial class DungeonPhaseTests : IDisposable
 
     private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
 
-    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1, int phaseActs = 1, int most = DungeonFile.MaxMonstersAtOnce)
+    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1, int phaseActs = 1, int most = DungeonFile.MaxMonstersAtOnce, Random? dice = null)
     {
         var file = DungeonFile.Parse("cave.json", json);
         var copy = _tick.World.MakeCopy("test_map", 1) ??
                    throw new InvalidOperationException("no copy was made: see Game:Dungeons:MaxCopies and MaxWaitingPerOwner");
-        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent, PhaseActs = phaseActs, MostAtOnce = most };
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, dice ?? new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent, PhaseActs = phaseActs, MostAtOnce = most };
         copy.Rules = run;
         return (run, copy);
     }

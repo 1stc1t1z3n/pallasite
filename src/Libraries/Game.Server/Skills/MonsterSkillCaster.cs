@@ -175,6 +175,16 @@ internal sealed class MonsterSkillCaster
         _victims.Clear();
     }
 
+    /// <summary>What the victim's defence or resistance leaves of a skill of a monster, by its type</summary>
+    internal static int Resisted(ESkillType type, MonsterEntity boss, PlayerEntity victim, int damage) => type switch
+    {
+        ESkillType.MELEE => SkillDamage.Mitigate(damage, ESkillType.MELEE, 0, (int)victim.GetPoint(EPoint.DEFENCE_GRADE) + victim.Lovers.Defence, false),
+        ESkillType.RANGE => SkillDamage.Mitigate(damage, ESkillType.RANGE, Entity.Resist(victim, EPoint.RESIST_BOW), 0, true),
+        ESkillType.MAGIC => SkillDamage.Mitigate(boss.CalculateAttackBonus(victim, damage), ESkillType.MAGIC,
+            Entity.Resist(victim, EPoint.RESIST_MAGIC), 0, true),
+        _ => damage
+    };
+
     private void Hit(Ready skill, PlayerEntity victim, bool main, TickContext ctx)
     {
         if (victim.Dead || skill.Program.Point is not { } formula) return;
@@ -195,14 +205,7 @@ internal sealed class MonsterSkillCaster
             damage = SkillDamage.Around(damage, main, share);
         }
 
-        damage = skill.Skill.SkillType switch
-        {
-            ESkillType.MELEE => SkillDamage.Mitigate(damage, ESkillType.MELEE, 0, (int)victim.GetPoint(EPoint.DEFENCE_GRADE) + victim.Lovers.Defence, false),
-            ESkillType.RANGE => SkillDamage.Mitigate(damage, ESkillType.RANGE, Entity.Resist(victim, EPoint.RESIST_BOW), 0, true),
-            ESkillType.MAGIC => SkillDamage.Mitigate(_boss.CalculateAttackBonus(victim, damage), ESkillType.MAGIC,
-                Entity.Resist(victim, EPoint.RESIST_MAGIC), 0, true),
-            _ => damage
-        };
+        damage = Resisted(skill.Skill.SkillType, _boss, victim, damage);
         damage = Entity.SkillElementResist(damage, skill.Skill.Flags, victim);
 
         var type = skill.Skill.SkillType switch

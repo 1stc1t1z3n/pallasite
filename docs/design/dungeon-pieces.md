@@ -321,7 +321,7 @@ On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
 - The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats`, `daily` or `each time`: it comes again, so it does not stay finished.
 - Not with `sharedFloor`.
 
-## 2c. Bosses with moves (design, nothing built)
+## 2c. Bosses with moves (P17 built, the rest is design)
 
 All of it is general and off when not written. The numbers below are invented. Distances are in the metres of the file's coordinates, times in seconds.
 
@@ -347,15 +347,16 @@ On a phase that ends by `{"killed": vnum}`; that monster is the boss.
 }
 ```
 
-- **One clock per boss of a copy.** At the start every move is ready. When the boss is free, not stunned, at or below `movesBelowPercent` and somebody is within the reach, the first ready move in the order of the band starts. `hold` is the time until any move may start again; `pause` is drawn at each use.
+- **One clock per boss of a copy.** At the start every move is ready. When the fight has begun (the boss has a target or is hurt), he is free, not stunned, at or below `movesBelowPercent` and somebody is within the reach, the first ready move in the order of the band starts. `hold` is the time until any move may start again; `pause` is drawn at each use.
 - **The look** is the packet our monster skills already send (`MOB_SKILL`, argument `slot`, 0 to 4). No new packet. A model with no motion in that slot shows nothing: to be looked at in the game.
-- **The hit**, `hitAfter` after the start: every living player of the copy within `reach` of the boss, but not one under the protection after a revival. A boss stunned or dead by then loses the move.
+- **The hit**, `hitAfter` after the start: every living player of the copy within `reach`, all round, counted from the boss's edge as a melee hit on him is. A boss stunned or dead by then loses the move.
+- **Who has just got up again** and cannot be hurt is spared by all of a move: the damage, the stun and the throw.
 - **Damage** is drawn from `damage`, plus the drawn share of that player's maximum life, then goes the ordinary way: what `kind` (`melee`, `ranged`, `magic`) is resisted by, the band, the aids, `Damage`. PvP is not touched.
 - **`match`** is drawn at each use: `classDraws` classes (0 to 2, the same one may come twice) and, `sexPercent` of the times, a sex. A player adds `lifePercent` and `stun` once for each of them that fits. Nothing is said of the draw.
-- **`throw`** pushes the player with the push there is (walls, safe ground and the entry stop it), away from the boss or, with `throwToBoss`, towards him and never past him. `thenFarthest`: the boss turns on the farthest player hit.
+- **`throw`** lands only on free ground of the copy, never through a wall or out of the room: it is the push there is, which stops before a wall, safe ground and the entry. It goes away from the boss or, with `throwToBoss`, towards him and never past him. `thenFarthest`: the boss turns on the farthest player hit.
 - **`plainBlows: false`**: the boss hits only by moves. **`bands`** are read by the boss's life, the lowest that fits; each field left out stays as above. `damagePercent` and `takenPercent` count for plain blows too, so a band alone says "harder and tougher when nearly dead".
 - Nothing is allocated in a tick: the times are an array made with the phase.
-- Size: about 220 lines and the file's checks. The largest piece here.
+- **Cost** on the tick, per boss: nothing allocated; about 0.13 µs while a move runs and 0.4 µs while one is ready and nobody is in reach (Release build, one player in the copy, one developer PC).
 
 ### P18. Life back in a fight
 
@@ -388,7 +389,9 @@ A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one 
 
 1. P17, moves and bands. 2. P18, life back. 3. P19, with P20. 4. P21. 5. P22.
 
-Not covered: helpers that a boss calls again and again up to a number (thresholds call once each), a mount that hits a stone harder, a monster that comes when another falls outside a dungeon, lines to the whole server, staying inside until the shut time ends.
+Helpers that a boss keeps calling are piece M7 of `docs/design/catacomb-pieces.md` (`around` and `experienceFor` inside `waves`), not part of this.
+
+Not covered: a mount that hits a stone harder, a monster that comes when another falls outside a dungeon, lines to the whole server, staying inside until the shut time ends.
 
 ## 3. Words of the quest language?
 
