@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.Game.Quest;
+using Pallasite.API.Packets.Market;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Market;
@@ -235,6 +236,42 @@ public partial class ItemDropPersistenceTests
         _player.Player.Gold.Should().Be(1_999_999_999);
         (await BalanceOfAsync(STORAGE_ACCOUNT)).Should().Be(4_001);
         (await GoldInDatabaseAsync()).Should().Be(1_999_999_999);
+    }
+
+    /// <summary>A full purse is told as such, with what waits; an empty box is still "nothing to collect"</summary>
+    [Theory]
+    [InlineData(5_000L, false)]
+    [InlineData(5_000L, true)] // everything in the box, by the command
+    [InlineData(0L, false)]
+    public async Task CollectYang_WithAFullPurse_SaysSo_AndTheYangWaits(long waits, bool all)
+    {
+        await MarketSceneAsync(1_999_999_999);
+        if (waits > 0) await SeedBalanceAsync(waits);
+
+        if (all) await _market.CollectAsync(_player);
+        else await _market.ActAsync(_player, new MarketAct { Request = 1, Kind = (byte)MarketActKind.CollectYang });
+
+        if (!all) LastReplyCode(_player, 1).Should().Be((ushort)(waits > 0 ? MarketCode.PurseFull : MarketCode.NothingToCollect));
+        Said().Where(x => x.Is(Texts.Market.PurseFull) && x.Contains('5')).Should().HaveCount(waits > 0 ? 1 : 0);
+        Said().Where(x => x.Is(Texts.Market.NothingToCollect)).Should().HaveCount(waits > 0 ? 0 : 1);
+        _player.Player.Gold.Should().Be(1_999_999_999);
+        (await BalanceOfAsync(STORAGE_ACCOUNT)).Should().Be(waits);
+    }
+
+    /// <summary>A refusal that was told is not followed by "nothing to collect"</summary>
+    [Fact]
+    public async Task CollectYang_RefusedByTheDatabase_SaysOneThing()
+    {
+        await MarketSceneAsync();
+        await SeedBalanceAsync(5_000);
+        await FailOnAsync(FAIL_PLAYER_UPDATE);
+
+        await _market.ActAsync(_player, new MarketAct { Request = 1, Kind = (byte)MarketActKind.CollectYang });
+
+        await StopFailingAsync();
+        LastReplyCode(_player, 1).Should().Be((ushort)MarketCode.Closed);
+        Said().Should().NotContain(x => x.Is(Texts.Market.NothingToCollect));
+        (await BalanceOfAsync(STORAGE_ACCOUNT)).Should().Be(5_000);
     }
 
     [Theory] // on the three providers: the claim of a listing, the box and the sales table are what differs
