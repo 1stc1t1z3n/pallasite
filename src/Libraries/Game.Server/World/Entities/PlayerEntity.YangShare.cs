@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -58,27 +59,37 @@ public partial class PlayerEntity
 
     /// <summary>
     /// On the tick, when the answer is there: written, he reads what he got; refused, it leaves his purse and this is true (it goes back to the ground);
-    /// not known, his session ends and nothing of it is written again, and the share is not put down (the database may have it)
+    /// not known, his session ends and nothing of it is written again, and the share is not put down (the database may have it). Never throws: what fails here
+    /// is logged, and the shares of the others go on
     /// </summary>
     internal bool SettleShare(uint yang, Exception? failure)
     {
         var refused = false;
         try
         {
-            if (failure is null)
+            try
             {
-                if (!LeftTheGame) this.SendPointChange(EPoint.GOLD, yang); // the client writes the amount from this packet
-                return false;
+                if (failure is null)
+                {
+                    if (!LeftTheGame) this.SendPointChange(EPoint.GOLD, yang); // the client writes the amount from this packet
+                }
+                else
+                {
+                    refused = KnownNotWritten(failure, committing: true, "share of yang");
+                    if (refused) SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(yang, GetPoint(EPoint.GOLD))); // by difference: it may have changed meanwhile
+                }
             }
-
-            refused = KnownNotWritten(failure, committing: true, "share of yang");
-            if (refused) SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(yang, GetPoint(EPoint.GOLD))); // by difference: it may have changed meanwhile
-            return refused;
+            finally
+            {
+                EndYang(unknown: failure is not null && !refused);
+            }
         }
-        finally
+        catch (Exception e)
         {
-            EndYang(unknown: failure is not null && !refused);
+            _logger.LogError(e, "Settling a share of {Yang} yang of {Name} failed (written: {Written}, refused: {Refused})", yang, Name, failure is null, refused);
         }
+
+        return refused;
     }
 
     /// <summary>
@@ -104,10 +115,18 @@ public partial class PlayerEntity
         {
             for (var i = 0; i < answers.Length; i++)
             {
-                if (answers[i].Refused) map.AddGroundItem(pile.Item, pile.PositionX, pile.PositionY, shares[i].Yang, pile.OwnerName);
+                if (!answers[i].Refused) continue;
+                try
+                {
+                    map.AddGroundItem(pile.Item, pile.PositionX, pile.PositionY, shares[i].Yang, pile.OwnerName);
+                }
+                catch (Exception e)
+                {
+                    _logger.LogError(e, "A refused share of {Yang} yang of {Name} could not be put down", shares[i].Yang, shares[i].Player.Name); // the others still are
+                }
             }
 
-            map.DespawnEntity(pile);
+            map.DespawnEntity(pile); // nothing happens to one that is gone already
         }
 
         if (answers[0].Failure is { } own) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(own);

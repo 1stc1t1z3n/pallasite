@@ -36,7 +36,11 @@ nothing, and would make one member's trouble everybody's.
 - **Not known** (the connection to the database was lost during the commit). His session ends and nothing of it is written again; the next login reads what the database has. The
   share is not put down, since the database may have it.
 
-So what is written, not known and on the ground is always the pile. The movement log has a line of each member with his own part (`YangPickedUp`, written as totals).
+Each share is settled and put down on its own: an error with one is logged and changes nothing for the others, and the pile leaves the map in any case. A pile whose time ran out
+while the answer was awaited has left already; its refused shares are put down all the same.
+
+So what is written, not known and on the ground is always the pile, with one exception: a map copy (a dungeon) that closed while the answer was awaited takes nothing more on its
+ground, so a share refused after that is lost with it, as everything that lay there. The movement log has a line of each member with his own part (`YangPickedUp`, written as totals).
 
 ## The third hand
 
@@ -47,4 +51,5 @@ picked up.
 ## Tests
 
 `ItemDropPersistenceTests.PartyYang` (the parts, who is not counted, full purses, a share refused while the member tries other things, a session replaced by another selection, a
-logout and a warp in flight, an answer that is not known, the third hand; the sum in each) and `E2E/PartyYangTests` (three members, one far away).
+logout and a warp in flight, an answer that is not known, a put-down and a message that fail, two piles in one tick, a pile that ran out and a copy that closed meanwhile, the
+third hand; the sum in each) and `E2E/PartyYangTests` (three members, one far away).

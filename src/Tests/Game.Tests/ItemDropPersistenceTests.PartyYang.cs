@@ -199,14 +199,15 @@ public partial class ItemDropPersistenceTests
 
     private const uint RICH = 5_000; // what the member of the cases below has: his share's write is known by the purse it makes
 
-    /// <summary>The write that makes a purse <paramref name="purse"/> waits, and then is refused or goes through; every other write is untouched</summary>
-    private Hold HoldShare(uint purse, bool fail)
+    /// <summary>The write that makes a purse one of <paramref name="purses"/> waits, and then is refused or goes through; every other write is untouched</summary>
+    private Hold HoldShare(bool fail, params uint[] purses)
     {
         var hold = new Hold { Fail = fail };
         var update = WriteFailures.Matches("UPDATE", "Players");
+        var values = purses.Select(x => x.ToString(CultureInfo.InvariantCulture)).ToHashSet();
         _writeFailures.When((DbCommand command) =>
         {
-            if (!update(command) || !command.Parameters.Cast<DbParameter>().Any(p => Convert.ToString(p.Value, CultureInfo.InvariantCulture) == purse.ToString(CultureInfo.InvariantCulture))) return false;
+            if (!update(command) || !command.Parameters.Cast<DbParameter>().Any(p => values.Contains(Convert.ToString(p.Value, CultureInfo.InvariantCulture) ?? ""))) return false;
             hold.Started.TrySetResult();
             hold.Gate.Wait(WaitLimit);
             return hold.Fail;
@@ -260,7 +261,7 @@ public partial class ItemDropPersistenceTests
     public async Task PartyYang_AMembersShareIsRefused_AfterHeWasBusyWithOtherThings_OnlyHeIsTouchedAsync(bool thirdHand)
     {
         await PartyWithARichMemberAsync();
-        var hold = HoldShare(RICH + 333, fail: true);
+        var hold = HoldShare(true, RICH + 333);
 
         var taking = Take(thirdHand, NewMap());
         await ReachedAsync(hold);
@@ -325,7 +326,7 @@ public partial class ItemDropPersistenceTests
     {
         await PartyWithARichMemberAsync();
         _world.GetMapHost(Arg.Any<int>(), Arg.Any<int>()).Returns(new CoreHost(System.Net.IPAddress.Loopback, 13001));
-        var hold = HoldShare(RICH + 333, refused);
+        var hold = HoldShare(refused, RICH + 333);
 
         var taking = Take(false, NewMap());
         await ReachedAsync(hold);
@@ -347,7 +348,7 @@ public partial class ItemDropPersistenceTests
     public async Task PartyYang_TheShareOfWhoPicksUpIsRefused_TheOthersKeepTheirsAsync()
     {
         await PartyOfThreeAsync();
-        HoldShare(434, fail: true).Gate.Set();
+        HoldShare(true, 434).Gate.Set();
 
         var taking = Take(false, NewMap());
 
@@ -359,6 +360,114 @@ public partial class ItemDropPersistenceTests
         taking.Fell.Should().Equal(334);
         (await StoredPursesAsync()).Should().Equal(100, 433, 433);
         _player.Map!.Received(1).DespawnEntity(Arg.Any<IGroundItem>());
+    }
+
+    /// <summary>What fails for one share is his alone: a put-down that throws leaves the next one to be put down, and the pile leaves the map all the same</summary>
+    [Fact]
+    public async Task PartyYang_APutDownThatThrows_LeavesTheOtherShares_AndThePileGoesAsync()
+    {
+        await PartyWithARichMemberAsync();
+        HoldShare(true, 434, RICH + 333).Gate.Set();
+        _player.Map!.When(x => x.AddGroundItem(Arg.Any<ItemInstance>(), Arg.Any<int>(), Arg.Any<int>(), 334, Arg.Any<string?>(), Arg.Any<TimeSpan?>()))
+            .Do(_ => throw new InvalidOperationException("no room"));
+
+        var taking = Take(false, NewMap());
+#pragma warning disable VSTHRD003 // the pick-up the test began
+        var done = () => taking.Done;
+#pragma warning restore VSTHRD003
+        await done.Should().ThrowAsync<DeadLetterException>();
+
+        await StopFailingAsync();
+        taking.Fell.Should().Contain(333);
+        Purses().Should().Equal(100, RICH, 433);
+        (await StoredPursesAsync()).Should().Equal(100, RICH, 433);
+        _player.Map!.Received(1).DespawnEntity(Arg.Any<IGroundItem>());
+    }
+
+    /// <summary>A message that cannot be sent to one member: his share is written, and the refused one of another still falls</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartyYang_AMessageThatThrows_ChangesNoShareAsync(bool thirdHand)
+    {
+        await PartyWithARichMemberAsync();
+        _third.Connection.When(x => x.Send(Arg.Is<CharacterPointChange>(c => c.Type == (byte)EPoint.GOLD))).Do(_ => throw new InvalidOperationException("no connection"));
+        HoldShare(true, RICH + 333).Gate.Set();
+
+        var taking = Take(thirdHand, NewMap());
+        await taking.Done;
+
+        await StopFailingAsync();
+        taking.Fell.Should().Equal(333);
+        _members.Should().OnlyContain(x => !x.YangBusy);
+        Purses().Should().Equal(434, RICH, 433);
+        (await StoredPursesAsync()).Should().Equal(434, RICH, 433);
+        if (!thirdHand) _player.Map!.Received(1).DespawnEntity(Arg.Any<IGroundItem>());
+    }
+
+    /// <summary>Two members pick two piles up in one tick, the first still on its way: both piles are in the purses, once</summary>
+    [Fact]
+    public async Task PartyYang_TwoPilesInOneTick_TheSumIsBothAsync()
+    {
+        await PartyOfThreeAsync();
+        var hold = HoldShare(false, 434);
+
+        var first = _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 1000));
+        var second = _other.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 500, x: 300));
+        await ReachedAsync(hold);
+        hold.Gate.Set();
+        await first;
+        await second;
+
+        Purses().Sum(x => x).Should().Be(300 + 1000 + 500);
+        (await StoredPursesAsync()).Should().Equal(Purses());
+        var (_, yang) = await LogAsync();
+        yang.Where(x => x.Reason == R(MoveReason.YangPickedUp)).Sum(x => x.Delta).Should().Be(1500);
+    }
+
+    /// <summary>
+    /// The time of the pile runs out, or its map copy closes, while a share waits: the pile leaves once, and taking it from the map again is nothing. The refused
+    /// share lies on the ground of a map that goes on; a copy that closed takes nothing more
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartyYang_ThePileIsGoneWhenTheAnswerComes_Async(bool closed)
+    {
+        await PartyWithARichMemberAsync();
+        var map = NewMap();
+        foreach (var p in _members) p.Map = map;
+        map.AddGroundItem(new ItemInstance { ItemId = 1 }, 100, 100, 1000);
+        Tick(map, TimeSpan.Zero);
+        var pile = GroundItems(map).Single();
+        pile.AddNearbyEntity(_third);
+        _third.AddNearbyEntity(pile); // he sees it
+        var hold = HoldShare(true, RICH + 333);
+
+        var pickup = _player.PickupAsync(pile);
+        await ReachedAsync(hold);
+        if (closed)
+        {
+            map.Closing = true;
+            map.EmptyForClosing();
+            Tick(map, TimeSpan.Zero);
+        }
+        else
+        {
+            for (var i = 0; i < 12; i++) Tick(map, i == 0 ? GroundItem.Lifetime : TimeSpan.FromSeconds(1)); // it waits ten seconds for a claim
+        }
+
+        GroundItems(map).Should().BeEmpty();
+        pile.Gone.Should().BeTrue();
+        hold.Gate.Set();
+        await pickup;
+        Tick(map, TimeSpan.Zero);
+
+        await StopFailingAsync();
+        GroundItems(map).Select(x => x.Amount).Should().Equal(closed ? [] : [333u]);
+        _third.Connection.Received(1).Send(Arg.Is<GroundItemRemove>(x => x.Vid == pile.Vid));
+        Purses().Should().Equal(434, RICH, 433);
+        (await StoredPursesAsync()).Should().Equal(434, RICH, 433);
     }
 
     /// <summary>The answer never came: his session ends, his share is not put down again, and the others are not touched</summary>
@@ -384,7 +493,7 @@ public partial class ItemDropPersistenceTests
     public async Task Yang_PickedUpAlone_IsHeldUntilTheAnswerAsync()
     {
         await GetReadyToTradeAsync(100);
-        var hold = HoldShare(1100, fail: false);
+        var hold = HoldShare(false, 1100);
 
         var pickup = _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 1000));
         await ReachedAsync(hold);
