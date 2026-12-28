@@ -31,8 +31,9 @@ public sealed record GuildMoney(Guid Id, uint GuildId, long Amount, uint Most, D
             var have = await db.Guilds.Where(x => x.Id == id).Select(x => (uint?)x.Gold).FirstOrDefaultAsync(token);
             var fits = have is { } gold ? (uint)Math.Min(money.Amount, money.Most - Math.Min(gold, money.Most)) : 0;
             money.Written = fits;
-            if (fits == 0) return true; // the guild is gone or full
-            await db.Guilds.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(g => g.Gold, g => g.Gold + fits), token);
+            if (have is null) return true; // the guild is gone
+            // a full guild gets its row too, of 0: the same write again must not add a share that the first one did not
+            if (fits > 0) await db.Guilds.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(g => g.Gold, g => g.Gold + fits), token);
             await AddMoveAsync(db, playerId, money, fits, token);
             return true;
         }

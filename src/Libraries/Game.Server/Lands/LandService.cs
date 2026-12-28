@@ -202,6 +202,7 @@ internal sealed partial class LandService(ILogger<LandService> logger, IFileProv
             if (had == has && (!had || before.Guild == after.Guild)) continue;
             _logins.Remove(before.Guild); // a plot freed or in new hands: the next login of either guild is written again
             _logins.Remove(after.Guild);
+            _changed.Add(plot.Id);
             if (has)
             {
                 _owners[plot.Id] = after;

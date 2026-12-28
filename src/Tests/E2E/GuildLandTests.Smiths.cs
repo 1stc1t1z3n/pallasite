@@ -15,6 +15,7 @@ using Pallasite.API.Packets.Refine;
 using Pallasite.API.Game.Types;
 using Pallasite.Game;
 using Pallasite.API.Packets;
+using GuildMember = Pallasite.Game.Persistence.Entities.Guilds.GuildMember;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Lands;
 using Pallasite.Game.Persistence;
@@ -109,6 +110,125 @@ public sealed partial class GuildLandTests
 
         var (x, y) = await SmithMovesAsync(server, owner, Spot(61_000, 61_000), ct);
         Math.Max(Math.Abs(x - Spot(61_000, 0).X), Math.Abs(y - Spot(0, 61_000).Y)).Should().BeGreaterThan(300, "out of the ring");
+    }
+
+    [Fact]
+    public async Task ThePlotIsWalkedOnlyWhenSomethingOnItChangedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: WalledSmiths);
+        await using var owner = await OwnerAsync(server, "Contado", ct);
+        var lands = server.Services.GetRequiredService<LandService>();
+        await AddBuildingAsync(server, Smith, 60_400, 60_400, ct);
+        await AddBuildingAsync(server, Walled, 61_600, 60_400, ct);
+        var walks = lands.SmithWalks;
+        walks.Should().Be(2, "one for each building placed, whatever the smiths on the plot");
+
+        for (var i = 0; i < 3; i++) await server.OnTheTickAsync(() => lands.RefreshAsync()); // a member joined, a share came in
+
+        lands.SmithWalks.Should().Be(walks);
+        await AddBuildingAsync(server, Ring, 61_000, 61_600, ct);
+        lands.SmithWalks.Should().Be(walks + 1);
+    }
+
+    private static async Task SetMemberAsync(TestServer server, Visitor who, uint guild, bool member, CancellationToken ct)
+    {
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            var player = who.Player.Player.Id;
+            if (member)
+            {
+                db.GuildMembers.Add(new GuildMember { GuildId = guild, PlayerId = player, RankPosition = 15 });
+                await db.SaveChangesAsync(ct);
+            }
+            else
+            {
+                await db.GuildMembers.Where(x => x.PlayerId == player).ExecuteDeleteAsync(ct);
+            }
+        }
+
+        await server.OnTheTickAsync(() => who.Player.RefreshGuildAsync());
+    }
+
+    [Theory]
+    [InlineData(true)] // a stranger joins the guild
+    [InlineData(false)] // a member leaves it
+    public async Task WhoJoinsOrLeavesWithAWindowOpen_IsToldTheValuesChanged_AndPaysNothingAsync(bool joins)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: SmithBuilding("smith-weapon"));
+        await using var owner = await OwnerAsync(server, "Muda", ct);
+        await using var other = await ArriveAsync(server, "Vai", ct);
+        var guild = owner.Player.Player.GuildId!.Value;
+        if (!joins) await SetMemberAsync(server, other, guild, true, ct);
+        await BuildSmithAsync(server, ct);
+        var smith = await SmithOfAsync(server, other, ct);
+        var (sword, material) = await GivePiecesAsync(server, other);
+        var offer = await OfferAsync(other, smith, sword, ct);
+        offer.Cost.Should().Be(joins ? 10_000 : 9_000);
+
+        await SetMemberAsync(server, other, guild, joins, ct);
+        await other.Bot.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
+        await HearsAsync(other, Pt(Texts.Upgrade.ValuesChanged), ct);
+
+        (other.Player.GetPoint(EPoint.GOLD), material.Count, sword.ItemId).Should().Be((Yang, (byte)2, TestServer.RefineSword));
+        (await GuildGoldAsync(server, guild)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ASmithWhoMovedWithAWindowOpen_IsGoneForItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: WalledSmiths);
+        await using var owner = await OwnerAsync(server, "Fugiu", ct);
+        await AddBuildingAsync(server, Smith, 61_000, 60_800, ct);
+        var smith = await SmithOfAsync(server, owner, ct);
+        var (sword, material) = await GivePiecesAsync(server, owner);
+        var offer = await OfferAsync(owner, smith, sword, ct);
+
+        await AddBuildingAsync(server, Ring, 61_000, 61_000, ct);
+        await SmithMovesAsync(server, owner, (smith.PositionX, smith.PositionY), ct);
+        await owner.Bot.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
+        await HearsAsync(owner, Pt(Texts.Lands.SmithGone), ct);
+
+        (owner.Player.GetPoint(EPoint.GOLD), material.Count, sword.ItemId).Should().Be((Yang, (byte)2, TestServer.RefineSword));
+    }
+
+    // the guild's terms stay with the guild's smith: the next window of a scroll, and a town smith of the same NPC number, have the town's
+    [Fact]
+    public async Task AScrollAndATownSmith_HaveTheTownsTerms_AlsoAfterAGuildSmithsWindowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: SmithBuilding("smith-weapon"));
+        server.Services.GetRequiredService<RefineTables>().Scrolls = new Dictionary<uint, RefineScroll>
+        {
+            [TestServer.RefineStone] = new(RefineScrollKind.Stone, []),
+        };
+        await using var owner = await OwnerAsync(server, "Cidade", ct);
+        await using var stranger = await ArriveAsync(server, "Fregues", ct);
+        await BuildSmithAsync(server, ct);
+        var smith = await SmithOfAsync(server, stranger, ct);
+        var (sword, _) = await GivePiecesAsync(server, stranger);
+        var stone = await server.GiveItemAsync(stranger.Player, TestServer.RefineStone);
+        (await OfferAsync(stranger, smith, sword, ct)).Probability.Should().Be(70);
+
+        await stranger.Bot.SendAsync(new ItemUseToItem
+        {
+            SourceWindow = stone.Window, SourcePosition = (ushort)stone.Position, TargetWindow = sword.Window,
+            TargetPosition = (ushort)sword.Position,
+        }, ct);
+        var offer = await stranger.Bot.WaitForAsync<RefineInformation>(null, HeadlessClient.DefaultTimeout, ct);
+        (offer.Cost, offer.Probability).Should().Be((10_000, 60), "a scroll is no smith");
+
+        server.Services.GetRequiredService<RefineTables>().Blacksmiths.Add(SmithNpc);
+        var town = server.SpawnMonster(SmithNpc, stranger.Player.PositionX + 100, stranger.Player.PositionY);
+        await stranger.Bot.WaitForAsync<SpawnCharacter>(s => s.Vid == town.Vid, HeadlessClient.DefaultTimeout, ct);
+        offer = await OfferAsync(stranger, town, sword, ct);
+        (offer.Cost, offer.Probability).Should().Be((10_000, 60), "the same NPC in town");
+        await stranger.Bot.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
+        await stranger.Bot.SyncAsync(ct);
+        (await GuildGoldAsync(server, owner.Player.Player.GuildId!.Value)).Should().Be(0, "no share of a town's fee");
     }
 
     [Theory]
@@ -287,7 +407,7 @@ public sealed partial class GuildLandTests
         (await GuildGoldAsync(server, guild)).Should().Be(1_500, "1000, then 500 of the second, then nothing");
         using var scope = server.Services.CreateScope();
         (await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMoneyMoves.AsNoTracking().Where(x => x.GuildId == guild)
-            .Select(x => x.Amount).ToListAsync(ct)).Should().BeEquivalentTo([1_000L, 500L]);
+            .Select(x => x.Amount).ToListAsync(ct)).Should().BeEquivalentTo([1_000L, 500L, 0L], "the third found the guild full");
         server.Logs.Should().Contain(x => x.Contains("500 lost to the most it keeps", StringComparison.Ordinal));
     }
 

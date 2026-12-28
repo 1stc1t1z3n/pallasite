@@ -29,9 +29,11 @@ internal sealed class GuildSmith(PlayerEntity customer, IEntity npc, string kind
     public static uint Fee(uint town, bool member, bool abroad) =>
         (uint)Math.Min((long)town * (member ? MemberPercent : abroad ? AbroadPercent : StrangerPercent) / 100, int.MaxValue);
 
+    public static long ShareOf(uint fee) => (long)fee * SharePercent / 100;
+
     public RefineRow Terms(RefineRow row) =>
         new(Fee(row.Cost, Member, abroad), Math.Min(100, row.Probability + ChancePoints), row.Materials);
 
     public GuildMoney? Share(uint fee) =>
-        Member || fee * SharePercent / 100 is var share && share == 0 ? null : new GuildMoney(Guid.NewGuid(), guild, share, most, now, Share: true);
+        Member || ShareOf(fee) is var share && share == 0 ? null : new GuildMoney(Guid.NewGuid(), guild, share, most, now, Share: true);
 }
