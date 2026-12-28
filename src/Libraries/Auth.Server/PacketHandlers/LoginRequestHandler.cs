@@ -63,6 +63,9 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     /// <summary>Whether <paramref name="ip"/> has an entry: only while one of its logins waits</summary>
     internal static bool IsKept(IPAddress ip) => Waiting.ContainsKey(ip);
 
+    /// <summary>How many logins of <paramref name="ip"/> wait for a session to end</summary>
+    internal static int WaitingOf(IPAddress ip) => Waiting.GetValueOrDefault(ip);
+
     public LoginRequestHandler(IAccountRepository accountRepository, ILogger<LoginRequestHandler> logger,
         ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions,
         PasswordChecks checks, AccountLoginRecorder? logins = null)
