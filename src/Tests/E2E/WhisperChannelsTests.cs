@@ -31,8 +31,9 @@ public sealed class WhisperChannelsTests : IAsyncLifetime
     private TestServer _one = null!, _two = null!;
     private volatile bool _down;
 
-    private TestServer Server(int channel) => new()
+    private TestServer Server(int channel, int limit = 200) => new()
     {
+        GameSettings = o => o.Chat.RemoteLinesPerSecond = limit,
         Configuration = new Dictionary<string, string?>
         {
             ["Hosting:ChannelId"] = channel.ToString(CultureInfo.InvariantCulture),
@@ -190,11 +191,19 @@ public sealed class WhisperChannelsTests : IAsyncLifetime
             Is(await NextAsync(bot), WhisperType.UNKNOWN_RECIPIENT, "Ninguem", "");
         }
 
+        // a key that is still there does not make the player wait longer than for a name without one
+        await _realm.SetAsync(FriendsManager.KeyOf("Vigia"), "x:1");
+        var asked = System.Diagnostics.Stopwatch.StartNew();
+        await WhisperAsync(a, "Vigia", "ainda aí");
+        Is(await NextAsync(a), WhisperType.UNKNOWN_RECIPIENT, "Vigia", "");
+        asked.Elapsed.Should().BeLessThan(WhisperRelay.AnswerWait);
+        Is(await NextAsync(hidden), WhisperType.CHAT, "Ana", "ainda aí");
+
         await WhisperAsync(staff, "Vigia", "estás aí");
         Is(await NextAsync(hidden), WhisperType.STAFF, "Mestre", "estás aí");
         await staff.SyncAsync(ct);
         All(staff).Should().BeEmpty("his rank knows of him");
-        All(hidden).Should().HaveCount(3);
+        All(hidden).Should().HaveCount(4);
     }
 
     [Fact]
@@ -247,6 +256,63 @@ public sealed class WhisperChannelsTests : IAsyncLifetime
 
         All(a).Should().HaveCount(2);
         lines.Where(l => l.To == "Viajante").Should().ContainSingle().Which.ToCore.Should().Be(left, "the text is for the one that answered first");
+    }
+
+    [Fact]
+    public async Task HisBoxTurnedOnBetweenTheQuestionAndTheText_RefusesTheTextAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, _) = await EnterAsync(_one, "Ana");
+        var (b, pb) = await EnterAsync(_two, "Rui");
+        var answers = new System.Collections.Concurrent.ConcurrentQueue<WhisperReply>();
+        var between = _realm.Subscribe();
+        between.Register<WhisperAnswer>(WhisperAnswer.Channel, m =>
+        {
+            answers.Enqueue(m.Reply);
+            pb.Player.BlockMode = (byte)BlockMode.Whisper; // on the tick of his server, which answers
+        });
+        between.Listen();
+
+        await WhisperAsync(a, "Rui", "olá");
+        Is(await NextAsync(a), WhisperType.ERROR, "Rui", Texts.Chat.WhisperBlocked.Format(Language.Pt, "Rui"));
+        await a.SyncAsync(ct);
+        await b.SyncAsync(ct);
+        answers.Should().Equal(WhisperReply.Takes, WhisperReply.Refuses);
+        All(a).Should().ContainSingle();
+        All(b).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheNinthWhisperOnTheWay_IsNotSent_AndHeIsToldAtOnceAsync()
+    {
+        var (a, _) = await EnterAsync(_one, "Ana");
+        await _realm.SetAsync(FriendsManager.KeyOf("Calado"), "x:1"); // a key and nobody who answers: each waits
+
+        for (var i = 0; i < 9; i++) await WhisperAsync(a, "Calado", "olá " + i);
+
+        Is(await NextAsync(a), WhisperType.ERROR, "Calado", Texts.Chat.WhisperNotSent.Format(Language.Pt, "Calado"));
+        Is(await NextAsync(a), WhisperType.UNKNOWN_RECIPIENT, "Calado", ""); // the first of the eight
+    }
+
+    [Fact]
+    public async Task OverTheLimitOfHisProcess_TheSenderIsToldAtOnce_AndAWhisperCountsOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _two.DisposeAsync();
+        _two = Server(2, limit: 1);
+        await _two.InitializeAsync();
+        var (a, _) = await EnterAsync(_one, "Ana");
+        var (b, _) = await EnterAsync(_two, "Rui");
+
+        var asked = System.Diagnostics.Stopwatch.StartNew();
+        await WhisperAsync(a, "Rui", "um");
+        await WhisperAsync(a, "Rui", "dois");
+
+        Is(await NextAsync(b), WhisperType.CHAT, "Ana", "um");
+        Is(await NextAsync(a), WhisperType.ERROR, "Rui", Texts.Chat.WhisperNotSent.Format(Language.Pt, "Rui"));
+        asked.Elapsed.Should().BeLessThan(WhisperRelay.AnswerWait);
+        await b.SyncAsync(ct);
+        All(b).Should().ContainSingle();
     }
 
     [Fact]

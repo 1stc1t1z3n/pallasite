@@ -37,6 +37,10 @@ internal sealed class WhisperMessage
     public Guid? ToCore { get; set; }
 
     public long Id { get; set; }
+
+    /// <summary>Of a line: the question it follows, which was counted on the limit for both</summary>
+    public long QuestionId { get; set; }
+
     public WhisperStep Step { get; set; }
     public string? From { get; set; }
     public EEmpire Kingdom { get; set; }
@@ -48,6 +52,21 @@ internal sealed class WhisperMessage
     public string? Text { get; set; }
 }
 
+internal enum WhisperReply : byte
+{
+    /// <summary>To a question: he is there and takes it. To a line: he has it</summary>
+    Takes,
+
+    /// <summary>His box refuses whispers</summary>
+    Refuses,
+
+    /// <summary>For this sender he is not in the game</summary>
+    Absent,
+
+    /// <summary>His process has too many whispers of the others in this second: it was not looked at</summary>
+    HeldBack,
+}
+
 /// <summary>What the receiver's process answers to a question or a line</summary>
 internal sealed class WhisperAnswer
 {
@@ -56,7 +75,7 @@ internal sealed class WhisperAnswer
     public Guid OwnerCore { get; set; }
     public Guid ToCore { get; set; }
     public long Id { get; set; }
-    public bool Refuses { get; set; }
+    public WhisperReply Reply { get; set; }
 
     /// <summary>His name as it is written</summary>
     public string? Name { get; set; }
@@ -89,6 +108,11 @@ internal sealed class WhisperRelay : ILoadable
     private readonly RemoteLineLimit _limit;
     private readonly bool _kingdomLanguages;
     private long _lastId;
+
+    // the questions answered with "he takes it", so that their lines do not count again: two sets that take turns, so none stays for long
+    private readonly Lock _countedLock = new();
+    private HashSet<(Guid, long)> _counted = [], _countedBefore = [];
+    private long _countedSince;
 
     public WhisperRelay(ICacheManager cache, IWorld world, IItemManager items, IServiceScopeFactory scopes, SimulationThread simulation,
         IOptions<GameOptions> options, ILogger<WhisperRelay> logger, TimeProvider? time = null)
@@ -159,7 +183,7 @@ internal sealed class WhisperRelay : ILoadable
         var asks = from.StaffRank > 0 || await _realm.ExistsAsync(FriendsManager.KeyOf(to)) > 0;
         var answer = asks ? await AskAsync(from, to, WhisperStep.Question, null, "") : null;
         if (Gone(from)) return;
-        if (answer is null)
+        if (answer is null or { Reply: WhisperReply.Absent })
         {
             NotInTheGame(from, to);
             if (!string.IsNullOrWhiteSpace(text)) await SendUnseenAsync(from, to, text);
@@ -167,9 +191,9 @@ internal sealed class WhisperRelay : ILoadable
         }
 
         var name = to.Equals(answer.Name, StringComparison.OrdinalIgnoreCase) ? answer.Name : to;
-        if (answer.Refuses)
+        if (answer.Reply != WhisperReply.Takes)
         {
-            Refused(from, name);
+            Tell(from, name, answer);
             return;
         }
 
@@ -186,9 +210,21 @@ internal sealed class WhisperRelay : ILoadable
         text = KingdomLanguage.Scramble(text, 0, from.Empire, KingdomLanguage.ReadableShare(level));
 
         // to that process only: if he left it meanwhile he is not in the game, and nobody reads it twice
-        var said = await AskAsync(from, to, WhisperStep.Line, answer.OwnerCore, text);
-        if (said is null) NotInTheGame(from, to);
-        else if (said.Refuses) Refused(from, name);
+        Tell(from, name, await AskAsync(from, to, WhisperStep.Line, answer, text));
+    }
+
+    /// <summary>What the sender reads for an answer; nothing when he takes it, "not in the game" when there is none</summary>
+    private static void Tell(PlayerEntity from, string name, WhisperAnswer? answer)
+    {
+        switch (answer?.Reply)
+        {
+            case WhisperReply.Takes: break;
+            case WhisperReply.Refuses:
+                Say(from, WhisperType.ERROR, name, Texts.Chat.WhisperBlocked.Format(from.Language, name));
+                break;
+            case WhisperReply.HeldBack: NotSent(from, name); break;
+            default: NotInTheGame(from, name); break;
+        }
     }
 
     private async Task SendUnseenAsync(PlayerEntity from, string to, string text)
@@ -206,9 +242,9 @@ internal sealed class WhisperRelay : ILoadable
     }
 
     /// <summary>The first answer, or null when none comes in <see cref="AnswerWait"/></summary>
-    private async Task<WhisperAnswer?> AskAsync(PlayerEntity from, string to, WhisperStep step, Guid? core, string text)
+    private async Task<WhisperAnswer?> AskAsync(PlayerEntity from, string to, WhisperStep step, WhisperAnswer? question, string text)
     {
-        var message = Message(from, to, step, core, text);
+        var message = Message(from, to, step, question, text);
         var answer = new TaskCompletionSource<WhisperAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         _waiting[message.Id] = answer;
         try
@@ -230,10 +266,10 @@ internal sealed class WhisperRelay : ILoadable
         }
     }
 
-    private WhisperMessage Message(PlayerEntity from, string to, WhisperStep step, Guid? core, string text) => new()
+    private WhisperMessage Message(PlayerEntity from, string to, WhisperStep step, WhisperAnswer? question, string text) => new()
     {
-        OwnerCore = _id, ToCore = core, Id = Interlocked.Increment(ref _lastId), Step = step, From = from.Name, Kingdom = from.Empire,
-        Staff = from.StaffRank > 0, To = to, Text = text
+        OwnerCore = _id, ToCore = question?.OwnerCore, Id = Interlocked.Increment(ref _lastId), QuestionId = question?.Id ?? 0, Step = step,
+        From = from.Name, Kingdom = from.Empire, Staff = from.StaffRank > 0, To = to, Text = text
     };
 
     private void OnAnswer(WhisperAnswer answer)
@@ -250,8 +286,6 @@ internal sealed class WhisperRelay : ILoadable
 
     internal static void NotInTheGame(PlayerEntity from, string to) => Say(from, WhisperType.UNKNOWN_RECIPIENT, to, "");
 
-    private static void Refused(PlayerEntity from, string to) => Say(from, WhisperType.ERROR, to, Texts.Chat.WhisperBlocked.Format(from.Language, to));
-
     private static void NotSent(PlayerEntity from, string to) => Say(from, WhisperType.ERROR, to, Texts.Chat.WhisperNotSent.Format(from.Language, to));
 
     // ---- the receiver's process -----------------------------------------------------------------------------
@@ -260,11 +294,45 @@ internal sealed class WhisperRelay : ILoadable
     {
         if (message.OwnerCore == _id || (message.ToCore is { } core && core != _id)) return;
         if (message is not { From.Length: > 0 and <= 24, To.Length: > 0 and <= 24, Text.Length: <= ChatManager.MaxLineLength }) return;
-        if (_world.GetPlayer(message.To) is null || !_limit.Take()) return;
+        if (_world.GetPlayer(message.To) is not PlayerEntity to)
+        {
+            if (message.Step == WhisperStep.Line) Reply(message, WhisperReply.Absent); // left since the question
+            return;
+        }
+
+        if (!(message.Step == WhisperStep.Line && WasCounted(message)) && !_limit.Take())
+        {
+            // over the limit nobody reads his rank: who watches stays nobody
+            if (to.Invisible) AnswerAsNobody(message);
+            else if (message.Step != WhisperStep.Unseen) Reply(message, WhisperReply.HeldBack);
+            return;
+        }
 
         // only for a name that is here: which groups the sender is in, off the tick
         if (message.Staff) _ = Task.Run(() => ReadTheSenderAsync(message));
         else OnTheTick(() => Judge(message, 0, false));
+    }
+
+    private bool WasCounted(WhisperMessage line)
+    {
+        var key = (line.OwnerCore, line.QuestionId);
+        lock (_countedLock) return _counted.Remove(key) || _countedBefore.Remove(key);
+    }
+
+    private void Count(WhisperMessage question)
+    {
+        lock (_countedLock)
+        {
+            var now = _time.GetTimestamp();
+            if (_time.GetElapsedTime(_countedSince, now) >= 5 * AnswerWait)
+            {
+                (_counted, _countedBefore) = (_countedBefore, _counted);
+                _counted.Clear();
+                _countedSince = now;
+            }
+
+            _counted.Add((question.OwnerCore, question.Id));
+        }
     }
 
     private void OnTheTick(Action work)
@@ -302,7 +370,12 @@ internal sealed class WhisperRelay : ILoadable
     /// <summary>Tick. The receiver's own answers: he watches unseen, he refuses, or he takes it</summary>
     private void Judge(WhisperMessage message, int rank, bool staff)
     {
-        if (_world.GetPlayer(message.To!) is not PlayerEntity to || Gone(to)) return; // left meanwhile: nobody answers
+        if (_world.GetPlayer(message.To!) is not PlayerEntity to || Gone(to))
+        {
+            if (message.Step == WhisperStep.Line) Reply(message, WhisperReply.Absent);
+            return;
+        }
+
         var unseen = to.WatchesUnseenBy(rank);
         var refuses = !unseen && to.Blocks(BlockMode.Whisper) && !staff;
         if (message.Step == WhisperStep.Line && !refuses || message.Step == WhisperStep.Unseen && unseen)
@@ -312,12 +385,30 @@ internal sealed class WhisperRelay : ILoadable
             Say(to, staff ? WhisperType.STAFF : WhisperType.CHAT, PlayerText.Clean(message.From!), text);
         }
 
-        if (unseen || message.Step == WhisperStep.Unseen) return; // who watches counts as nobody: no answer, as for a name that is not in the game
-        _ = AnswerAsync(new WhisperAnswer
+        if (message.Step == WhisperStep.Unseen) return;
+        if (unseen)
         {
-            OwnerCore = _id, ToCore = message.OwnerCore, Id = message.Id, Refuses = refuses, Name = to.Name, Level = to.Reads(message.Kingdom)
-        });
+            AnswerAsNobody(message);
+            return;
+        }
+
+        if (message.Step == WhisperStep.Question && !refuses) Count(message);
+        Reply(message, refuses ? WhisperReply.Refuses : WhisperReply.Takes, to.Name, to.Reads(message.Kingdom));
     }
+
+    /// <summary>
+    /// He is here and this sender may not know: the answer comes when it would come for a name that nobody has. A player asks only when there is a
+    /// key, and without one he is answered at once; staff ask every process and wait for one that does not answer
+    /// </summary>
+    private void AnswerAsNobody(WhisperMessage message)
+    {
+        if (message.Step == WhisperStep.Line || message.Step == WhisperStep.Question && !message.Staff) Reply(message, WhisperReply.Absent);
+    }
+
+    private void Reply(WhisperMessage message, WhisperReply reply, string? name = null, int level = 0) => _ = AnswerAsync(new WhisperAnswer
+    {
+        OwnerCore = _id, ToCore = message.OwnerCore, Id = message.Id, Reply = reply, Name = name, Level = level
+    });
 
     private async Task AnswerAsync(WhisperAnswer answer)
     {
