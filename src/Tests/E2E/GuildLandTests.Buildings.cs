@@ -288,16 +288,20 @@ public sealed partial class GuildLandTests
         owner.Player.GetPoint(EPoint.GOLD).Should().Be(Yang - Cost);
     }
 
-    [Fact]
-    public async Task AFloodOfLinesNoClientSendsClosesTheConnectionAsync()
+    [Theory]
+    [InlineData("/build c 0 -1 -1 0 0 0", true)] // no build mode sends it
+    [InlineData("/build a house please", false)] // somebody typed it
+    public async Task OnlyForgedLinesCountToTheClosingOfTheConnectionAsync(string line, bool closes)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = await StartAsync(Lands, buildings: Buildings);
+        // ten bad lines close; twelve lines are well inside the pace of commands, so only the counter of bad lines can do it
+        await using var server = await StartAsync(Lands, buildings: Buildings, options: o => o.Chat.DroppedMessagesToKick = 10);
         await using var owner = await OwnerAsync(server, "Falso", ct);
 
-        for (var i = 0; i < 150; i++) await SayAsync(owner, "/build c 0 -1 -1 0 0 0", ct);
+        for (var i = 0; i < 12; i++) await SayAsync(owner, line, ct);
 
-        await server.WaitForTheSessionToEndAsync("falso", ct);
+        if (closes) await server.WaitForTheSessionToEndAsync("falso", ct);
+        else await owner.Bot.SyncAsync(ct);
     }
 
     /// <summary>Rows another process wrote: this one has not read them</summary>

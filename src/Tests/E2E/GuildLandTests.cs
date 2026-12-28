@@ -11,6 +11,7 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Lands;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities.Guilds;
@@ -53,7 +54,8 @@ public sealed partial class GuildLandTests
         }
     }
 
-    private static async Task<TestServer> StartAsync(string? lands, IMapAttributeProvider? attributes = null, string? regen = null, string? buildings = null)
+    private static async Task<TestServer> StartAsync(string? lands, IMapAttributeProvider? attributes = null, string? regen = null, string? buildings = null,
+        Action<GameOptions>? options = null)
     {
         var files = new Dictionary<string, string>();
         if (regen is not null) files[$"maps/{TestServer.MapName}/regen.txt"] = regen;
@@ -65,6 +67,7 @@ public sealed partial class GuildLandTests
             ReplaceServices = s =>
             {
                 if (attributes is not null) s.AddSingleton(attributes);
+                if (options is not null) s.PostConfigure(options);
             },
         };
         await server.InitializeAsync();

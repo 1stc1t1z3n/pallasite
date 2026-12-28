@@ -167,7 +167,12 @@ public partial class PlayerEntity
                 foreach (var item in placed) QueueItem(item);
                 Player.Gold = Player.Gold - grant.Cost + grant.Gold;
                 paid = true;
-                using (AssemblingYang()) SavePlayerSnapshot(); // the unit's own
+                // the unit's own, when this grant holds the yang; any other grant's waits, as before, for a yang unit of somebody else's in flight
+                if (grant.ConflictRefuses)
+                {
+                    using (AssemblingYang()) SavePlayerSnapshot();
+                }
+                else SavePlayerSnapshot();
                 committing = true;
                 await unit.CommitAsync();
             }
