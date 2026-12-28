@@ -68,19 +68,25 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
         Span<byte> random = stackalloc byte[8];
         RandomNumberGenerator.Fill(random);
         var (handle, key) = (BinaryPrimitives.ReadUInt32LittleEndian(random), BinaryPrimitives.ReadUInt32LittleEndian(random[4..]));
-        await cache.Shared.SetAsync(Entry(handle), string.Create(CultureInfo.InvariantCulture, $"{key}:{sessionKey}:{account}"), PairLife);
+        await KeepAsync((handle, key), account, sessionKey);
         return (handle, key);
     }
 
+    /// <summary>The pair lasts as long as its session: written with the list, and again with each pong that renews the session</summary>
+    public async Task KeepAsync((uint Handle, uint Key) pair, Guid account, uint sessionKey) => await cache.Shared.SetAsync(Entry(pair.Handle),
+        string.Create(CultureInfo.InvariantCulture, $"{pair.Key}:{sessionKey}:{account}"), PairLife);
+
     /// <summary>
     /// The session of a right pair, taking one of its account's places; <see cref="Release"/> gives the place back. No session when the pair is
-    /// wrong (<c>Wrong</c>), its session is over or the account has no place left
+    /// unknown, its key is wrong, its session is over or the account has no place left. <c>Wrong</c> is a wrong key for a handle the server
+    /// knows: a handle it does not know may be an honest client's from before a restart
     /// </summary>
     public async Task<(bool Wrong, (Guid Account, uint SessionKey)? Session)> OpenAsync(uint handle, uint key)
     {
         var parts = (await cache.Shared.GetAsync<string>(Entry(handle)))?.Split(':');
-        if (parts is not [var k, var s, var a] || k != key.ToString(CultureInfo.InvariantCulture) ||
-            !uint.TryParse(s, CultureInfo.InvariantCulture, out var sessionKey) || !Guid.TryParse(a, out var account)) return (true, null);
+        if (parts is not [var k, var s, var a] || !uint.TryParse(s, CultureInfo.InvariantCulture, out var sessionKey) ||
+            !Guid.TryParse(a, out var account)) return (false, null);
+        if (k != key.ToString(CultureInfo.InvariantCulture)) return (true, null);
         if (!await AliveAsync(account, sessionKey)) return (false, null);
         if (_open.AddOrUpdate(account, 1, (_, open) => open + 1) <= MostConnections) return (false, (account, sessionKey));
         Release(account);
