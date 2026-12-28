@@ -576,6 +576,18 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             WriterOf(playerId, session), Land: new LandClaim(plotId, guildId, now))));
 
     /// <summary>
+    /// Puts a building on a guild's plot, in the unit it is queued in (with the yang and materials it costs): the check is the insert. If
+    /// <paramref name="playerId"/> no longer owns the guild, the guild lost the plot or the plot has what <paramref name="claim"/> excludes,
+    /// the unit is refused whole with a <see cref="StorageConflictException"/>.
+    /// </summary>
+    public void ClaimGuildBuilding(uint playerId, GuildBuildingClaim claim, PlayerSession? session)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
+            WriterOf(playerId, session), Building: claim)));
+    }
+
+    /// <summary>
     /// A member's experience donation as one unit: <paramref name="charged"/>, the player as he is without the experience, and the guild's credit.
     /// The check is the update, under the guild row's lock: a donor who is no member, or a guild that cannot take all of it, refuses the unit whole
     /// with a <see cref="StorageConflictException"/>. As a trade, it does not skip a dead-lettered character: the consumer refuses it. Completes when
@@ -1791,7 +1803,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
         uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null,
-        SpiritFill? Fill = null, PairChange? Pair = null, LandClaim? Land = null, GuildDonation? Donation = null);
+        SpiritFill? Fill = null, PairChange? Pair = null, LandClaim? Land = null, GuildDonation? Donation = null,
+        GuildBuildingClaim? Building = null);
 
     /// <summary>The plot a guild takes (<see cref="ClaimGuildLand"/>)</summary>
     private sealed record LandClaim(uint PlotId, uint GuildId, DateTime Now);
@@ -1931,7 +1944,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 HasExpectations = true;
                 if (expect.Fill is not null) HasSpiritFill = true;
                 if (expect.Pair is not null) HasPair = true;
-                if (expect.Land is not null) HasLand = true;
+                if (expect.Land is not null || expect.Building is not null) HasLand = true;
             }
             else if (op.Row is MarketInsertOp mInsert)
             {

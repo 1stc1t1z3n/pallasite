@@ -81,7 +81,7 @@ public partial class PlayerEntity
     {
         if (Form is not { BattleType: EBattleType.RANGE, AttackRange: > 0 } form || vid == 0) return;
         var victim = Look(vid);
-        if (victim is null || victim == this || victim.Dead || victim is HorseEntity or GroundItem) return;
+        if (victim is null || victim == this || victim.Dead || victim is HorseEntity or GroundItem or Lands.BuildingEntity) return;
         if (InSafeZone(this, victim)) return;
         if (victim is IPlayerEntity other && !pvp.CanAttack(this, other)) return;
         EndStealth(); // a shot at somebody shows him, whether it lands or not

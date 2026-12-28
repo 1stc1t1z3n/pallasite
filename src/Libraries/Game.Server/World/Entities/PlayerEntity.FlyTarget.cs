@@ -40,7 +40,7 @@ public partial class PlayerEntity
     /// </summary>
     private bool MayNameFlyTarget(IEntity target, PvpManager pvp)
     {
-        if (IsDisabled || Dead || RiderCannotHit || target == this || target.Dead || target is HorseEntity or GroundItem) return false;
+        if (IsDisabled || Dead || RiderCannotHit || target == this || target.Dead || target is HorseEntity or GroundItem or Lands.BuildingEntity) return false;
         if (!ShootingReach(out var reach)) return false;
         if (InSafeZone(this, target)) return false;
         if (target is IPlayerEntity other && !pvp.CanAttack(this, other)) return false;

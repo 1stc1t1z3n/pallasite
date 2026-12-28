@@ -3,6 +3,7 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -25,8 +26,13 @@ public partial class PlayerEntity
     /// <param name="SpendCount">How many of <paramref name="Spend"/> go (at most its stack): all of the item when it is its whole stack</param>
     /// <param name="Takes">Other stacks of the bag that go, each once, with how many of each</param>
     /// <param name="Cost">Yang that goes: refused as unavailable when he has less</param>
+    /// <param name="ConflictRefuses">
+    /// <paramref name="InUnit"/> queued a claim the database may refuse (<see cref="StorageConflictException"/>): that refusal writes nothing and
+    /// puts everything back, where for any other grant it means memory and database disagree and the session ends. Because the yang may come
+    /// back, it is also held as a purchase holds it: no snapshot of the player is written on its own until the outcome is known
+    /// </param>
     internal readonly record struct Grant(IReadOnlyList<ItemInstance> Items, uint Gold = 0, long Experience = 0,
-        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1, Action? Undo = null, IReadOnlyList<(ItemInstance Item, byte Count)>? Takes = null, uint Cost = 0);
+        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1, Action? Undo = null, IReadOnlyList<(ItemInstance Item, byte Count)>? Takes = null, uint Cost = 0, bool ConflictRefuses = false);
 
     /// <summary>Why a grant was not made (nothing was touched), or that it was</summary>
     internal enum GrantOutcome { Granted, NoSpace, Unavailable, TooMuchYang }
@@ -133,7 +139,8 @@ public partial class PlayerEntity
         foreach (var item in placed) bag.Mark(item);
         foreach (var stack in stacks) bag.Mark(stack);
         RewardPending = true;
-        var (committing, paid) = (false, false);
+        var (committing, paid, unknown) = (false, false, false);
+        if (grant.ConflictRefuses) BeginYang();
         try
         {
             using var unit = BeginCommitUnit();
@@ -160,13 +167,18 @@ public partial class PlayerEntity
                 foreach (var item in placed) QueueItem(item);
                 Player.Gold = Player.Gold - grant.Cost + grant.Gold;
                 paid = true;
-                SavePlayerSnapshot();
+                // the unit's own, when this grant holds the yang; any other grant's waits, as before, for a yang unit of somebody else's in flight
+                if (grant.ConflictRefuses)
+                {
+                    using (AssemblingYang()) SavePlayerSnapshot();
+                }
+                else SavePlayerSnapshot();
                 committing = true;
                 await unit.CommitAsync();
             }
             catch (Exception e)
             {
-                if (WriteWasNotDone(e, committing, unit, "grant"))
+                if ((grant.ConflictRefuses && unit.IsOwner && e is StorageConflictException) || WriteWasNotDone(e, committing, unit, "grant"))
                 {
                     undo();
                     foreach (var (item, _, had) in spent) item.Count = had;
@@ -188,6 +200,7 @@ public partial class PlayerEntity
                         _logger.LogError(undoFailed, "The undo of a grant of {Name} failed", Name);
                     }
                 }
+                else unknown = true;
 
                 throw;
             }
@@ -198,6 +211,7 @@ public partial class PlayerEntity
             foreach (var item in placed) bag.Unmark(item);
             foreach (var stack in stacks) bag.Unmark(stack);
             RewardPending = false;
+            if (grant.ConflictRefuses) EndYang(unknown); // after memory went back: the snapshot that was due is the right one
         }
 
         foreach (var (item, take, had) in spent) // out of the bag first, all of them: the cache below is waited for, and what is gone must not be used meanwhile

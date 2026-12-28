@@ -103,6 +103,9 @@ public class GameOptions
 
     public PortalOptions Portals { get; set; } = new();
 
+    /// <summary>Guild land (docs/design/guild-land.md)</summary>
+    public GuildLandOptions GuildLand { get; set; } = new();
+
     /// <summary>The wait before a log out, a change of character or a quit (docs/design/logout-wait.md)</summary>
     public LogoutOptions Logout { get; set; } = new();
 
@@ -1383,6 +1386,17 @@ public class MapsOptions
 }
 
 /// <summary>The portals between and inside the maps (CT-09)</summary>
+public class GuildLandOptions
+{
+    /// <summary>The most buildings with no group (stones, trees) on one plot</summary>
+    public int MaxDecorations { get; set; } = 60;
+
+    /// <summary>Every one of them is sent to who comes near and walked through at each new one: more is a mistake in the file</summary>
+    public const int MostDecorations = 500;
+
+    public bool MaxDecorationsIsValid => MaxDecorations is >= 0 and <= MostDecorations;
+}
+
 public class PortalOptions
 {
     /// <summary>How near a player has to walk to go through. Many arrivals of the usual data are 400 units from the portal back: more than 300 makes them start inside it</summary>

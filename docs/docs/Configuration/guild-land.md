@@ -2,7 +2,7 @@
 
 Rules: [docs/design/guild-land.md](../../design/guild-land.md). Guild land is on when the data folder has `lands.json`. Without the file nothing changes: no agent, no packet. There are no options. The file is read once at the start and a mistake stops the start with the reason.
 
-So far a Guild leader can buy a plot from the Land Agent. Buildings and the loss of an unused plot come later.
+So far a Guild's owner can buy a plot from the Land Agent and, when the data folder also has `buildings.json`, put buildings on it. Buildings are not walls yet; pulling one down and the loss of an unused plot come later.
 
 ## lands.json
 
@@ -24,11 +24,39 @@ The numbers above are only an example of the shape.
 |`map`|Name of the map|
 |`x`, `y`|Corner of the plot, in metres from the corner of the map|
 |`width`, `height`|Size in metres|
-|`price`|Yang, taken from the leader's own bag. Required, from 1 to 2147483647|
+|`price`|Yang, taken from the owner's own bag. Required, from 1 to 2147483647|
 |`guildLevel`|Least Guild level, 1 to 20|
 |`agentX`, `agentY`|Where the agent stands, in metres from the corner of the map, inside the plot. Left out: the middle|
 
 The start is refused when two plots share a number or ground, a plot is outside its map or over the spawn line of an NPC, a portal or a teleporter (monsters, stones and bosses may stand on a plot), or the agent stands on blocked ground.
+
+## buildings.json
+
+```json
+{
+  "buildings": [
+    { "number": 14043, "kind": "house", "group": "house", "players": true, "yang": 20000000,
+      "ground": { "left": 500, "back": 500, "right": 500, "front": 500 },
+      "materials": [{ "item": 90010, "count": 20 }, { "item": 90011, "count": 30 }, { "item": 90012, "count": 25 }] }
+  ]
+}
+```
+
+The number and the ground above are only an example of the shape; the cost is the classic cost of the Guild house (materials: Foundation Stone 90010, Trunk 90011, Plywood 90012).
+
+|Field|Notes|
+|---|---|
+|`number`|Number of the building, 1 to 65535, sent to the client as its race. The database keeps the building by it|
+|`kind`|A name for the file's own use; not read yet|
+|`ground`|`left`, `back`, `right` and `front` from the building's middle, in centimetres, before it is turned|
+|`yang`, `materials`|Taken from the owner's own bag; every material has to be an item of the server|
+|`group`|A plot holds one building of each group. Left out: a decoration; a plot takes 60 of them (`Game:GuildLand:MaxDecorations`, 0 to 500)|
+|`needsGroup`|A group that has to stand on the plot first|
+|`altarLevel`|Not read yet|
+|`turnX`, `turnY`|The two turns the client does not let the player choose|
+|`players`|Whether a player may ask for it; `false` when left out|
+
+A building is asked for with the line of the client's build mode, by the Guild's owner, standing on the plot. The table `GuildBuildings` holds what stands where; its rows go with the plot's row. A row that names a plot or a building the files no longer have is logged at the start, not loaded and never deleted. No monster appears on a building.
 
 ## Owners
 

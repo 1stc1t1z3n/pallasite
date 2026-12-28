@@ -2219,6 +2219,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return false;
     }
 
+    /// <summary>When this character last asked for a building (docs/design/guild-land.md): one a second</summary>
+    internal long LastBuildAsk { get; set; }
+
+    /// <summary>A line of an input that no client sends as it is: a failed packet, counted on the movement's abuse counter</summary>
+    internal void CountBadLine()
+    {
+        if (!_movement.AddAbuse(Connection.Server.Clock.Elapsed.TotalMilliseconds, _droppedChatScore)) return;
+        _logger.LogWarning("Closing the connection of {Name}: bad lines", Name);
+        CloseConnection();
+    }
+
     /// <summary>
     /// S2-10: the original's shout checks, before the prisms: from <see cref="ChatOptions.ShoutMinLevel"/> (below,
     /// its message), then <see cref="ChatOptions.ShoutCooldownSeconds"/> after the last shout (dropped silently)

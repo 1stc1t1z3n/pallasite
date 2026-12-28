@@ -39,6 +39,7 @@ public partial class PlayerEntity
         PlayerEntity { Hidden: true } hidden when !hidden.IsSeenBy(viewer) => null,
         HorseEntity { Owner: { Hidden: true } owner } when !owner.IsSeenBy(viewer) => null, // his called horse follows him
         GroundItem => null,
+        Lands.BuildingEntity => null, // a building is only seen
         _ => found,
     };
 
