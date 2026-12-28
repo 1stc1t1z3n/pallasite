@@ -39,6 +39,14 @@ the word and closes.
 
 A bad, used, late or foreign login token gets no word: the game server only closes.
 
+### What the classic client shows
+
+- `BLOCK` and `FULL` have texts of their own: a banned account, and too many players.
+- `NOMAIL`, `DELETE`, `RETRY` and `ENDING` are unknown to it: it shows its general "unknown reason" text with the word after
+  it, so the player and the support see the word. A client with a text for each can say it properly.
+- `NOMAP` comes during the entry into the game, where the classic client does not read this packet: the player is put back at
+  the login screen without a text, as before the word was sent. A client that reads it there can say why.
+
 ## Sanctions (suspend, ban, mute)
 
 The sanctions of accounts live in the auth database (`account_sanctions`, never deleted: lifting one fills who and when).
