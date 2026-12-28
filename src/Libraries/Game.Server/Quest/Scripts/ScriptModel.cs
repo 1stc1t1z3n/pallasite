@@ -196,7 +196,7 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
     /// <summary>For a hunt: how many of his party must be near and taking part when it falls, himself too. 0: a kill counts alone</summary>
     public int Party { get; init; }
 
-    /// <summary>For a hunt: only what he brought down himself counts, and not what his party did</summary>
+    /// <summary>For a hunt: a kill counts only for the one player who did most of the damage, and not for his party</summary>
     public bool Alone { get; init; }
 
     /// <summary>For a way: the places to come to, by their names in the realm's options. <see cref="Count"/> is how many</summary>

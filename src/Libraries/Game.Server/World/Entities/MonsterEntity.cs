@@ -513,10 +513,12 @@ public sealed partial class MonsterEntity : Entity
     /// The kill event of a stone for each player or party that took at least <see cref="StoneShareMinimumPercent"/> of its life (the damage of
     /// the party's members added) and is still near, each told once: groups share one stone, so they do not queue for it. Tick only.
     /// </summary>
-    internal void RaiseKillToDamagers(PlayerEntity killer)
+    /// <returns>Whether <paramref name="most"/>, who did most of the damage, was among those told</returns>
+    internal bool RaiseKillToDamagers(PlayerEntity killer, PlayerEntity most)
     {
-        Lines<object?> told = default;
-        Span<object?> parties = told;
+        var told = false;
+        Lines<object?> seen = default;
+        Span<object?> parties = seen;
         var m = 0;
         var needed = (long)GetPoint(EPoint.MAX_HP) * StoneShareMinimumPercent / 100;
         for (var i = 0; i < _damagers.Count; i++)
@@ -536,8 +538,10 @@ public sealed partial class MonsterEntity : Entity
                 if (other is not null && (ReferenceEquals(other, p) || other.Party is { } same && ReferenceEquals(same, p.Party))) share += _damagers[j].Damage;
             }
 
-            if (share >= needed) p.RaiseKillToQuests(this);
+            if (share >= needed) told |= p.RaiseKillToQuests(this, most);
         }
+
+        return told;
     }
 
     /// <summary>The player of a damage line if he can be told of the kill: the killer, or one online, alive, on this map and near</summary>

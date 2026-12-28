@@ -139,7 +139,7 @@ step hunt was wolves_hunt { ... }
 
 | Word | Meaning |
 |---|---|
-| `goal wolves: kill 15 wolf "Lobos" \| "Wolves"` | Also `kill 1 stone with party of 2`, `kill 20 archer alone` (only his own kills), `kill 5 imp even called` |
+| `goal wolves: kill 15 wolf "Lobos" \| "Wolves"` | Also `kill 1 stone with party of 2`, `kill 20 archer alone` (only for who did most of the damage, below), `kill 5 imp even called` |
 | `goal claws: bring 5 claw to smith "..."` | Dragged onto the person. Taken and counted in one write unit |
 | `goal seen: arrive mill, bridge in order mounted "..."` | One place or several, in any order or `in order`; `mounted`: only in the saddle, also for a `kill`. Also `level 30`, `use scroll`, `buy potion`, `wear helmet`, `raise skill`, `finish duel level 10 other account` (won or lost)``, `wait 2 hours` |
 | `goal claws: hand 5 claw to smith "..."` | Looks like `bring` in the panel, but `on hand claw to smith { }` says what happens, and raises the count |
@@ -153,6 +153,10 @@ step hunt was wolves_hunt { ... }
 | `limit 10 minutes "Tempo" \| "Time" { ... }` | A time limit with its clock in the quest page. Saved as a moment: a relog does not stop it. The block runs when it ends |
 | `on <event> { }` | `talk npc`, `hand item to npc` (dragged onto the person; nothing is taken but what the event takes), `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`, and what ends a ride: `dismount`, `placed` (the server put him somewhere, a map change included), `logout`. Several with `or`: `on talk woman or talk smith` |
 | `steps hunt, road { on done { } }` | The same events for several steps. Only `on` blocks, and a step's own one of the same kind is a fault, never a silent choice |
+
+**Who a kill with `alone` counts for:** the one player who did most of the damage, a Metin stone included. He is the owner of the drops (`docs/design/damage-split.md`), found once for each kill, so the same holds for both: a party's damage is not added up; of two with
+as much it is the one who hit first; who is dead, gone, on another map or more than 50 m away is passed over for the next one, and who struck last always counts as there. A goal without `alone` is as before: who struck last and his party near, and a stone for each group with
+5% of the damage. When the biggest damager is neither of these he is told by himself, and only his `alone` goals hear it. It adds one comparison to a kill, and allocates nothing.
 
 Several goals are done side by side in any order. Entering a step puts its goals at 0, in the same write as the step. `on done` runs once all goals are done, and again
 at the next login if the server stopped before the quest moved on.
@@ -410,9 +414,7 @@ hunts normal alone {
 | `pick 2, or all 10% { }` | In a `finish`: each line is a part of the prize. Two of them are drawn, each pair as likely; one time in ten he gets all |
 | `experience 5000 or 10000`, `yang 2000 or 4000`, `item 1 claw or 5 potion` | One of them, each as likely. A number written twice is twice as likely |
 
-**Who a kill counts for.** Today `alone` means the player who struck the last blow; a Metin stone counts for everybody who did 5% of its life. Neither is the rule wanted here. The proposal is to give `alone` this meaning everywhere: **the one player who did most of the
-damage**, stones too. It is who the drops and the alignment go to already, and it is found once for each kill. For who hunts by himself nothing changes. It also changes the goals that say `alone` today, one in the scripts that are shipped (the archers of the horse's test) and
-two in the guide: a last blow on somebody else's monster no longer counts there. The other way is a second word beside `alone`, which nobody would know when to use.
+**Who a kill counts for.** Every hunt here says `alone`: the one player who did most of the damage (3.5).
 
 **The use of the book** is one write: the item out of the bag, the step of the hunt that was drawn, its counts at 0 and the draw of the prize. After a crash or a logout at that moment he has the book, or the hunt, never both and never neither. When it cannot be
 done now (a trade is open, he is dead) nothing changes and he keeps the book. A line of the chat says which hunt it is, and it stands in his quest page.
@@ -441,8 +443,7 @@ done now (a trade is open, he is dead) nothing changes and he keeps the book. A 
 **An edited script.** The hunt is saved by its monsters (`hunt_easy_grey_wolf`), not by its place in the list, so lines may be added and moved. Whoever is in a hunt that is taken out is free of it, and his book is lost: leave the line in, or tell the players. Other numbers in
 a prize hold for the hunts that are running too.
 
-**Costs.** No packet, table or option is new. Three numbers more are saved for each player who has a hunt. Each line is one of the 48 steps of a script. The page above lists 55 hunts for the four books, so a realm that has them all needs that number raised to 64. Who did most of the damage is worked out for the drops already; a kill compares him with
-who struck last, and tells him too when he is another player.
+**Costs.** No packet, table or option is new. Three numbers more are saved for each player who has a hunt. Each line is one of the 48 steps of a script. The page above lists 55 hunts for the four books, so a realm that has them all needs that number raised to 64. Who did most of the damage costs nothing more (3.5).
 
 **Tests to write.** Each hunt and each pair of parts comes as often as it should, over a fixed row of draws; the average of `--describe-quests` against that row; the book and the hunt in one write, with a stop between any two of its parts; two uses in one tick; a book in an open trade; the second book kept; giving up and
 the next book at once; closing the window goes on; a last kill with a full bag, then a logout, room and a click: the same prize, once; most of the damage against the last blow, with and without a party, and at a stone; a shop that sells the book. E2E: a bot finds a book, uses it, hunts, is paid, and uses the next.

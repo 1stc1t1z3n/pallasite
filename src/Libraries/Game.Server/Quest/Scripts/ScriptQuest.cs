@@ -233,7 +233,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return null;
     }
 
-    private bool Hunts(ScriptGoal goal, QuestEventArgs e) => (e.Own || !goal.Alone) && (Rides || !goal.Mounted) && Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), e.Id) >= 0;
+    private bool Hunts(ScriptGoal goal, QuestEventArgs e) => (goal.Alone ? e.Own : !e.OnlyOwn) && (Rides || !goal.Mounted) && Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), e.Id) >= 0;
 
     private Task KilledAsync(QuestEventArgs e)
     {

@@ -58,9 +58,10 @@ public enum QuestEventKind
 /// <param name="Other">the other player of a duel</param>
 /// <param name="Won">for a duel: this player won</param>
 /// <param name="Victim">for a kill: the monster that died (where it stood counts for who was near it)</param>
-/// <param name="Own">for a kill: the player's own hand; false for the kill of a party member that he is told of</param>
+/// <param name="Own">for a kill: he is the one player who did most of the damage, whoever struck last: the owner of the drops (<see cref="World.Entities.MonsterEntity.DropOwner"/>)</param>
+/// <param name="OnlyOwn">for a kill, with <paramref name="Own"/>: neither he nor his party struck last, so only a goal that says <c>alone</c> counts it. No other quest is told</param>
 /// <param name="Called">for a kill: a stone, a boss or a wave called the monster, or it gives no loot. A condition refuses these before it counts anything for a reward</param>
-public readonly record struct QuestEventArgs(QuestEventKind Kind, uint Id = 0, uint Count = 0, IPlayerEntity? Other = null, bool Won = false, bool Called = false, IEntity? Victim = null, bool Own = true);
+public readonly record struct QuestEventArgs(QuestEventKind Kind, uint Id = 0, uint Count = 0, IPlayerEntity? Other = null, bool Won = false, bool Called = false, IEntity? Victim = null, bool Own = true, bool OnlyOwn = false);
 
 /// <summary>What a step of a quest asks for: the kinds are those of <see cref="Pallasite.API.Packets.Quest.QuestSteps"/> (the panel shows an icon for each)</summary>
 public enum QuestStepKind : byte

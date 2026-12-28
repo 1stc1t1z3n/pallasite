@@ -176,7 +176,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | `hunt 7: kill 10 boar or 5 wolf { }` | `experience`, `yang`, `item`, `horse level`, `add` to a number of the server, `notice` | In the place of steps: a hunt for one level, with its prize. See [A hunt for each level](#a-hunt-for-each-level) |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal stone: kill 1 metin with party of 2 "..." \| "..."` | Counts only when at least two of his party, himself too, were alive and near it when it fell, and had taken part in a fight a short time before. Each of them counts it in his own quest, and so does every other party that hit it enough |
-| | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones he brings down himself count, and not those of his party |
+| | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones on which he did most of the damage count, whoever struck last, and not those of his party. See below, "Who a kill counts for" |
 | | `goal seen: arrive mill, bridge "..." \| "..."` | Go there, in any order, or one after the other with `in order` at the end. 15 places at most in a step. Each has an arrow on the map; in order, only the next one has. His own steps must take him in |
 | | `goal way: arrive mill mounted "..." \| "..."`, `goal dogs: kill 5 dog mounted "..." \| "..."` | Counts only in the saddle, on his own horse or a hired one. `mounted` is the last word before the text |
 | | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, or talks to him with them in the bag, all at once or not. The person asks, and takes them only on a yes. What is needed is taken, then the person says his `on talk` |
@@ -249,6 +249,13 @@ captain: "{left:wolves|Falta|Faltam} {left:wolves} {left:wolves|lobo|lobos}." | 
 
 With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 
+**Who a kill counts for.** Without `alone`, a monster counts for who struck the last blow and for his party near it, and a Metin stone for every player or party that did at least 5% of the damage. With `alone` it counts for one player only: the one who did most of the damage, whoever struck last and whatever his party did. He is the one the drops belong to, so the rules are the same:
+
+- the damage of a party is not added up: each player has his own;
+- of two with as much, it is the one who hit first;
+- who died, left the game, went to another map or is more than 50 m away does not count. It goes to the next one who is there, and who struck last is always there;
+- a Metin stone is no exception.
+
 **The server's own two lines.** To change what every quest says with a full bag and when the player is busy, make the file `data/quests/realm.json`:
 
 ```json
@@ -317,7 +324,7 @@ A shipped quest that was switched off by a file with `"enabled": false` is a lin
 | `talk`, `buy`, `equip`, `skillUp` | `goal talk smith`, `goal potion: buy 1 potion`, `goal worn: wear helmet`, `goal point: raise skill` |
 | the `flag` of an `equip`, which says that the item was given once more | `saved replaced yes or no was old_flag`, a `pay` with a name for the second one, and `has helmet` to ask if he still holds it |
 | `choose` with `options` | `choose { option ... { } }` in an `on talk`, or `open skill_path window` for the skill path |
-| `called`, `own` | nothing: a monster that a boss called does not count. `alone` for his own kills only |
+| `called`, `own` | nothing: a monster that a boss called does not count. `alone` for the ones on which he did most of the damage |
 | `shows`, `turnIn` with `text` | the text at the end of the `goal`; `back to smith "..." \| "..."` |
 | `left`, `missing`, `where` | what he says in `on talk smith { if not done { ... stop } }`. `{0}` is `{left:wolves}` |
 | `auto` with `tell` | `on done { tell "..." \| "..." go next_step }` |

@@ -1,3 +1,4 @@
+using System.Text;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -5,9 +6,13 @@ using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Game;
+using Pallasite.Game.Content;
 using Pallasite.Game.Quest;
+using Pallasite.Game.Quest.Files;
+using Pallasite.Game.Quest.Scripts;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 using Xunit;
@@ -253,6 +258,99 @@ public class QuestEventsTests
         foreach (var player in world.Players) Seen(player).Count(e => e.Kind == QuestEventKind.Kill).Should().Be(1);
     }
 
+    private const string Hunts = """
+        // Two hunts of the same monster.
+        quest both "Caçada" | "Hunt"
+
+        npc captain = 20355
+        monster prey = 101
+
+        start {
+            from captain
+            offer {
+                captain: "Vais?" | "Will you go?"
+            }
+        }
+
+        step hunt {
+            goal own: kill 200 prey alone "Teus" | "Your own"
+            goal any: kill 200 prey "Todos" | "All"
+            back to captain "Volta" | "Go back"
+
+            on talk captain {
+                if done {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+        }
+        """;
+
+    /// <summary>
+    /// <c>alone</c> is for the one player who did most of the damage; the other goal stays with who struck last and his party, and hears nothing more.
+    /// Each case: the parties, the damage of each before the last blow (of the player 0), what is changed before it, and the player of the <c>alone</c> goal
+    /// </summary>
+    [Theory]
+    [InlineData("", new[] { 0, 0, 0 }, "", 0, "0", false)]
+    [InlineData("", new[] { 0, 60, 30 }, "", 1, "0", false)]
+    [InlineData("01", new[] { 0, 60, 30 }, "", 1, "01", false)]
+    [InlineData("01", new[] { 0, 30, 60 }, "", 2, "01", false)] // a party's damage is not added up
+    [InlineData("12", new[] { 20, 30, 40 }, "", 2, "0", false)] // told by himself: his mate hears nothing
+    [InlineData("", new[] { 10, 40, 40 }, "", 1, "0", false)] // as much: who hit first
+    [InlineData("", new[] { 10, 50, 30 }, "dead", 2, "0", false)]
+    [InlineData("", new[] { 10, 50, 30 }, "far", 2, "0", false)]
+    [InlineData("", new[] { 10, 50, 30 }, "gone", 2, "0", false)]
+    [InlineData("", new[] { 0, 90, 0 }, "gone", 0, "0", false)]
+    [InlineData("", new[] { 100, 500, 300 }, "", 1, "012", true)] // a stone: the others as before, each with his 5%
+    [InlineData("02", new[] { 100, 500, 300 }, "", 1, "012", true)]
+    public void AKillWithAlone_CountsForWhoDidMostOfTheDamage(string party, int[] damage, string before, int own, string any, bool stone)
+    {
+        using var world = new TickWorld(mobs: 1, players: 3, firstPlayerId: 1);
+        var mob = Mob(world);
+        if (stone) mob.Proto.Type = EEntityType.STONE;
+        foreach (var player in world.Players) (player.Map, player.PositionX, player.PositionY) = (mob.Map, mob.PositionX, mob.PositionY);
+
+        if (party.Length > 0)
+        {
+            var together = new PartyData { LeaderId = (uint)(party[0] - '0' + 1), Members = [.. party.Select(c => world.Players[c - '0']).Select(p => new PartyMember(p.Player.Id, p.Name))] };
+            foreach (var c in party) world.Players[c - '0'].SetParty(together);
+        }
+
+        var script = QuestDefinition.Read("both.quest", Encoding.UTF8.GetBytes(Hunts.Replace("prey = 101", $"prey = {mob.EntityClass}", StringComparison.Ordinal)), new ContentReport())!.Script!;
+        var quests = world.Players.Select(p =>
+        {
+            var quest = new ScriptQuest(new QuestState("both"), p, script);
+            quest.Init();
+            quest.State.SetName("hunt");
+            p.Quests["both"] = quest;
+            p.QuestListens |= 1 << (int)QuestEventKind.Kill;
+            return quest;
+        }).ToArray();
+
+        mob.Health = 1000;
+        for (var i = 0; i < 3; i++) if (damage[i] > 0) mob.OnDamageDealt(world.Players[i], damage[i], lethal: false);
+        if (before == "dead") world.Players[1].Die();
+        if (before == "far") world.Players[1].PositionX += 10_000;
+        if (before == "gone") world.Players[1].Player.Id = 99; // nobody online has the number that hit
+        mob.Health = 1;
+        mob.Damage(world.Players[0], Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 1);
+
+        mob.Dead.Should().BeTrue();
+        string Of(string flag) => string.Concat(Enumerable.Range(0, 3).Where(i => quests[i].State.GetFlag(flag) == 1));
+        (Of("own"), Of("any")).Should().Be(($"{own}", any));
+        quests.Max(q => Math.Max(q.State.GetFlag("own"), q.State.GetFlag("any"))).Should().Be(1, "each hears it once");
+    }
+
+    /// <summary>A quest that is no script knows nothing of <c>alone</c>: it is not told of a kill that is neither his nor his party's</summary>
+    [Fact]
+    public void AQuestOfThePlugins_IsNotToldOfAKillThatAnotherFinished()
+    {
+        using var world = Party(Quests(typeof(Probe)), members: 1);
+        world.Players[0].RaiseOwnKillToQuests(Mob(world));
+        Seen(world.Players[0]).Should().BeEmpty();
+    }
+
     [Fact]
     public void WhenNobodyListens_AKillAllocatesNothing_AloneOrInAParty()
     {
@@ -269,7 +367,8 @@ public class QuestEventsTests
             for (var i = 0; i < 1_000; i++)
             {
                 alone.Players[0].RaiseKillToQuests(Mob(alone));
-                party.Players[0].RaiseKillToQuests(Mob(party));
+                party.Players[0].RaiseKillToQuests(Mob(party), party.Players[1]);
+                alone.Players[0].RaiseOwnKillToQuests(Mob(alone));
             }
         }).Should().Be(0);
     }
