@@ -75,7 +75,7 @@ internal static class PartyFinderHost
         if (why is { Reason: Reason.Gone } || player.LeftTheGame) return null;
         var data = player.Player;
         return new FinderPlayer(data.Id, data.AccountId, data.Name, (byte)data.PlayerClass, data.Level, data.Empire, data.GuildId,
-            Visible: (player.AffectFlags & Hidden) == 0, InPlace: player.Map is Map { IsCopy: true } || player.CopyPlace is not null,
+            Visible: (player.AffectFlags & Hidden) == 0 && !player.Invisible, InPlace: player.Map is Map { IsCopy: true } || player.CopyPlace is not null,
             Fighting: player.InDuel || player.InWarFight, player.RefusesParty, why?.Reason);
     }
 

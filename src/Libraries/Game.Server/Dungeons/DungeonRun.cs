@@ -546,7 +546,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         var (x, y) = DungeonManager.Corner(Copy, line.X, line.Y);
         foreach (var entity in Copy.Entities)
         {
-            if (entity is PlayerEntity { Dead: false } p && Math.Abs(p.PositionX - x) <= ComeBackClearance && Math.Abs(p.PositionY - y) <= ComeBackClearance) return true;
+            if (entity is PlayerEntity { Dead: false, Invisible: false } p && Math.Abs(p.PositionX - x) <= ComeBackClearance && Math.Abs(p.PositionY - y) <= ComeBackClearance) return true;
         }
 
         return false;

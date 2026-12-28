@@ -113,7 +113,7 @@ internal class CommandManager : ICommandManager, ILoadable
 
     public async Task ReloadAsync(CancellationToken token = default)
     {
-        Groups.Clear();
+        // LoadAsync swaps the groups after its read: cleared here, whoever asked meanwhile would be told no
         await LoadAsync(token);
     }
 
@@ -158,6 +158,15 @@ internal class CommandManager : ICommandManager, ILoadable
         return false;
     }
 
+    public string? CommandOfEveryPlayer(string chatline)
+    {
+        ArgumentNullException.ThrowIfNull(chatline);
+        var args = SplitArgs(chatline.TrimStart('/')); // the same reading as the one that runs it
+        var name = args.Length > 0 ? args[0] : "";
+        if (name.Equals("help", StringComparison.InvariantCultureIgnoreCase)) return null;
+        return _commandHandlers.TryGetValue(name, out var found) && !found.BypassPerm ? null : name;
+    }
+
     public async Task HandleAsync(IGameConnection connection, string chatline)
     {
         if (connection.Player is null)
@@ -167,6 +176,7 @@ internal class CommandManager : ICommandManager, ILoadable
         }
 
         var args = SplitArgs(chatline.TrimStart('/'));
+        if (args.Length == 0) return; // a lone "/" names nothing
         var command = args[0];
         var argsWithoutCommand = args.Skip(1).ToArray();
 

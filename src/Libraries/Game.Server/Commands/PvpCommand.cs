@@ -30,7 +30,7 @@ public class PvpCommand : ICommandHandler<PvpCommandOptions>
 
     /// <summary>The player to challenge, by vid or by name: a hidden one the asker may not see is not found, as a name nobody has</summary>
     internal static IPlayerEntity? Find(IWorld world, string target, IPlayerEntity asker) =>
-        (uint.TryParse(target, out var vid) ? world.GetPlayerById(vid) : world.GetPlayer(target)) is { } found && !found.IsHiddenFrom(asker) ? found : null;
+        (uint.TryParse(target, out var vid) ? world.GetPlayerById(vid) : world.GetPlayer(target)) is { } found && !found.IsHiddenFrom(asker) && (asker as PlayerEntity)?.RefuseWatching() != true ? found : null;
 }
 
 [Command("pvp_refuse", "Refuse a duel somebody asked for, or take back the one you asked for")]
