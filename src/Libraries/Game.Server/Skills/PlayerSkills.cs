@@ -1081,7 +1081,7 @@ public partial class PlayerSkills : IPlayerSkills
     /// <param name="now">unix seconds; the time <see cref="AffectsUsedUpByRead"/> was given, so both agree</param>
     /// <param name="useUpAffects">false: the book affects it reads stay on, and the caller takes off
     /// <see cref="AffectsUsedUpByRead"/> once the book's use is committed (the read runs in its write unit)</param>
-    internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true, int chance = 0, bool guide = false)
+    internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true, int chance = 0, bool guide = false, bool oneLevel = false)
     {
         // the book is used up with the read: only then do the affects go, as in the original's book read.
         // Still waiting without the affect (gone since the check): no read, the wait stays the server's.
@@ -1111,7 +1111,7 @@ public partial class PlayerSkills : IPlayerSkills
         if (readSuccess)
         {
             // <= 1, not - 1 == 0: below M1 it is 0 (uint), and every read levels up, as in the original
-            if (skill.ReadsRequired <= 1 || guide) // the guide: one level for each success
+            if (skill.ReadsRequired <= 1 || guide || oneLevel) // the guide and the training books: one level for each success
             {
                 SkillUp(skillId, ESkillLevelMethod.BOOK);
                 skill.ReadsRequired = ReadsToLevelUp(skill.Level);

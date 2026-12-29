@@ -2,7 +2,11 @@ using AwesomeAssertions;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Quest;
+using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -98,5 +102,66 @@ public sealed class RoundThreeItemTests
             player.GetAffectBonus(EApplyType.MOV_SPEED).Should().Be(0);
             player.UnseenByMonsters.Should().BeFalse();
         });
+    }
+
+    private static string Row(int id, string name, int max) =>
+        $"{id}\t{name}\t0\t1\t{max}\t0\tNONE\t0\t0\t0\t0\t0\t0\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0";
+
+    [Fact]
+    public async Task TheCompassTheFruitAndTheBooks_DoTheirWork_AndAKeptItemStaysAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { Copies = [8002], SkillRows = [Row(129, "Polymorph", 40), Row(131, "Horse Summon", 10)] };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("agulha", "Agulha", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Agulha");
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Level = 20;
+            player.Player.Experience = 100_000;
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            server.SpawnMonster(8002, player.PositionX + 500, player.PositionY);
+        });
+
+        async Task UseAsync(ItemInstance item)
+        {
+            await bot.SendAsync(new ItemUse { Window = item.Window, Position = (ushort)item.Position }, ct);
+            await bot.SyncAsync(ct);
+        }
+
+        var compass = await server.GiveItemAsync(player, TestServer.StoneCompass);
+        await UseAsync(compass);
+        await bot.WaitForAsync<TargetCreate>(null, HeadlessClient.DefaultTimeout, ct);
+        for (var i = 0; i < 5; i++) await UseAsync(compass);
+        await server.WaitOnTheTickAsync(() => Count(player, TestServer.StoneCompass) == 0, "six uses", ct);
+
+        var fruit = await server.GiveItemAsync(player, TestServer.FruitOfLife);
+        await UseAsync(fruit);
+        await server.WaitOnTheTickAsync(() => Count(player, TestServer.FruitOfLife) == 0, "eaten", ct);
+        var second = await server.GiveItemAsync(player, TestServer.FruitOfLife);
+        await UseAsync(second);
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Alignment.Should().Be(20_000, "2,000 points as shown");
+            Count(player, TestServer.FruitOfLife).Should().Be(1, "not yet again");
+            player.AffectsToSave().Should().Contain(r => r.Type == 0xFF03, "the wait is saved with the character");
+        });
+
+        foreach (var (book, skill) in new[] { (TestServer.HorseCallBook, ESkill.HORSE_SUMMON), (TestServer.PolymorphBook, ESkill.POLYMORPH) })
+        {
+            await server.OnTheTickAsync(() => player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 3600, 0, evenIfZero: true));
+            await UseAsync(await server.GiveItemAsync(player, book));
+            await server.WaitOnTheTickAsync(() => Count(player, book) == 0, $"read {skill}", ct);
+            await server.OnTheTickAsync(() => ((int)player.Skills[skill]!.Level).Should().Be(1));
+        }
+
+        var rocket = await server.GiveItemAsync(player, TestServer.ColourlessRocket);
+        await UseAsync(rocket);
+        await server.WaitOnTheTickAsync(() => Count(player, TestServer.ColourlessRocket) == 0, "flew", ct);
+
+        var kept = await server.GiveItemAsync(player, TestServer.KeptTrinket);
+        await UseAsync(kept);
+        await server.OnTheTickAsync(() => Count(player, TestServer.KeptTrinket).Should().Be(1));
     }
 }

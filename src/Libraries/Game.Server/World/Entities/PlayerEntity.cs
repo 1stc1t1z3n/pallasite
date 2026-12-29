@@ -5774,6 +5774,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 continue;
             }
 
+            if (a.Type == SavedAffectRows.FruitOfLife)
+            {
+                _fruitAgainAt = DateTimeOffset.FromUnixTimeSeconds(a.Value);
+                continue;
+            }
+
             if (a.Type == SavedAffectRows.GuildOfEffects)
             {
                 _heldGuild = (uint)a.Value;
@@ -5851,6 +5857,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         AppendGuildEffects(rows);
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
         AppendMark(rows);
+        AppendFruit(rows);
         if (Hired) rows.Add(new AffectData(HiredHorseRow, 0, 0, 0, Math.Max(1, (int)Math.Ceiling((_hiredUntil - HitClock).TotalSeconds)), 0));
         return rows;
     }

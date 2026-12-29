@@ -103,6 +103,18 @@ public sealed class MarriageRingTests
         (await OnTheTickAsync(server, () => pa.Mana)).Should().Be(full - cost);
         (await OnTheTickAsync(server, () => pa.Inventory.Items.Count(i => i.ItemId == Wedding))).Should().Be(1, "the ring is never used up");
 
+        // the item 70302 takes him there as the ring does, and stays too
+        await server.GiveItemAsync(pa, TestServer.SpouseCharm);
+        var charm = await a.WaitForAsync<SetItem>(i => i.ItemId == TestServer.SpouseCharm, Timeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            pa.Mana = full;
+            pb.PositionX = pa.PositionX - 20_000; // back where there is room
+        });
+        await a.SendAsync(new ItemUse { Window = charm.Window, Position = charm.Position }, ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => Math.Abs(pa.PositionX - pb.PositionX) <= 400), "beside him again", ct);
+        (await OnTheTickAsync(server, () => (pa.Mana, pa.Inventory.Items.Count(i => i.ItemId == TestServer.SpouseCharm)))).Should().Be((full - cost, 1));
+
         // a partner who fought just now: nothing is spent
         await server.OnTheTickAsync(pb.NoteFight);
         var beforeFight = await OnTheTickAsync(server, () => pa.Mana);
