@@ -56,9 +56,9 @@ public interface IGuildManager
     Task ChangePermissionAsync(uint guildId, byte position, GuildRankPermissions permissions,
         CancellationToken token = default);
 
-    /// <summary>Adds the member only while the guild has a free slot, counted with the write: two players taking the
-    /// last slot at once never both get in</summary>
-    /// <returns><c>false</c> if the guild is full or gone (nothing changed)</returns>
+    /// <summary>Adds the member only while the guild has a free slot and is at no war, both looked at with the write: two
+    /// players taking the last slot at once never both get in</summary>
+    /// <returns><c>false</c> if the guild is full, at war or gone (nothing changed)</returns>
     Task<bool> AddMemberAsync(uint guildId, uint inviteeId, byte rank, CancellationToken token = default);
     /// <summary>
     /// Removes a member of that guild (it leaves or is expelled) and starts its withdraw penalty, unless the guild has a guild war

@@ -138,7 +138,13 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
             var now = book.Now;
             var expires = now.AddMinutes(book.Options.DeclarationMinutes);
             var id = await book.Store.DeclareAsync(mine, target.Id, mine, (byte)type, now, expires,
-                TimeSpan.FromMinutes(book.Options.DeclareCooldownMinutes), book.Stop);
+                TimeSpan.FromMinutes(book.Options.DeclareCooldownMinutes), book.Options.WarMaxAsked, book.Stop);
+            if (id == GuildWarStore.AskedTooMuch)
+            {
+                leader.SendText(Texts.War.AskedTooMuch, target.Name); // others were written while this one was checked
+                return;
+            }
+
             if (id == 0)
             {
                 leader.SendText(Texts.War.Already);

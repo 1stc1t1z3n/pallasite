@@ -21,7 +21,8 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
     public async Task ExecuteAsync(GamePacketContext<GuildMemberMakeLeaderPacket> ctx,
         CancellationToken token = default)
     {
-        var guildId = ctx.Connection.Player!.Player.GuildId;
+        var map = ctx.Connection.Player!.Map; // he may be gone when the write ends; the members are still told
+        var guildId = ctx.Connection.Player.Player.GuildId;
         if (guildId is null)
         {
             ctx.Connection.Player.SendText(Texts.Guild.NotInGuild);
@@ -53,7 +54,7 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
             return;
         }
         await _sync.AnnounceChangedAsync(guildId.Value, targetPlayerId);
-        var members = ctx.Connection.Player.Map!.World.GetGuildMembers(guildId.Value);
+        var members = map!.World.GetGuildMembers(guildId.Value);
         foreach (var member in members)
         {
             // his own line in memory is what a later level of his tells
