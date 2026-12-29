@@ -197,6 +197,8 @@ public class CommandTests : IAsyncLifetime
                 0
             ])
             .Generate());
+        itemManagerMock.CreateItem(Arg.Any<ItemData>(), Arg.Any<byte>())
+            .Returns(call => new ItemInstance { ItemId = call.Arg<ItemData>().Id, Count = call.Arg<byte>() });
         var cacheManagerMock = Substitute.For<ICacheManager>();
         var redisListWrapperMock = Substitute.For<IRedisListWrapper<Guid>>();
         var redisSubscriberWrapperMock = Substitute.For<IRedisSubscriber>();

@@ -46,7 +46,7 @@ public partial class PlayerEntity
 #pragma warning disable CA5394 // a game roll, from the server's Random (a seeded one in tests)
             if (held >= drop.Max || monster.Random.NextDouble() * 100 >= drop.Percent) continue;
 #pragma warning restore CA5394
-            (found ??= []).Add(new ItemInstance { ItemId = drop.Item, Count = 1 });
+            (found ??= []).Add(PlayerUtils.ItemBonuses.New(_itemManager, drop.Item));
         }
 
         return found;

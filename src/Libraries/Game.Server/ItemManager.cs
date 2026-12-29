@@ -38,10 +38,14 @@ internal sealed class ItemManager : IItemManager, ILoadable
     }
 
     private readonly TimeProvider _time;
+    private readonly Func<int, int, int> _roll;
 
-    public ItemManager(ILogger<ItemManager> logger, IFileProvider fileProvider, IOptions<GameOptions> options, TimeProvider? time = null)
+    public ItemManager(ILogger<ItemManager> logger, IFileProvider fileProvider, IOptions<GameOptions> options, TimeProvider? time = null,
+        Random? random = null)
     {
         _time = time ?? TimeProvider.System;
+        var source = random ?? Random.Shared; // the DI's: SecureRandom in production, a seeded one in tests
+        _roll = (min, max) => source.Next(min, max + 1);
         _logger = logger;
         _fileProvider = fileProvider;
         _options = options;
@@ -230,6 +234,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
         {
             item.Sockets[2] = proto.Values[2] == 0 ? proto.Values[0] : (int)Math.Min(int.MaxValue, _time.GetUtcNow().ToUnixTimeSeconds() + proto.Values[0]);
         }
+        if (PlayerUtils.ItemBonuses.HasDamagePair(proto.Id)) PlayerUtils.ItemBonuses.DamagePair(item.Attributes, _roll);
         // a Book of Forgetfulness names a skill; one that is made with none gets one of the class skills (our choice)
         if (proto.Type == (byte)EItemType.SKILLFORGET) item.Sockets[0] = (int)Skills.PlayerSkills.ClassSkills[Random.Shared.Next(Skills.PlayerSkills.ClassSkills.Length)];
         return item;

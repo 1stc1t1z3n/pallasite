@@ -1720,7 +1720,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
             ? move
             : Task.CompletedTask;
         var give = new GiveItemCommand(_itemManager, _scope.ServiceProvider.GetRequiredService<IItemRepository>(),
-                _world)
+                _world, _scope.ServiceProvider.GetRequiredService<CreationBonuses>())
             .ExecuteAsync(new CommandContext<GiveCommandOptions>(_player, new GiveCommandOptions { ItemId = given }));
 
 #pragma warning disable VSTHRD003 // both started above, on purpose one while the other waits
