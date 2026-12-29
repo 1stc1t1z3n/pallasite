@@ -28,6 +28,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private const byte USE_SCROLL = 1; // the item_proto use subtypes
     internal const byte USE_AFFECT = 8;
     internal const byte USE_ABILITY_UP = 7;
+    private const byte USE_CURE_POISON = 12;
     private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 
     /// <summary>The subtypes of USE that work on another item (dragged onto it, not used alone): their own packet and handler decide, and nothing is said here</summary>
@@ -393,6 +394,17 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 [.. diner.AffectsToSave(), new AffectData(type, (byte)applyOn, gain, 0, seconds, 0)],
                 () => diner.AddAffect(type, applyOn, gain, 0, seconds, 0));
         }
+        else if (ItemEffects.GrilledHeal(itemProto.Id) is var life and > 0 && player is PlayerEntity hungry)
+        {
+            await DrinkAsync(hungry, item, new ItemData { Subtype = Potions.USE_POTION_NODELAY, Values = [life, 0, 0, 0, 0, 0] });
+        }
+        else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_CURE_POISON && player is PlayerEntity patient)
+        {
+            // an antidote ends the poison and nothing else, and is kept when there is none
+            if (patient.Dead || !patient.IsPoisoned) return;
+            await patient.UseOneAsync(item);
+            patient.CurePoison(); // after the write: a refused one cures nothing
+        }
         else if (_brewing is { } cellar && cellar.IsDrink(itemProto) && player is PlayerEntity sipper)
         {
             // what the realm brews (docs/design/potion-brewing.md): the item table's level, then the instant ones as any instant potion
@@ -400,20 +412,16 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             if (itemProto.IsType(EItemType.USE) && itemProto.Subtype is Potions.USE_POTION or Potions.USE_POTION_NODELAY) await DrinkAsync(sipper, item, itemProto);
             else await cellar.DrinkLastingAsync(sipper, item, itemProto);
         }
-        else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_ABILITY_UP && player is PlayerEntity drinker &&
-                 ((EApplyType)itemProto.Values[0] is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED ||
-                  ItemEffects.AbilityUpIsBuilt((EApplyType)itemProto.Values[0])))
+        else if (AbilityUpOf(itemProto) is var (applyOn, duration, value) && player is PlayerEntity drinker)
         {
             // The original's USE_ABILITY_UP: values are the apply, its duration in s and value; a new
             // potion replaces the one that is on. One of the stack and the affect in one unit, as USE_AFFECT.
-            var applyOn = (EApplyType)itemProto.Values[0];
             var (type, flag) = applyOn switch
             {
                 EApplyType.MOV_SPEED => (MovementSpeedPotionAffect, EAffectFlags.MOVEMENT_SPEED_POTION),
                 EApplyType.ATTACK_SPEED => (AttackSpeedPotionAffect, EAffectFlags.ATTACK_SPEED_POTION),
                 _ => (ItemEffects.AbilityUpAffectBase + (uint)applyOn, (EAffectFlags)0), // food and drink: strength, dexterity, the grades
             };
-            var (duration, value) = (itemProto.Values[1], itemProto.Values[2]);
             await drinker.UseForAffectAsync(item,
             [
                 .. drinker.AffectsToSave().Where(a => a.Type != type || a.ApplyOn != (byte)applyOn),
@@ -523,6 +531,15 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
     }
 
+    /// <summary>The bonus for a time that eating or drinking this gives: a grilled fish told by its number, or what the item's own values say when it is counted</summary>
+    private static (EApplyType Apply, int Seconds, int Value)? AbilityUpOf(ItemData proto)
+    {
+        if (ItemEffects.GrilledBuff(proto.Id) is { } fish) return fish;
+        if (!proto.IsType(EItemType.USE) || proto.Subtype != USE_ABILITY_UP) return null;
+        var apply = (EApplyType)proto.Values[0];
+        return apply is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED || ItemEffects.AbilityUpIsBuilt(apply) ? (apply, proto.Values[1], proto.Values[2]) : null;
+    }
+
     /// <summary>
     /// Whether the rules above give this item a use of its own, which a script's <c>on use</c> would hide. Told by the kind and the numbers of the item alone, so that the
     /// check of the quest files can ask it with no server
@@ -533,7 +550,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         var (id, v) = (proto.Id, proto.Values);
         int Value(int i) => v is not null && v.Length > i ? v[i] : 0;
         if (id == 0) return false;
-        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0) return true;
+        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0) return true;
         if (options.Special.FireworkOf(id) is not null) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id - options.Skills.LanguageBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
@@ -541,6 +558,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         return proto.IsType(EItemType.USE) && proto.Subtype switch
         {
             USE_SCROLL => Value(0) is SCROLL_TO_TOWN or SCROLL_RETURN,
+            USE_CURE_POISON => true,
             USE_ABILITY_UP or USE_AFFECT => Value(0) != 0,
             Potions.USE_POTION or Potions.USE_POTION_NODELAY => Value(0) > 0 || Value(1) > 0 || Value(3) > 0 || Value(4) > 0, // 0 is also the kind of an item with nothing in its fields
             _ => false,

@@ -142,7 +142,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             UNBUILT_MALL => new ItemData
             {
                 Id = UNBUILT_MALL, Size = 1, Type = (byte)EItemType.USE, Subtype = 8,
-                AntiFlags = (uint)EAntiFlags.SELL, Values = [510, (int)EApplyType.CAST_SPEED, 20, 1800, 0, 0],
+                AntiFlags = (uint)EAntiFlags.SELL, Values = [510, (int)EApplyType.PC_BANG_EXP_BONUS, 20, 1800, 0, 0],
             },
             PRISM => new ItemData
             {

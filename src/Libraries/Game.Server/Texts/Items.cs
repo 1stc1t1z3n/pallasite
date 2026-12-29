@@ -213,6 +213,14 @@ public static partial class Texts
             "Não foi possível juntar o bónus.",
             "The bonus could not be added.");
 
+        public static readonly Text NoBrokenStone = new("items.no-broken-stone",
+            "Não há nenhuma pedra partida para limpar neste item.",
+            "There is no broken stone to clean on this item.");
+
+        public static readonly Text SocketCleaned = new("items.socket-cleaned",
+            "A pedra partida foi limpa: o encaixe está livre.",
+            "The broken stone was cleaned: the socket is free.");
+
         public static readonly Text CleansOnlySashes = new("items.cleans-only-sashes",
             "Este pergaminho só limpa faixas.",
             "This scroll only cleans sashes.");
