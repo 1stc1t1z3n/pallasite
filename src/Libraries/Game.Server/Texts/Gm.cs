@@ -163,6 +163,26 @@ public static partial class Texts
             "{0} = {1:D}",
             "{0} = {1:D}");
 
+        public static readonly Text QuestUnknown = new("gm.quest-unknown",
+            "{0} não tem uma missão com esse id.",
+            "{0} has no quest with that id.");
+
+        public static readonly Text QuestNone = new("gm.quest-none",
+            "{0} não tem missões com estado.",
+            "{0} has no quest with a state.");
+
+        public static readonly Text QuestValue = new("gm.quest-value",
+            "Flag, estado ou valor inválido.",
+            "Flag, state or value not valid.");
+
+        public static readonly Text QuestFull = new("gm.quest-full",
+            "A missão não aceita mais flags.",
+            "The quest takes no more flags.");
+
+        public static readonly Text QuestNoFlag = new("gm.quest-no-flag",
+            "A missão não tem essa flag.",
+            "The quest does not have that flag.");
+
         public static readonly Text ValueInvalid = new("gm.value-invalid",
             "Valor inválido.",
             "Value not valid.");
