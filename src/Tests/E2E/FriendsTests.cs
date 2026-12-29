@@ -14,6 +14,8 @@ using Pallasite.Game.World.Entities;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.HeadlessClient;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Pallasite.Caching.InMemory;
 using Xunit;
 
 namespace E2E;
@@ -317,6 +319,65 @@ public sealed class FriendsFailedReadTests
 
         await rui.SendAsync(new MessengerAddByName { Name = "Amiga3" }, ct);
         await rui.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Friends.RequestSent.Format(Language.Pt, "Amiga3"), Timeout, ct);
+    }
+
+    [Theory]
+    [InlineData(false)] // no presence of hers, as after a failed read: nothing shows she is in the game
+    [InlineData(true)] // a presence that is still there, so the request is delivered to her process
+    public async Task ARequestFromAnotherProcess_ToAListNotRead_IsAnsweredTryAgainAsync(bool presence)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var realm = new InMemoryRedisStore();
+        var reads = new FailedRead();
+        TestServer Channel(int channel) => new()
+        {
+            Configuration = new Dictionary<string, string?>
+            {
+                ["Hosting:ChannelId"] = channel == 1 ? "1" : "2",
+                ["Game:Channels:0:Id"] = "1", ["Game:Channels:0:Name"] = "CH1",
+                ["Game:Channels:1:Id"] = "2", ["Game:Channels:1:Name"] = "CH2",
+            },
+            ReplaceServices = services =>
+            {
+                services.RemoveAllKeyed<IRedisStore>(CacheStoreType.SHARED);
+                services.AddKeyedSingleton<IRedisStore>(CacheStoreType.SHARED, realm);
+                if (channel == 2) services.AddSingleton<IInterceptor>(reads);
+            },
+        };
+        await using var one = Channel(1);
+        await using var two = Channel(2);
+        await one.InitializeAsync();
+        await two.InitializeAsync();
+
+        // the database of the realm is one; here each server has its own, so the characters are made on both, in one order
+        var (ana, _) = await one.EnterGameAsync("amiga5", "Amiga5", ct);
+        await using var _ = ana;
+        await ana.WaitForAsync<MessengerList>(null, Timeout, ct);
+        var (there, _) = await one.EnterGameAsync("amigo4", "Amigo4", ct);
+        await there.WaitForAsync<MessengerList>(null, Timeout, ct);
+        var id = one.Player("Amigo4").Player.Id;
+        await there.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => await realm.ExistsAsync(FriendsManager.KeyOf("Amigo4")) == 0, "Amigo4 left", ct);
+        var (shadow, _) = await two.EnterGameAsync("dupla5", "Dupla5", ct); // takes the id of Amiga5
+        await shadow.WaitForAsync<MessengerList>(null, Timeout, ct);
+        await shadow.DisposeAsync();
+
+        reads.FailNext();
+        var (rui, _) = await two.EnterGameAsync("amigo4", "Amigo4", ct);
+        await using var __ = rui;
+        two.Player("Amigo4").Player.Id.Should().Be(id);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(two.Logs.Any(l => l.Contains("could not be read", StringComparison.Ordinal))),
+            "the list of Amigo4 failed", ct);
+        if (presence) await realm.SetAsync(FriendsManager.KeyOf("Amigo4"), $"{Guid.NewGuid():N}:{id}");
+
+        await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Friends.RequestSent.Format(Language.Pt, "Amigo4"), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Friends.NotReadYet.Format(Language.Pt), Timeout, ct);
+
+        // nothing was left of it: once the list is read, asking again reaches him
+        await rui.WaitForAsync<MessengerList>(null, ReadRetry.Delay(id, 1) + Timeout, ct);
+        await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
+        await rui.WaitForAsync<ChatOutcoming>(m => m.Message == "messenger_auth Amiga5", Timeout, ct);
     }
 
     private sealed class FailedRead : DbCommandInterceptor
