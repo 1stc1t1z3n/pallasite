@@ -9,10 +9,10 @@ A realm of people, and the channel is only where one stands. The realm opens wit
 | C1b | true numbers and states (full, busy), the places kept for who lost the connection |
 | C2 | the manifest and the client's list written from the list; the operations guide |
 | C3 (done) | the state of each channel in the cache; `/channel N`, an option that is off (below) |
-| C4 | what is realm-wide and what is not (below) |
+| C4 (done) | what is realm-wide and what is not (below) |
 
 Decided: whispers, guild chat and the shout reach the whole realm (all three do; the whispers in [whispers.md](whispers.md), also between the cores of one channel); guild wars are per
-realm; friends show the name of the channel; a change of channel leaves the party, with a text; `/event` reaches all channels through management, and from the
+realm; a change of channel leaves the party, with a text; `/event` reaches all channels through management, and from the
 game only the channel where it is typed; 500 players and busy at 70 % by default.
 
 Guild chat: who is a member is what the process has in memory, with no database read for each line. If a guild change is lost between processes, a
@@ -48,15 +48,37 @@ the 2 s of one count can pass `MaxPlayers` by as many.
 
 The server warns at the start when the list has more than one channel, until this section is closed by C2 to C4.
 
-| What | Today | Decision to close it |
-|---|---|---|
-| Connections for each address (`MaxConnectionsPerIp`) | memory of the process | accepted per channel; a shared count in the cache if farms use the second channel to double it |
-| Live copies of a dungeon and `MaxLivePerAccount`, the wait between entries | memory of the process | a counter in the cache, shared by the channels (C4) |
-| Management commands that reach one process only (rates, sash) | one process | the API refuses a channel that is not in the list; a command for the realm goes to every channel |
-| The key of a warp | bound to the channel it was issued for (done) | a key of one channel does not open another |
-| Parties, duels, copies | memory of the process | accepted per channel; a change of channel leaves the party and ends a duel |
-| The cache | shared | one cache for one realm, with a password: whoever writes in it decides where the clients are sent |
-| Two processes with one channel and one map | each overwrote the other | refused at the start by the claim `ch<id>:owner:<map>` (done) |
-| An address that is the entry of another channel | read | ignored with a warning (done) |
+**Once for the realm**
+
+| What | How |
+|---|---|
+| Accounts, characters, items, storage, guilds, guild land and its buildings, friends, the market, marriages, ladders | the database; a change is told to the other processes. The market of another process is read again every 60 s |
+| One session for an account | the login ends the one there was, on any channel |
+| The live copies of an account (`MaxLivePerAccount`) and of an address (`MaxLivePerAddress`), the wait between entries (`EntryEverySeconds`) | each process tells the others what it counts, at once after an entry and every 2 s (topic `dungeons:limits`); what a stopped process said is forgotten after 15 s. Two characters of one address who enter on two channels in the same moment can pass the limit of the address by one |
+| The wait and the tries of a dungeon file | on the character, in the database |
+| The flags of the server (`/eventflag`, the bells) | the database, and each change told to the others (topic `flags:changed`); one lost on the way is seen after a restart |
+| Guild wars | the database and the topic `guild:war`. **A war on a map has one copy, on the first channel of `Game:Channels`**; the members on another channel read which one it is, and have to join it. That channel stopped: the war is cancelled, or ends as a draw ([guild-war-maps.md](guild-war-maps.md), 9) |
+| Whispers, guild chat, the shout | topics of the cache |
+| Kicks and sanctions, a notice with no channel | every process. A command for a channel that is not in the list is refused |
+| The key of a warp | opens only the channel it was issued for |
+| The cache | one for one realm, with a password: whoever writes in it decides where the clients are sent |
+
+**For each channel, by design**
+
+| What | What it means |
+|---|---|
+| Monsters, bosses, stones, spawn times | each channel has its own |
+| Parties, party finder, duels, arenas | with who is on the same channel; a change of channel leaves the party |
+| The copy of a dungeon and the places in it | he goes back to it on the channel where it is; a prize or an end-of-run wait that is kept for his next login is given there too, and a restart of that channel forgets it |
+| How long a dungeon is shut after an entry (`shutSeconds`), `MaxCopies`, `MaxMonstersOfCopies` | the place, and the load, are of the channel |
+| The kingdom war, its bonus and the quiz | run where the staff open them: open them on one channel |
+| Weddings, the powers of a couple | both on the same channel; the hall is on the one where it was opened |
+| Players at the door (`MaxPlayers`), connections of an address (`MaxConnectionsPerIp`) | counted by each; a shared count if farms use the second channel to double it |
+| `/event` and `/notice` in the game | the channel where it is typed |
+
+**At the start:** two processes with one channel and one map are refused by the claim `ch<id>:owner:<map>`; an address that is the entry of another
+channel is ignored with a warning.
+
+Not built: the friends list tells that a friend is in the game, and not on which channel.
 
 The old keys of channel 1 (`maps:<map>`, the topic `maps`) go in the release after every process of the realm runs this version.

@@ -110,10 +110,10 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     private readonly GuildWarFlags _flags;
 
     public GuildWarManager(ILogger<GuildWarManager> logger, ICacheManager cache, IServiceScopeFactory scopes,
-        IOptions<GameOptions> options, IWorld world, SimulationThread? simulation = null, TimeProvider? time = null)
+        IOptions<GameOptions> options, IWorld world, SimulationThread? simulation = null, TimeProvider? time = null, Channels.ChannelInfo? channel = null)
     {
         (_logger, _cache, _world, _simulation, _time) = (logger, cache, world, simulation, time ?? TimeProvider.System);
-        _book = new GuildWarBook(logger, cache, scopes, options.Value.Guild, world, _time);
+        _book = new GuildWarBook(logger, cache, scopes, options.Value.Guild, world, _time, channel ?? Channels.ChannelInfo.Default);
         _declarations = new GuildWarDeclarations(logger, _book, scopes, world);
         _score = new GuildWarScore(_book, world);
         _clock = new GuildWarClock(logger, _book, _declarations, _score);

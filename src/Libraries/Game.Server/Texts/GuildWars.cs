@@ -111,6 +111,10 @@ public static partial class Texts
             "O campo de guerra está pronto. A guerra começa dentro de {0} segundo(s).",
             "The war grounds are ready. The war starts in {0} second(s).");
 
+        public static readonly Text GroundsElsewhere = new("war.grounds-elsewhere",
+            "O campo de guerra fica no canal {0}. Entra nesse canal para combater.",
+            "The war grounds are on the channel {0}. Join that channel to fight.");
+
         public static readonly Text MapCancelled = new("war.map-cancelled",
             "A guerra entre {0} e {1} foi cancelada.",
             "The war between {0} and {1} was cancelled.");
