@@ -221,6 +221,14 @@ public static partial class Texts
             "Precisas de um espaço livre para separar um elixir.",
             "You need a free space to set one elixir apart.");
 
+        public static readonly Text NoStoneToTake = new("items.no-stone-to-take",
+            "Não há nenhuma pedra para tirar deste item.",
+            "There is no stone to take out of this item.");
+
+        public static readonly Text StonesTaken = new("items.stones-taken",
+            "A pedra voltou para o teu inventário.",
+            "The stone is back in your bag.");
+
         public static readonly Text NoBrokenStone = new("items.no-broken-stone",
             "Não há nenhuma pedra partida para limpar neste item.",
             "There is no broken stone to clean on this item.");

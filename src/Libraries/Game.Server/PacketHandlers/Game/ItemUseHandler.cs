@@ -29,6 +29,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     internal const byte USE_AFFECT = 8;
     internal const byte USE_ABILITY_UP = 7;
     private const byte USE_CURE_POISON = 12;
+    private const uint SPIRIT_STONE_BAG = 27999, FIRST_PLAIN_STONE = 28030, LAST_PLAIN_STONE = 28043; // the +0 spirit stones
     private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 
     /// <summary>The subtypes of USE that work on another item (dragged onto it, not used alone): their own packet and handler decide, and nothing is said here</summary>
@@ -394,6 +395,27 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 [.. diner.AffectsToSave(), new AffectData(type, (byte)applyOn, gain, 0, seconds, 0)],
                 () => diner.AddAffect(type, applyOn, gain, 0, seconds, 0));
         }
+        else if (TimedItems.Of(itemProto.Id) is { } treat && player is PlayerEntity feaster)
+        {
+            if (!treat.Restarts && feaster.HasAffect(treat.Affect))
+            {
+                player.SendText(Texts.Items.EffectAlreadyActive);
+                return;
+            }
+
+            await feaster.UseForAffectAsync(item,
+            [
+                .. feaster.AffectsToSave().Where(a => a.Type != treat.Affect),
+                .. treat.Bonuses.Select(b => new AffectData(treat.Affect, (byte)b.Apply, b.Value, 0, treat.Seconds, 0))
+            ], () =>
+            {
+                foreach (var (apply, value) in treat.Bonuses) feaster.AddAffect(treat.Affect, apply, value, 0, treat.Seconds, 0, evenIfZero: true);
+            });
+        }
+        else if (itemProto.Id == SPIRIT_STONE_BAG && player is PlayerEntity bagHolder)
+        {
+            await OpenStoneBagAsync(bagHolder, item);
+        }
         else if (ItemEffects.GrilledHeal(itemProto.Id) is var life and > 0 && player is PlayerEntity hungry)
         {
             await DrinkAsync(hungry, item, new ItemData { Subtype = Potions.USE_POTION_NODELAY, Values = [life, 0, 0, 0, 0, 0] });
@@ -535,6 +557,26 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
     }
 
+    /// <summary>One of the +0 spirit stones of the item table, each as likely, for the bag, in one write unit; with no room the bag is kept</summary>
+    private async Task OpenStoneBagAsync(PlayerEntity player, ItemInstance bag)
+    {
+        var stones = new List<ItemData>();
+        for (var id = FIRST_PLAIN_STONE; id <= LAST_PLAIN_STONE; id++)
+        {
+            if (_itemManager.GetItem(id) is { } stone && stone.IsType(EItemType.METIN)) stones.Add(stone);
+        }
+
+        if (stones.Count == 0)
+        {
+            player.SendText(Texts.Items.NoEffectYet);
+            return;
+        }
+
+        var made = _itemManager.CreateItem(stones[player.Random.Next(stones.Count)], 1);
+        var granted = await player.GrantAsync(new PlayerEntity.Grant([made], Spend: bag));
+        if (granted.Outcome == PlayerEntity.GrantOutcome.NoSpace) player.SendText(Texts.Boxes.NoSpace);
+    }
+
     /// <summary>The bonus for a time that eating or drinking this gives: a grilled fish told by its number, or what the item's own values say when it is counted</summary>
     private static (EApplyType Apply, int Seconds, int Value)? AbilityUpOf(ItemData proto)
     {
@@ -554,7 +596,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         var (id, v) = (proto.Id, proto.Values);
         int Value(int i) => v is not null && v.Length > i ? v[i] : 0;
         if (id == 0) return false;
-        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0 || AutoElixirs.GivesLife(id) is not null) return true;
+        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0 || AutoElixirs.GivesLife(id) is not null || TimedItems.Of(id) is not null || id == SPIRIT_STONE_BAG) return true;
         if (options.Special.FireworkOf(id) is not null) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id - options.Skills.LanguageBookStartId < 3 || id == options.Skills.MiningGuideId) return true;

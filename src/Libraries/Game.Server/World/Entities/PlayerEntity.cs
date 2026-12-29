@@ -3047,6 +3047,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// </summary>
     internal bool ReviveProtected { get; private set; }
 
+    /// <summary>The fish that hides is eaten: no monster starts on him</summary>
+    internal bool UnseenByMonsters => _activeAffects.Exists(a => a.Type == PlayerUtils.TimedItems.Unseen);
+
     /// <summary>
     /// His own act against somebody (a plain hit, a shot, an offensive skill, whether it lands or not) takes the stealth off, and the ones
     /// around are told at once that the flag is gone. A buff on himself does not; a hit that lands on him does (Entity.Damage).
@@ -6094,7 +6097,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             ReviveProtected = false;
             PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
         }
-        else if (affect.Type == (uint)ESkill.FEAR && !affect.IsPassive) PositionChanged = true; // and those Fear held back
+        else if (affect.Type == (uint)ESkill.FEAR && !affect.IsPassive || affect.Type == PlayerUtils.TimedItems.Unseen) PositionChanged = true; // and those Fear or the fish held back
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });
