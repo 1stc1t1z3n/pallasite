@@ -290,34 +290,58 @@ public sealed class TokenSessionTests : IAsyncLifetime
 
     // S2-55: a second process with the id of a live one stops at the start (exit code 78), and frees nothing
     [Fact]
-    public async Task CoreStart_AnotherLiveCoreWithTheSameId_StopsWithAClearLine_AndFreesNothingAsync()
+    public async Task CoreStart_AnotherLiveCoreWithTheSameId_StopsWithAClearLineOnceItsRenewalIsSeen_AndFreesNothingAsync()
     {
+        var ct = TestContext.Current.CancellationToken;
         var coreA = Core(13001);
         await IssueTokenAsync(KEY);
         (await LoginAsync(await NewConnectionAsync(core: Core(13001)), KEY)).Should().BeTrue();
         await _shared.SetAsync(SessionManager.AliveKey(coreA), "another instance", SessionManager.AliveTtl);
 
-        var start = () => RestartAsync(coreA);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var start = RestartAsync(coreA);
+        await Task.Delay(1_500, ct);
+        start.IsCompleted.Should().BeFalse("not refused before it is known to live");
+        await _shared.ExpireAsync(SessionManager.AliveKey(coreA), SessionManager.AliveTtl); // its renewal
 
-        (await start.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should()
+#pragma warning disable VSTHRD003 // started above, to act while it waits
+        (await FluentActions.Awaiting(() => start).Should().ThrowAsync<FatalLoadException>()).Which.Message.Should()
             .Contain("another process runs the core 127.0.0.1:13001 on this cache");
+#pragma warning restore VSTHRD003
+        waited.Elapsed.Should().BeLessThan(SessionManager.AliveTtl / 2, "as soon as the renewal is seen");
         (await _shared.GetAsync<string>(SessionManager.AliveKey(coreA))).Should().Be("another instance");
         (await _shared.ExistsAsync(AccountTokenKey)).Should().Be(1, "the other core with this id keeps its player");
         (await _shared.ExistsAsync(SessionManager.OwnerKey(AccountId))).Should().Be(1);
     }
 
-    // S2-55: a crashed process (it never gave the id back) frees it by itself once its lease is not renewed
+    // S2-55: a crashed process (it never gave the id back) frees it by itself once its lease is not renewed: the start waits for that
     [Fact]
-    public async Task CoreStart_AfterACrash_GetsTheIdOnceTheLeaseRunsOutAsync()
+    public async Task CoreStart_AfterACrash_WaitsForTheLeaseToRunOut_AndStartsAsync()
     {
         var coreA = Core(13001);
-        await _shared.SetAsync(SessionManager.AliveKey(coreA), "crashed", TimeSpan.FromMilliseconds(200));
-        var start = () => RestartAsync(coreA);
-        await start.Should().ThrowAsync<FatalLoadException>();
-
-        await Task.Delay(400, TestContext.Current.CancellationToken);
+        await _shared.SetAsync(SessionManager.AliveKey(coreA), "crashed", TimeSpan.FromSeconds(2));
+        var waited = System.Diagnostics.Stopwatch.StartNew();
 
         await RestartAsync(coreA);
+
+        waited.Elapsed.Should().BeGreaterThan(TimeSpan.FromSeconds(1.5));
+    }
+
+    [Fact]
+    public async Task CoreStart_StoppedWhileItWaitsForTheLease_EndsAtOnceAsync()
+    {
+        var coreA = Core(13001);
+        await _shared.SetAsync(SessionManager.AliveKey(coreA), "crashed", SessionManager.AliveTtl);
+        var cache = Substitute.For<ICacheManager>();
+        cache.Shared.Returns(_shared);
+        cache.Server.Returns(_server);
+        using var manager = new SessionManager(new ListLogger<SessionManager>(), cache, Substitute.For<IGameServer>(), coreA);
+        using var stop = new CancellationTokenSource(500);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+
+        await FluentActions.Awaiting(() => manager.LoadAsync(stop.Token)).Should().ThrowAsync<OperationCanceledException>();
+
+        waited.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
     }
 
     // S2-55: a clean stop gives the id back at once

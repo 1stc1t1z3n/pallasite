@@ -307,7 +307,7 @@ States: `reserved → open → phase 1..n → completed → closing → closed`.
 | Leaving the group | Leaves the dungeon |
 | Time out | Everyone leaves, with no reward. What had already dropped on the ground went to whoever picked it up |
 | End | Individual reward in the chest, 60 s to leave, then the server removes everyone |
-| Server crash | The instance is lost. The player wakes up at the exit and gets the entry back |
+| Server crash | The instance is lost. The player wakes up at the exit; what the entry took is not given back ([instances.md](instances.md)) |
 
 ### 4.3 How it fits into the server
 
@@ -340,8 +340,8 @@ but the server rules. **To confirm: how the client handles doors.**
 **Saving (ADR-003).** The instance's progress is not saved. What is saved, per player, is the day's entry and the reward,
 with the quest state (QM-03): an internal `dungeon` quest with flags per dungeon. It avoids a new table.
 The reward is **one write unit per player**. One unit for the whole group would lose everyone's reward if the database refused one player's.
-In the same unit as the entry an in-progress entry mark is saved, deleted with the reward or with the exit; when
-loading the character, a mark without a slot returns the entry and puts them at the exit.
+Nothing marks an entry in progress: the saved position is already the exit, and what the entry took is not given back
+([instances.md](instances.md)).
 
 **Full bag.** The reward stays marked as to be collected and is collected from the NPC. It is never lost nor given twice.
 
@@ -624,7 +624,7 @@ There are **25 tasks** (9 S, 14 M, 2 L). The first proof needs **20** (8 S, 12 M
 |---|---|---|
 | 1 | Where the real packs live: in this repo, with rewards and probabilities in plain view, or separately | Examples and tests here; the real content separately |
 | 2 | Ceiling of a dungeon's gain against hunting | 1.25 × |
-| 3 | Whether the day's entry counts on entry or on finishing | On entry, returned if the server crashes |
+| 3 | Whether the day's entry counts on entry or on finishing | On entry, and not given back |
 | 4 | Entering solo | Yes in the Adega; decide dungeon by dungeon |
 | 5 | Fixing the drop and group readers changes what drops and spawns today | Fix, with the numbers in plain view before the merge |
 | 6 | Turn on regeneration, skills and states of the original monsters | Yes, but in a separate item and tested in the game |

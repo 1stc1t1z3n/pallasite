@@ -495,6 +495,29 @@ public sealed class TestServer : IAsyncLifetime
     // killed server, not copied
     private static Dictionary<string, (object Value, DateTime? Expiry)> CopyOf(Dictionary<string, (object Value, DateTime? Expiry)> entries) => new(entries);
 
+    /// <summary>Called with the services of a host that is built and not yet started: what another process left in the cache</summary>
+    internal Action<IServiceProvider>? BeforeStart { get; init; }
+
+    /// <summary>What <c>RunAsync</c> of the program does with a server that failed after its start: it stops the services, then disposes the host</summary>
+    internal async Task EndFailedStartAsync()
+    {
+        var host = _host!;
+        _host = null;
+        using var cts = new CancellationTokenSource(StopTimeout);
+        try
+        {
+            await host.WaitForShutdownAsync(cts.Token);
+        }
+        catch (Exception e) when (e is FatalLoadException || e is AggregateException)
+        {
+            // the failure of the start, told again by the stop
+        }
+        finally
+        {
+            await ((IAsyncDisposable)host).DisposeAsync();
+        }
+    }
+
     private async Task StartHostAsync()
     {
         using var cts = new CancellationTokenSource(StartTimeout);
@@ -508,6 +531,7 @@ public sealed class TestServer : IAsyncLifetime
             {
                 foreach (var (key, entry) in _keptCache[i]) StoreEntries(CacheStores[i])[key] = entry;
             }
+            BeforeStart?.Invoke(_host.Services);
             await SingleHost.MigrateAsync(_host.Services, cts.Token);
             try
             {
@@ -523,14 +547,6 @@ public sealed class TestServer : IAsyncLifetime
                 // a free port was taken before the server bound it (by another server or a bot connection
                 // of another test class): try again with other ports
                 await DiscardFailedHostAsync(cts.Token);
-            }
-            catch (FatalLoadException e) when (_keptCache is not null && (e.Message.Contains("holds the map", StringComparison.Ordinal) || e.Message.Contains("runs the core", StringComparison.Ordinal)))
-            {
-                // the killed server's lease on its core id (15 s) and its claim on its maps (30 s) run out by themselves: as a supervisor that
-                // starts the process again until it stays up
-                await DiscardFailedHostAsync(cts.Token);
-                await Task.Delay(TimeSpan.FromSeconds(2), cts.Token);
-                attempt--;
             }
         }
 
@@ -554,7 +570,7 @@ public sealed class TestServer : IAsyncLifetime
         {
             await host.StopAsync(cancellationToken);
         }
-        catch (Exception e) when (IsAddressInUse(e) || e is SocketException || e is FatalLoadException ||
+        catch (Exception e) when (IsAddressInUse(e) || e is SocketException ||
                                   e is AggregateException { InnerExceptions: var inner } &&
                                   inner.All(x => x is SocketException))
         {

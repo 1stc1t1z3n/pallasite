@@ -170,7 +170,7 @@ public partial class PlayerEntity
             ShowElixirRows(); // after a login too
         }
 
-        if (_lifeRow is null && _spRow is null || Dead || IsStunned || InRound || InQuiz) return;
+        if (_lifeRow is null && _spRow is null || Dead || IsDisabled || InRound || InQuiz) return;
         // one drink a step: the Moon waits for a step the Sun does not take
         if (!DrinkElixir(ctx, _lifeRow, life: true)) DrinkElixir(ctx, _spRow, life: false);
     }

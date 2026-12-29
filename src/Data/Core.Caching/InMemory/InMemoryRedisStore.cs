@@ -133,6 +133,14 @@ public class InMemoryRedisStore : IRedisStore
         return found is IRedisListWrapper list && await list.LenAsync() == 0 ? 0 : 1;
     }
 
+    public ValueTask<TimeSpan?> TimeToLiveAsync(string key)
+    {
+        lock (_lock)
+        {
+            return ValueTask.FromResult(TryGetLive(key, out var found) && found.Expiry is { } expiry ? expiry - Now : (TimeSpan?)null);
+        }
+    }
+
     public ValueTask<long> ExpireAsync(string key, TimeSpan seconds)
     {
         lock (_lock)

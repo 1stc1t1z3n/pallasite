@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.HeadlessClient;
+using Pallasite;
 using Xunit;
 
 namespace E2E;
@@ -115,6 +116,52 @@ public sealed class ChannelTests
         var (back, _) = await server.EnterGameAsync("cheio1", "Cheio1", ct);
         await using var _b = back;
         state.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task AStartRefusedAtItsSecondMap_GivesBackTheFirstMapAndTheCoreLeaseAsync()
+    {
+        const string second = "metin2_map_b1";
+        var channel = Pallasite.Game.Channels.ChannelInfo.Default;
+        var (firstKey, secondKey) = (channel.OwnerKey(TestServer.MapName), channel.OwnerKey(second));
+        ICacheManager cache = null!;
+        var firstTaken = false;
+        var coreTaken = false;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var other = Task.CompletedTask;
+        await using var server = new TestServer
+        {
+            MoreMaps = [$"{second} 0 0 4 4"],
+            BeforeStart = services =>
+            {
+                cache = services.GetRequiredService<ICacheManager>();
+                var core = $"core:alive:127.0.0.1:{services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<HostingOptions>>().Get(HostingOptions.MODE_GAME).Port}";
+                other = Task.Run(async () =>
+                {
+                    // another process that holds the second map and lives: it renews its claim, each time for longer
+                    for (var seconds = 60; !stop.IsCancellationRequested; seconds++)
+                    {
+                        await cache.SetAsync(secondKey, "other", TimeSpan.FromSeconds(seconds));
+                        firstTaken |= await cache.ExistsAsync(firstKey) == 1;
+                        coreTaken |= await cache.Shared.ExistsAsync(core) == 1;
+                        await Task.Delay(100);
+                    }
+
+                    coreTaken &= await cache.Shared.ExistsAsync(core) == 0; // and it is gone at the end
+                });
+            },
+        };
+
+        var start = async () => await server.InitializeAsync();
+        (await start.Should().ThrowAsync<Pallasite.Game.FatalLoadException>()).WithMessage($"*holds the map {second}*");
+        await server.EndFailedStartAsync();
+        await stop.CancelAsync();
+        await other;
+
+        firstTaken.Should().BeTrue("the first map was claimed before the refusal");
+        (await cache.ExistsAsync(firstKey)).Should().Be(0);
+        coreTaken.Should().BeTrue("the core lease was taken, and given back");
+        (await cache.GetAsync<string>(secondKey)).Should().Be("other");
     }
 
     [Fact]
