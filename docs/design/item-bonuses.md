@@ -71,13 +71,14 @@ public page gives the numbers below (no public source).
   to +8 and `c` an even draw from 1 to 4; outside, it is an even draw from 1 to 5. About 11 % come with 20 or more
   average damage and 1.6 % with 30 or more.
 - **When:** every time a new item of these families is made, what an NPC sells, a quest gives, a command makes and a new
-  character starts with included. A refine keeps the pair the item had. A weapon of these families in a new character's kit is a free draw for every
-  character made, so better not put one there.
+  character starts with included. A refine keeps the pair the item had. A weapon of these families in a new character's
+  kit is a free draw for every character made, so better not put one there.
 - **Places:** the average first, the skill damage second. A value of 0 is not written and takes no place.
-- **Items used on it:** the change item draws a new pair and then fills up to the number of bonuses there were. The pair is always drawn whole, so a weapon with one
-  bonus may have two after it; then it is filled up to the number there were. A weapon with none gets nothing. The add item
-  leaves the pair alone and counts it towards the five. The rare-bonus items never touch it. The ordinary draw of the add
-  and change items never gives these two bonuses to a weapon.
+- **Items used on it:** the change item draws a new pair and then fills up to the number of bonuses there were. The pair is
+  always drawn whole, so a weapon with one bonus may have two after it; then it is filled up to the number there were
+  (no public source). A weapon with none gets nothing. The add item leaves the pair alone and counts it towards the
+  five. The rare-bonus items never touch it. The ordinary draw of the add and change items never gives these two
+  bonuses to a weapon.
 - A negative value takes from the damage of the hit or the skill. The character window's two totals show 0 rather than less.
 
 ## Bonuses 1–5
