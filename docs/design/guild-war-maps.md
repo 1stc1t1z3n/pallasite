@@ -36,7 +36,8 @@ realm serves): without it the server starts as usual and refuses a declaration o
 - 180 s after the acceptance the copy of the map is made and both guilds are told; 60 s later the war starts. Nobody enters before.
 - From the start, and as long as the war runs, every member online is asked by a yes or no question that stays, also at login and after having
   left. It is not offered to one in a dungeon, a copy, a match, a duel or another war. Fighters need no NPC.
-- Several wars run at once, each on its own copy.
+- Several wars run at once, each on its own copy, up to `WarMapMaxCopies` (16 by default, our choice). A war that finds no copy free when its
+  grounds are due is cancelled, and the members are told that no war ground was free.
 
 Places, in metres of the map:
 
