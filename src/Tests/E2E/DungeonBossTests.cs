@@ -1028,8 +1028,10 @@ public sealed class DungeonBossTests
     /// The server is killed with two inside: both log in at the exit, what the entry took stays taken (as the original, nothing is given back),
     /// no copy or place is left, and the wait runs out as usual
     /// </summary>
-    [Fact]
-    public async Task KilledWithPlayersInside_TheyWakeAtTheExit_NothingIsGivenBack_AndTheWayInOpensAgainAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the cache outlives the server: what the killed one left there neither shuts them out nor pays again
+    public async Task KilledWithPlayersInside_TheyWakeAtTheExit_NothingIsGivenBack_AndTheWayInOpensAgainAsync(bool keepCache)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new Clock();
@@ -1052,7 +1054,7 @@ public sealed class DungeonBossTests
                     .CountAsync(f => (f.PlayerId == leaderId || f.PlayerId == memberId) && f.Name == "in.boss_cave", ct) == 2;
             }, "the waits saved", ct);
 
-            await server.KillAndRestartAsync();
+            await server.KillAndRestartAsync(keepCache);
         }
 
         var world = (World)server.World;

@@ -339,8 +339,10 @@ public sealed class DungeonRunTests
     /// Won with a purse too full for the yang: the win is counted and waits. The server is killed, and the guard gives it once; killed again
     /// after that, nothing is given twice
     /// </summary>
-    [Fact]
-    public async Task APrizeCountedAndNotGiven_SurvivesAKilledServer_AndIsGivenOnceAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // with what the killed server left in the cache
+    public async Task APrizeCountedAndNotGiven_SurvivesAKilledServer_AndIsGivenOnceAsync(bool keepCache)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
@@ -361,8 +363,9 @@ public sealed class DungeonRunTests
 
         async Task KillAsync()
         {
-            await bot!.DisposeAsync();
-            await server.KillAndRestartAsync();
+            var old = bot!;
+            await server.KillAndRestartAsync(keepCache);
+            await old.DisposeAsync(); // after the kill: a bot that leaves first is a logout, not a crash
             guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
             await LogInAsync();
         }
