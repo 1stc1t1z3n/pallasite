@@ -1100,9 +1100,11 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             var needed = entry.NeedsQuest!;
             // by its name when it has a title: one without a title is not on any page of his
-            var title = member.Quests.Values.OfType<Quest.Quest>().FirstOrDefault(q => q.State.QuestId == needed)?.Files?.Find(needed, "title");
+            var quest = member.Quests.Values.OfType<Quest.Quest>().FirstOrDefault(q => q.State.QuestId == needed);
+            var title = quest?.Files?.Find(needed, "title");
             if (title is null) leader.SendText(Texts.Dungeons.NeedsQuest, member.Name);
-            else leader.SendText(Texts.Dungeons.NeedsQuestNamed, member.Name, title.Format(leader.Language));
+            // no state: never accepted
+            else leader.SendText(quest!.State.Name.Length == 0 ? Texts.Dungeons.NeedsQuestNotTaken : Texts.Dungeons.NeedsQuestNamed, member.Name, title.Format(leader.Language));
         }
         // with everyHoursFor "leader" only who starts waits: a member who clicks is told he is not the leader
         else if (entry.Wait is { } wait && (!entry.LeaderWaits || (member == leader && (leader.Party is null || leader.Party.LeaderId == leader.Player.Id))) &&

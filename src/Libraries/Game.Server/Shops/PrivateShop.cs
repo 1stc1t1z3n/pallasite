@@ -215,7 +215,7 @@ internal sealed class PrivateShop
 
         // the bundle: one that is not for sale in this shop; used up in the same write unit as the opening, and only now that nothing refused it.
         // The kept one (the silk bundle) takes its place and stays
-        var kept = Carried(options.KeptItem) is not null;
+        var kept = owner.Inventory.Items.Any(i => options.Keeps(i.ItemId) && Free(i));
         if (options.RequiredItem != 0 && !kept)
         {
             if (Carried(options.RequiredItem) is not { } bundle)
@@ -234,8 +234,9 @@ internal sealed class PrivateShop
         return shop;
 
         // one of the number in the bag that is free and not for sale in this shop
-        ItemInstance? Carried(uint vnum) => vnum == 0 ? null : owner.Inventory.Items.OfNumber(vnum).FirstOrDefault(i =>
-            i.Count > 0 && !owner.IsHeld(i) && slots.All(s => !ReferenceEquals(s.Item, i)));
+        ItemInstance? Carried(uint vnum) => vnum == 0 ? null : owner.Inventory.Items.OfNumber(vnum).FirstOrDefault(Free);
+
+        bool Free(ItemInstance i) => i.Count > 0 && !owner.IsHeld(i) && slots.All(s => !ReferenceEquals(s.Item, i));
     }
 
     /// <summary>What stops him from starting a shop at all: asked by the bundle's double-click and again by the opening</summary>
