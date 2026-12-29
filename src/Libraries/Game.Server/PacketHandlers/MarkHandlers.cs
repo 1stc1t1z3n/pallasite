@@ -22,12 +22,18 @@ internal sealed class MarkLoginHandler(MarkService marks, ICacheManager cache, I
             return;
         }
 
-        connection.Close();
-        if (!wrong) return;
-        // S2-09, as a refused TokenLogin: it counts on the address's login failures
-        var limits = hosting.Get(HostingOptions.MODE_GAME);
-        await LoginFailures.CountAsync(cache.Shared, LoginFailures.IpKey(connection.RemoteIpAddress), limits.MaxLoginFailuresPerIp,
-            limits.LoginLockout);
+        try
+        {
+            if (!wrong) return;
+            // S2-09, as a refused TokenLogin: it counts on the address's login failures, before the other end can see the close
+            var limits = hosting.Get(HostingOptions.MODE_GAME);
+            await LoginFailures.CountAsync(cache.Shared, LoginFailures.IpKey(connection.RemoteIpAddress), limits.MaxLoginFailuresPerIp,
+                limits.LoginLockout);
+        }
+        finally
+        {
+            connection.Close();
+        }
     }
 }
 

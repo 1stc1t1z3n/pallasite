@@ -129,6 +129,9 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
         if (Interlocked.Exchange(ref _holdsMarkPlace, 0) == 1 && Mark is var (account, _)) _marks?.Release(account);
     }
 
+    // before the socket closes: a client that sees the close and opens again at once finds the place free
+    protected override void OnClosing() => ReleaseMarkPlace();
+
     /// <summary>A right pair stood in place of the handshake reply: the connection goes on as one does before a login</summary>
     internal void BecomeMark(Guid account, uint sessionKey)
     {
@@ -179,7 +182,6 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
     {
         // before any await: Close() does not wait for this method, and the ping must stop with the connection
         StopPing();
-        ReleaseMarkPlace();
 
         // an EnterGame that runs after the close must not put this player in the world
         if (Player is PlayerEntity leaving) leaving.LeftTheGame = true;
