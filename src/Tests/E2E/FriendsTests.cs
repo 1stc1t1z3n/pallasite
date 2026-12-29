@@ -329,23 +329,8 @@ public sealed class FriendsFailedReadTests
         var ct = TestContext.Current.CancellationToken;
         var realm = new InMemoryRedisStore();
         var reads = new FailedRead();
-        TestServer Channel(int channel) => new()
-        {
-            Configuration = new Dictionary<string, string?>
-            {
-                ["Hosting:ChannelId"] = channel == 1 ? "1" : "2",
-                ["Game:Channels:0:Id"] = "1", ["Game:Channels:0:Name"] = "CH1",
-                ["Game:Channels:1:Id"] = "2", ["Game:Channels:1:Name"] = "CH2",
-            },
-            ReplaceServices = services =>
-            {
-                services.RemoveAllKeyed<IRedisStore>(CacheStoreType.SHARED);
-                services.AddKeyedSingleton<IRedisStore>(CacheStoreType.SHARED, realm);
-                if (channel == 2) services.AddSingleton<IInterceptor>(reads);
-            },
-        };
-        await using var one = Channel(1);
-        await using var two = Channel(2);
+        await using var one = Channel(1, realm, reads);
+        await using var two = Channel(2, realm, reads);
         await one.InitializeAsync();
         await two.InitializeAsync();
 
@@ -379,6 +364,84 @@ public sealed class FriendsFailedReadTests
         await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
         await rui.WaitForAsync<ChatOutcoming>(m => m.Message == "messenger_auth Amiga5", Timeout, ct);
     }
+
+    [Theory]
+    [InlineData(false, false)] // the first read of the list failed
+    [InlineData(false, true)] // and a presence is still there, so the request is delivered to the other process
+    [InlineData(true, false)] // the list is read
+    public async Task ARequestFromAnotherProcess_ToUnseenStaff_IsNeverAnsweredForAsync(bool listRead, bool presence)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var realm = new InMemoryRedisStore();
+        var reads = new FailedRead();
+        await using var one = Channel(1, realm, reads);
+        await using var two = Channel(2, realm, reads);
+        await one.InitializeAsync();
+        await two.InitializeAsync();
+
+        var (ana, _) = await one.EnterGameAsync("amiga5", "Amiga5", ct);
+        await using var _ = ana;
+        await ana.WaitForAsync<MessengerList>(null, Timeout, ct);
+        var (there, _) = await one.EnterGameAsync("amigo4", "Amigo4", ct);
+        await there.WaitForAsync<MessengerList>(null, Timeout, ct);
+        var id = one.Player("Amigo4").Player.Id;
+        await there.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => await realm.ExistsAsync(FriendsManager.KeyOf("Amigo4")) == 0, "Amigo4 left", ct);
+        var (shadow, _) = await two.EnterGameAsync("dupla5", "Dupla5", ct); // takes the id of Amiga5
+        await shadow.WaitForAsync<MessengerList>(null, Timeout, ct);
+        await shadow.DisposeAsync();
+
+        var (staff, _) = await two.EnterGameAsync("amigo4", "Amigo4", ct);
+        await using var __ = staff;
+        await staff.WaitForAsync<MessengerList>(null, Timeout, ct);
+        var watcher = (PlayerEntity)two.Player("Amigo4");
+        watcher.Player.Id.Should().Be(id);
+        await two.OnTheTickAsync(() => watcher.Groups.Add(PermGroup.OperatorGroup));
+        await staff.ChatAsync("/invisible", ct);
+        await TestServer.WaitUntilAsync(async () => await realm.ExistsAsync(FriendsManager.KeyOf("Amigo4")) == 0, "Amigo4 is unseen", ct);
+        if (!listRead)
+        {
+            // as at an entry by a warp while watching, with a read that fails
+            var friends = two.Services.GetRequiredService<FriendsManager>();
+            await two.OnTheTickAsync(() =>
+            {
+                friends.Leave(watcher);
+                reads.FailNext();
+                return friends.EnterAsync(watcher);
+            });
+            await TestServer.WaitUntilAsync(() => Task.FromResult(two.Logs.Any(l => l.Contains("could not be read", StringComparison.Ordinal))),
+                "the list of Amigo4 failed", ct);
+        }
+
+        if (presence) await realm.SetAsync(FriendsManager.KeyOf("Amigo4"), $"{Guid.NewGuid():N}:{id}");
+
+        await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Friends.RequestSent.Format(Language.Pt, "Amigo4"), Timeout, ct);
+        // through the other process and back
+        await two.OnTheTickAsync(() => { });
+        await one.OnTheTickAsync(() => { });
+        await ana.SyncAsync(ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), ct); // a watcher's own lines do not come back: the time for a question to arrive
+        ana.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Should().NotContain(m => m.Message == Texts.Friends.NotReadYet.Format(Language.Pt));
+        staff.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Should().NotContain(m => m.Message == "messenger_auth Amiga5");
+    }
+
+    /// <summary>A server of one channel over the realm's shared cache; the reads of the second one can be failed</summary>
+    private static TestServer Channel(int channel, IRedisStore realm, FailedRead reads) => new()
+    {
+        Configuration = new Dictionary<string, string?>
+        {
+            ["Hosting:ChannelId"] = channel == 1 ? "1" : "2",
+            ["Game:Channels:0:Id"] = "1", ["Game:Channels:0:Name"] = "CH1",
+            ["Game:Channels:1:Id"] = "2", ["Game:Channels:1:Name"] = "CH2",
+        },
+        ReplaceServices = services =>
+        {
+            services.RemoveAllKeyed<IRedisStore>(CacheStoreType.SHARED);
+            services.AddKeyedSingleton<IRedisStore>(CacheStoreType.SHARED, realm);
+            if (channel == 2) services.AddSingleton<IInterceptor>(reads);
+        },
+    };
 
     private sealed class FailedRead : DbCommandInterceptor
     {
