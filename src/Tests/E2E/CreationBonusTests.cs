@@ -5,6 +5,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Packets.Shop;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Refine;
 using Pallasite.Game;
@@ -59,8 +60,13 @@ public sealed class CreationBonusTests
         }
 
         await server.OnTheTickAsync(() => player.Groups.Add(PermGroup.OperatorGroup));
-        await bot.ChatAsync($"/item {TestServer.Sword} 1", ct);
-        (await NextSwordBonusesAsync()).Should().Be(1, "/item");
+        foreach (var (command, line) in new[] { ("item", $"/item {TestServer.Sword} 1"), ("give", $"/give Fontes {TestServer.Sword} 1") })
+        {
+            await bot.ChatAsync(line, ct);
+            var given = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
+            var bonus = given.Bonuses.Should().ContainSingle(b => b.BonusId != 0, line).Which;
+            await GmCommandChangeTests.SaysAsync(server, command, $"given item {TestServer.Sword} x1 with {(EApplyType)bonus.BonusId} {bonus.Value}", ct);
+        }
 
         var shop = new Shop(items, server.Services.GetRequiredService<ILogger<CreationBonusTests>>());
         shop.AddItem(TestServer.Sword, 1, 100);
@@ -92,6 +98,70 @@ public sealed class CreationBonusTests
         {
             result.MagicItemPercentage = percent;
         }
+    }
+
+    /// <summary>
+    /// The average and skill damage: an NPC's sale makes them, the staff's line says them, and a negative pair goes to the
+    /// client signed and is the same after a login
+    /// </summary>
+    [Fact]
+    public async Task AWeaponOfTheFamilies_IsMadeWithItsPair_AndKeepsItSignedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, character) = await server.EnterGameAsync("media", "Media", ct);
+        var player = server.Player("Media");
+        var npc = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == npc.Vid, HeadlessClient.DefaultTimeout, ct);
+        var shop = new Shop(server.Services.GetRequiredService<IItemManager>(),
+            server.Services.GetRequiredService<ILogger<CreationBonusTests>>());
+        shop.AddItem(TestServer.DamageSword, 1, 100);
+        await server.OnTheTickAsync(() =>
+        {
+            player.AddPoint(EPoint.GOLD, 1_000);
+            shop.Open((PlayerEntity)player, npc.Vid);
+        });
+
+        async Task<SetItem> NextAsync() =>
+            await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.DamageSword, HeadlessClient.DefaultTimeout, ct);
+        static void IsAPair(SetItem item) => item.Bonuses.Where(b => b.BonusId != 0).Should().NotBeEmpty().And.OnlyContain(b =>
+            b.BonusId == (byte)EApplyType.NORMAL_HIT_DAMAGE_BONUS || b.BonusId == (byte)EApplyType.SKILL_DAMAGE_BONUS);
+
+        await bot.SendAsync(new ShopBuy { Position = 0, Count = 1 }, ct);
+        IsAPair(await NextAsync());
+
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.PermissionUsers.Add(new PermUser { GroupId = PermGroup.OperatorGroup, PlayerId = character.Id });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await server.OnTheTickAsync(() => player.Groups.Add(PermGroup.OperatorGroup));
+        await bot.ChatAsync($"/item {TestServer.DamageSword} 1", ct);
+        var given = await NextAsync();
+        IsAPair(given);
+        var said = string.Join(", ", given.Bonuses.Where(b => b.BonusId != 0).Select(b => $"{(EApplyType)b.BonusId} {b.Value}"));
+        await GmCommandChangeTests.SaysAsync(server, "item", $"x1 with {said}", ct);
+
+        await server.GiveItemAsync(player, TestServer.DamageSword, s =>
+        {
+            Array.Clear(s.Attributes);
+            s.Attributes[0] = new ItemAttribute((byte)EApplyType.NORMAL_HIT_DAMAGE_BONUS, -12);
+            s.Attributes[1] = new ItemAttribute((byte)EApplyType.SKILL_DAMAGE_BONUS, -3);
+        });
+        var signed = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.DamageSword && i.Bonuses[0].Value == -12,
+            HeadlessClient.DefaultTimeout, ct);
+        signed.Bonuses[1].Value.Should().Be(-3);
+
+        await bot.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("media", ct);
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        var (again, _) = await server.EnterGameAsync("media", "Media", ct);
+        await using var _a = again;
+        var back = await again.WaitForAsync<SetItem>(i => i.Position == signed.Position, HeadlessClient.DefaultTimeout, ct);
+        (back.Bonuses[0].Value, back.Bonuses[1].Value).Should().Be(((short)-12, (short)-3));
     }
 
     [Theory]

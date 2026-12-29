@@ -212,6 +212,19 @@ public sealed class HitBonusTests : IDisposable
 
     // ---- the order of a plain hit (the table in docs/design/classic-hit-order.md) ----
 
+    /// <summary>The average and the skill damage of a weapon may be below zero: the hit is less, not nothing added</summary>
+    [Theory]
+    [InlineData(EApplyType.NORMAL_HIT_DAMAGE_BONUS, EDamageType.NORMAL)]
+    [InlineData(EApplyType.SKILL_DAMAGE_BONUS, EDamageType.MELEE)]
+    public void ANegativeDamageBonus_TakesFromTheHit(EApplyType apply, EDamageType damage)
+    {
+        _hitter.Random = FixedRandom.Highest;
+        var plain = _mob.Damage(_hitter, damage, 1000);
+        Give(_hitter, apply, -30);
+
+        _mob.Damage(_hitter, damage, 1000).Should().Be(plain * 70 / 100);
+    }
+
     [Fact]
     public void TheVictimLosesWhatWasStolen_OnTopOfTheDamage()
     {

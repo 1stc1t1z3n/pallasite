@@ -30,4 +30,5 @@ public interface IDbPlayerRepository : IPlayerRepository
 }
 
 /// <summary>An item row written together with a new character</summary>
-public sealed record StartingItem(uint ItemId, byte Count, byte Window, uint Position, bool Bound = false);
+public sealed record StartingItem(uint ItemId, byte Count, byte Window, uint Position, bool Bound = false,
+    IReadOnlyList<ItemAttribute>? Attributes = null);

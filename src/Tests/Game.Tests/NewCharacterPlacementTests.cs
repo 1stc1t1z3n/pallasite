@@ -18,7 +18,7 @@ namespace Game.Tests;
 /// <summary>What a new character is given, as <see cref="PlayerManager"/> writes it: a worn item that does not fit its place goes to the bag, a count on an item that does not stack is 1</summary>
 public class NewCharacterPlacementTests
 {
-    private const uint SWORD = 10, ARMOUR = 11200, POTION = 27001, RING = 28000, BELL = 5000;
+    private const uint FAMILY = 180, SWORD = 10, ARMOUR = 11200, POTION = 27001, RING = 28000, BELL = 5000;
     private const uint WORN = 5 * 9 * 4;
 
     private static ItemData Proto(uint id, EWearFlags wear, bool stack = false, uint level = 0) => new()
@@ -29,10 +29,16 @@ public class NewCharacterPlacementTests
 
     private static async Task<(PlayerData Player, List<StartingItem> Items)> CreateAsync(params StartItem[] kit)
     {
-        var protos = new[] { Proto(SWORD, EWearFlags.WEAPON), Proto(ARMOUR, EWearFlags.BODY), Proto(POTION, 0, stack: true), Proto(RING, EWearFlags.EARRINGS), Proto(BELL, EWearFlags.WEAPON, level: 10) }
+        var protos = new[] { Proto(SWORD, EWearFlags.WEAPON), Proto(ARMOUR, EWearFlags.BODY), Proto(POTION, 0, stack: true), Proto(RING, EWearFlags.EARRINGS), Proto(BELL, EWearFlags.WEAPON, level: 10), Proto(FAMILY, EWearFlags.WEAPON) }
             .ToDictionary(p => p.Id);
         var items = Substitute.For<IItemManager>();
         items.GetItem(Arg.Any<uint>()).Returns(c => protos.GetValueOrDefault(c.Arg<uint>()));
+        items.CreateItem(Arg.Any<ItemData>(), Arg.Any<byte>()).Returns(c =>
+        {
+            var made = new ItemInstance { ItemId = c.Arg<ItemData>().Id, Count = 1 };
+            made.Attributes[0] = new ItemAttribute(72, -7); // what the item manager makes a weapon of these with
+            return made;
+        });
         var jobs = Substitute.For<IJobManager>();
         jobs.Get(Arg.Any<EPlayerClassGendered>()).Returns(new Job { St = 1, Ht = 1, Dx = 1, Iq = 1 });
         var db = Substitute.For<IDbPlayerRepository>();
@@ -50,6 +56,15 @@ public class NewCharacterPlacementTests
         var made = (await manager.CreateAsync(Guid.NewGuid(), 0, "Novato", EPlayerClassGendered.WARRIOR_MALE, 0))!;
         await db.Received(1).CreateAsync(made, Arg.Any<IReadOnlyList<StartingItem>>());
         return (made, written);
+    }
+
+    [Fact]
+    public async Task AWeaponWithADamagePair_HasItInTheKitToo()
+    {
+        var (_, items) = await CreateAsync(new StartItem(FAMILY, 1, EquipmentSlot.WEAPON), new StartItem(POTION, 1));
+
+        items.Single(i => i.ItemId == FAMILY).Attributes![0].Should().Be(new ItemAttribute(72, -7));
+        items.Single(i => i.ItemId == POTION).Attributes.Should().BeNull();
     }
 
     [Fact]

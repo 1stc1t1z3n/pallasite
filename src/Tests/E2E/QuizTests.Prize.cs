@@ -66,6 +66,7 @@ public partial class QuizTests
         await SaidAsync(staff, Pt(Texts.Quiz.NothingToConfirm), ct);
 
         var name = server.Services.GetRequiredService<IItemManager>().GetItem(TestServer.Sword)!.TranslatedName;
+        server.Services.GetRequiredService<IItemManager>().GetItem(TestServer.Sword)!.MagicItemPercentage = 100; // a prize may come with bonuses
         await staff.ChatAsync($"/quiz prize {TestServer.Sword} 1", ct);
         await SaidAsync(staff, Texts.Quiz.Offer.Format(Language.Pt, $"{name} x1", 2, 2), ct);
         (await SwordsAsync(server, "Certo")).Should().Be(0, "nothing is given before the confirmation");
@@ -83,6 +84,8 @@ public partial class QuizTests
         await SaidAsync(staff, Texts.Quiz.Given.Format(Language.Pt, 1, 0), ct);
         (await SwordsAsync(server, "Certo")).Should().Be(1);
         (await SwordsAsync(server, "Errado")).Should().Be(0);
+        (await winner.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct))
+            .Bonuses.Count(b => b.BonusId != 0).Should().BeGreaterThan(0, "an event's prize draws");
 
         await staff.ChatAsync($"/quiz prize {TestServer.Sword} 1", ct);
         await SaidAsync(staff, Pt(Texts.Quiz.NoWinners), ct);

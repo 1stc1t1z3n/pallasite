@@ -172,6 +172,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
 
+    /// <summary>A weapon of a family that is made with average and skill damage</summary>
+    public const uint DamageSword = 180;
+
     /// <summary>The chests and their keys, matched by the first value; the gold chest gives a sword, the silver one 777 yang</summary>
     public const uint GoldChest = 50006, SilverChest = 50007, GoldKey = 50008, SilverKey = 50009;
 
@@ -1014,6 +1017,7 @@ public sealed class TestServer : IAsyncLifetime
             RawOre2 => RawOre2Proto, RefinedOre2 => RefinedOre2Proto, RawOre => RawOreProto, RefinedOre => RefinedOreProto, SpiritStone => SpiritStoneProto,
             FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto, GrilledPerch => GrilledPerchProto, GrilledTrout => GrilledTroutProto, FishingMarble => FishingMarbleProto, FishingBook => FishingBookProto, CampfireItem => CampfireProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
+            DamageSword => new() { Id = DamageSword, Name = "Damage Sword", TranslatedName = "Damage Sword", Size = 1, Type = (byte)EItemType.WEAPON, WearFlags = (uint)EWearFlags.WEAPON, Values = [0, 0, 0, 10, 20, 0] },
             PrizeBox => PrizeBoxProto, GoldChest => GoldChestProto, SilverChest => SilverChestProto, GoldKey => GoldKeyProto, SilverKey => SilverKeyProto, BlankKey => BlankKeyProto, BlankChest => BlankChestProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto, RedFirework => RedFireworkProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
