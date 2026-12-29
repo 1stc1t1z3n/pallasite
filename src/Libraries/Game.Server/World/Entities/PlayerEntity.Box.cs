@@ -95,14 +95,19 @@ public partial class PlayerEntity
         return BoxResult.Opened;
     }
 
+    /// <summary>What gives a new item of a chest or a quest its bonuses; null without the game's services (a test)</summary>
+    internal PlayerUtils.CreationBonuses? Creation { get; }
+
     /// <summary>New items for <paramref name="results"/> (the ones that are items), not in the bag yet</summary>
     private List<ItemInstance> MakeItems(IEnumerable<BoxEntry> results)
     {
         var made = new List<ItemInstance>();
         foreach (var r in results)
         {
-            var proto = _itemManager.GetItem(r.Vnum);
-            if (proto is not null) made.Add(_itemManager.CreateItem(proto, (byte)r.Count));
+            if (_itemManager.GetItem(r.Vnum) is not { } proto) continue;
+            var item = _itemManager.CreateItem(proto, (byte)r.Count);
+            Creation?.Draw(proto, item);
+            made.Add(item);
         }
 
         return made;

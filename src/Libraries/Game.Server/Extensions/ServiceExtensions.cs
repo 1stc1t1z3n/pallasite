@@ -271,6 +271,7 @@ public static class ServiceExtensions
         services.AddLoadable<IMonsterManager, MonsterManager>();
         services.AddLoadable<IExperienceManager, ExperienceManager>();
         services.AddLoadable<ItemAttributeTables, ItemAttributeTables>();
+        services.TryAddSingleton<CreationBonuses>();
         services.AddLoadable<RefineTables, RefineTables>();
         services.AddLoadable<ComboSpeeds, ComboSpeeds>();
         // the skill options are a part of Game:Skills: without this the container hands out an unbound default to whoever asks for IOptions<SkillsOptions>

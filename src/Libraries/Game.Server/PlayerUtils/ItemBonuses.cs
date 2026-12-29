@@ -94,6 +94,29 @@ internal sealed class ItemAttributeTables(ILogger<ItemAttributeTables> logger, I
 }
 
 /// <summary>
+/// The bonuses a new item may come with (docs/design/item-bonuses.md): for what is found or given (drops, chests,
+/// quest rewards, the staff's item command), never for what an NPC sells or a refine makes. One source of chance,
+/// the DI's <see cref="Random"/>.
+/// </summary>
+internal sealed class CreationBonuses
+{
+    private readonly ItemAttributeTables _tables;
+    private readonly Func<int, int, int> _roll;
+
+    public CreationBonuses(ItemAttributeTables tables, Random random)
+    {
+        _tables = tables;
+#pragma warning disable CA5394 // the DI's Random: SecureRandom (crypto) in production, a seeded one in tests
+        _roll = (min, max) => random.Next(min, max + 1);
+#pragma warning restore CA5394
+    }
+
+    /// <param name="chance">in percent, when something else than the item's own magic percentage says it (a kill group)</param>
+    public void Draw(ItemData proto, ItemInstance item, int? chance = null) =>
+        ItemBonuses.AtCreation(_tables.Normal, proto, item.Attributes, chance ?? proto.MagicItemPercentage, _roll);
+}
+
+/// <summary>
 /// Random bonuses as the original: up to 5 normal bonuses (slots 0-4) drawn from
 /// <c>item_attr</c> by probability, never one the item already has (its proto included), and up to 2 rare ones
 /// (slots 5-6) drawn evenly from <c>item_attr_rare</c> at level 5 (or the kind's highest). <c>roll(min, max)</c> is
@@ -114,6 +137,12 @@ internal static class ItemBonuses
 
     /// <summary>The same for the change item 76014</summary>
     public static readonly int[] ChangeLevels76014 = [0, 10, 50, 39, 1];
+
+    /// <summary>The chance (%) of each level of the first bonus a new item comes with (no public source)</summary>
+    public static readonly int[] CreationFirstLevels = [30, 40, 20, 8, 2];
+
+    /// <summary>The same for its second and third (no public source)</summary>
+    public static readonly int[] CreationOtherLevels = [50, 40, 10, 0, 0];
 
     // EArmorSubTypes: BODY, HEAD, SHIELD, WRIST, FOOTS, NECK, EAR -> ATTRIBUTE_SET_*: WEAPON, BODY, WRIST, FOOTS, NECK,
     // HEAD, SHIELD, EAR
@@ -166,6 +195,27 @@ internal static class ItemBonuses
         {
             Put(table, proto, bonuses, levels, roll);
         }
+    }
+
+    /// <summary>
+    /// The bonuses of a new item: with <paramref name="chance"/> percent one bonus, then a second and a third, each
+    /// tried on its own (a weapon 20 and 5 %, a body armour 10 and 2 %, the rest 10 and 1 %). Drawn like an added
+    /// bonus, never a rare one; nothing for what takes no bonus or without the table. The numbers have no public source.
+    /// </summary>
+    public static void AtCreation(IReadOnlyList<ItemAttributeRow> table, ItemData proto, ItemAttribute[] bonuses,
+        int chance, Func<int, int, int> roll)
+    {
+        if (chance <= 0 || table.Count == 0 || AttributeSet(proto) < 0 || roll(1, 100) > chance)
+        {
+            return;
+        }
+
+        var (second, third) = (EItemType)proto.Type == EItemType.WEAPON ? (20, 5)
+            : (EItemType)proto.Type == EItemType.ARMOR && proto.Subtype == 0 ? (10, 2)
+            : (10, 1);
+        Put(table, proto, bonuses, CreationFirstLevels, roll);
+        if (roll(1, 100) <= second) Put(table, proto, bonuses, CreationOtherLevels, roll);
+        if (roll(1, 100) <= third) Put(table, proto, bonuses, CreationOtherLevels, roll);
     }
 
     /// <summary>One more rare bonus; false when there are 2 or none can go in</summary>

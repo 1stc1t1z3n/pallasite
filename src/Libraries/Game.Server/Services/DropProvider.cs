@@ -28,6 +28,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     private readonly Dictionary<uint, MonsterItemGroup> _monsterDrops = new();
     private readonly Dictionary<uint, DropItemGroup> _itemDrops = new();
 
+    private readonly PlayerUtils.CreationBonuses? _creation;
+
     private const string COMMON_DROP_ITEM_FILE = "common_drop_item.txt";
     private const string ETC_DROP_ITEM_FILE = "etc_drop_item.txt";
     private const string MOB_DROP_ITEM_FILE = "mob_drop_item.txt";
@@ -53,8 +55,10 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
     public DropProvider(ILogger<DropProvider> logger, IOptions<GameOptions> gameOptions, IItemManager itemManager,
         IParserService parserService, IFileProvider fileProvider, Random random,
-        Features.GameEvents? events = null, Periods.EventPeriods? periods = null)
+        Features.GameEvents? events = null, Periods.EventPeriods? periods = null,
+        PlayerUtils.CreationBonuses? creation = null)
     {
+        _creation = creation;
         ArgumentNullException.ThrowIfNull(gameOptions);
         _random = random;
         _events = events ?? new Features.GameEvents();
@@ -523,6 +527,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
                 // the ball of this monster holds it: the first socket is the monster the ball turns the user into
                 MarkBall(itemInstance, itemProto, monster.Proto);
+                _creation?.Draw(itemProto, itemInstance);
 
                 items.Add(itemInstance);
             }
@@ -563,6 +568,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
                     var itemInstance = _itemManager.CreateItem(itemProto, (byte)drop.Amount);
                     MarkBall(itemInstance, itemProto, monster.Proto);
+                    _creation?.Draw(itemProto, itemInstance);
 
                     items.Add(itemInstance);
                 }
@@ -600,6 +606,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                 _logger.LogDebug("Monster {Name} ({MobProtoId}) dropped an item group ({Item})",
                     monster.Proto.TranslatedName, monster.Proto.Id, itemProto.TranslatedName);
                 var itemInstance = _itemManager.CreateItem(itemProto, (byte)randomDrop!.Amount);
+                _creation?.Draw(itemProto, itemInstance, (int)randomDrop.Chance); // the group's column, not the item's
                 items.Add(itemInstance);
             }
             else
@@ -646,6 +653,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                         monster.Proto.TranslatedName, monster.Proto.Id, itemProto.TranslatedName);
 
                     var itemInstance = _itemManager.CreateItem(itemProto, (byte)drop.Amount);
+                    _creation?.Draw(itemProto, itemInstance);
                     items.Add(itemInstance);
                 }
             }
@@ -684,6 +692,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                     monster.Proto.TranslatedName, monster.Proto.Id, itemProto.TranslatedName);
 
                 var itemInstance = _itemManager.CreateItem(itemProto);
+                _creation?.Draw(itemProto, itemInstance);
                 items.Add(itemInstance);
             }
         }

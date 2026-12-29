@@ -39,6 +39,24 @@ The following points describe the current code (`ItemBonuses`). They are not new
   - The bonus is always drawn at the maximum level of the item type, so the item type's column picks
     the value. Example: rare Max HP gives 500 on armor and 200 on the other pieces.
 
+## Bonuses at creation
+
+An item may come with bonuses when it is made. The [en wiki, Bonuses](https://en-wiki.metin2.gameforge.com/index.php/Bonuses) says
+dropped items sometimes have them; no public page gives the numbers below (no public source).
+
+- **Tried for:** what monsters and stones drop, what comes out of chests, quest reward items and the staff's `/item` command.
+  An item shop will use it when there is one.
+- **Not for:** what an NPC sells, refines, trades, items split or moved, and starting items.
+- **Never:** arrows, belts, and what is not a weapon, an armour piece, jewellery or a costume.
+- **Chance:** the item's own magic percentage in `item_proto`. For the `kill` groups of `mob_drop_item.txt` it is the last column
+  of the line instead, in percent; 0 there means never.
+- **How many:** one for certain, then a second and a third, each tried on its own: weapons 20 and 5 %, body armour 10 and 2 %,
+  other pieces 10 and 1 %.
+- **Levels:** the first bonus draws level 1 to 5 with 30/40/20/8/2 %, the second and third with 50/40/10/0/0 %. The item type's
+  highest level still applies.
+- **Which:** by weight from `item_attr`, as the add item does, never the same twice and never one of the proto's. Never a rare
+  bonus. Without `item_attr` nothing is drawn.
+
 ## Bonuses 1–5
 
 Legend of the item type columns: Weapon, Body (armor), Wrist (bracelet), Foots (shoes),
