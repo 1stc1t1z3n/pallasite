@@ -113,6 +113,8 @@ public partial class PlayerEntity
             else member.Connection.Send(new GuildMemberOnlinePacket { PlayerId = Player.Id });
         }
 
+        if (!on) TellGuildOfMe(); // what changed of him while he was hidden
+
         Services.GetService<Friends.FriendsManager>()?.SetUnseen(this, on);
         RefreshLoversOfThePair();
         this.SendText(on ? Texts.Gm.WatchingOn : Texts.Gm.WatchingOff);

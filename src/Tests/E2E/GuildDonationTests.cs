@@ -119,6 +119,13 @@ public sealed class GuildDonationTests
             HeadlessClient.DefaultTimeout, ct);
         await other.SyncAsync(ct);
         other.PacketLog.Skip(mark).Where(e => !e.Sent).Select(e => e.Packet).OfType<GuildMemberPacket>().Should().ContainSingle();
+
+        // a level after it tells both
+        await server.OnTheTickAsync(() => server.Player("Doador8").SetPoint(EPoint.LEVEL, 2));
+        await other.WaitForAsync<GuildMemberPacket>(p => p.Members is [var m] && m.PlayerId == vid && m.Level == 2, HeadlessClient.DefaultTimeout, ct);
+        await other.SyncAsync(ct);
+        var last = other.PacketLog.Where(e => !e.Sent).Select(e => e.Packet).OfType<GuildMemberPacket>().Last().Members.Single();
+        (last.Level, last.SpentExperience).Should().Be(((byte)2, 200u));
     }
 
     public enum Again

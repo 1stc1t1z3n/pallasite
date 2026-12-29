@@ -3,6 +3,7 @@ using Pallasite.API.Game.Guild;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.PluginTypes;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game.Guild;
 
@@ -55,6 +56,13 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
         var members = ctx.Connection.Player.Map!.World.GetGuildMembers(guildId.Value);
         foreach (var member in members)
         {
+            // his own line in memory is what a later level of his tells
+            if (member is PlayerEntity target && target.Player.Id == targetPlayerId && target.GuildLineOf(targetPlayerId) is { } line)
+            {
+                line.IsLeader = isLeader;
+                target.KeepGuildLine(line);
+            }
+
             member.Connection.Send(new GuildMemberLeaderChangePacket
             {
                 PlayerId = targetPlayerId, IsLeader = isLeader

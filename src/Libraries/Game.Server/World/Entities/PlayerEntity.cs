@@ -2825,28 +2825,32 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private int _guildRefreshes;
 
     /// <summary>
-    /// His line in the guild window of the members on this process, him too: the list packet with him alone. For what changes of him while
-    /// they are in the game (the level, the share of experience). On the tick
+    /// His line in the guild window of the members on this process, him too: the list packet with him alone, from his guild as it is in
+    /// memory. For what changes of him while they are in the game (the level, the share of experience). While he is hidden as staff it goes to
+    /// him only. On the tick
     /// </summary>
-    internal async Task TellGuildOfMeAsync()
+    internal void TellGuildOfMe()
     {
-        if (Player.GuildId is not { } guildId) return;
-        try
+        if (GuildLineOf(Player.Id) is not { } line) return;
+        line.Level = Player.Level; // the cached one is from the entry
+        foreach (var member in StaffWatching ? [this] : _world.GetGuildMembers(Guild!.Id))
         {
-            using var own = _scopeFactory.CreateScope();
-            var guild = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByIdAsync(guildId, CancellationToken.None);
-            if (guild?.Members.FirstOrDefault(x => x.Id == Player.Id) is not { } me) return;
-            me.Level = Player.Level; // the row may be behind
-            foreach (var member in _world.GetGuildMembers(guildId))
-            {
-                // the list and the online sign together, as when he joins; who watches unseen is online to nobody else
-                member.Connection.SendGuildMembers([me], StaffWatching && member != this ? [] : [me.Id]);
-            }
+            member.Connection.SendGuildMembers([line], [Player.Id]); // the list and the online sign together, as when he joins
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+    }
+
+    /// <summary>A copy of a member's line in his guild as it is in memory; null if he has no guild or the line is not in it</summary>
+    internal GuildMemberData? GuildLineOf(uint playerId) => Guild?.Members.FirstOrDefault(x => x.Id == playerId) is { } m
+        ? new GuildMemberData
         {
-            _logger.LogWarning(e, "The guild was not told of a change of {Name}", Name);
+            Id = m.Id, Name = m.Name, Level = m.Level, Class = m.Class, IsLeader = m.IsLeader, Rank = m.Rank, SpentExperience = m.SpentExperience
         }
+        : null;
+
+    /// <summary>Puts a newer line of a member into his guild as it is in memory</summary>
+    internal void KeepGuildLine(GuildMemberData line)
+    {
+        if (Guild is { } guild) guild.Members = [.. guild.Members.Select(x => x.Id == line.Id ? line : x)];
     }
 
     public async Task RefreshGuildAsync()
@@ -3188,7 +3192,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (up)
         {
             this.SendPoints();
-            _ = TellGuildOfMeAsync(); // once, however many levels
+            TellGuildOfMe(); // once, however many levels
             return true;
         }
 
@@ -3702,7 +3706,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         switch (point)
         {
             case EPoint.LEVEL:
-                if (LevelUp(value)) _ = TellGuildOfMeAsync();
+                if (LevelUp(value)) TellGuildOfMe();
                 break;
             case EPoint.EXPERIENCE:
                 if (AtLastLevel || _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
@@ -3871,7 +3875,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 RecalculateMaxHpSp();
 
                 this.SendCharacterUpdate();
-                _ = TellGuildOfMeAsync();
+                TellGuildOfMe();
                 break;
             case EPoint.EXPERIENCE:
                 if (AtLastLevel) break; // none is taken at the last level

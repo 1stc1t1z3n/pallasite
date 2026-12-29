@@ -55,6 +55,11 @@ public sealed class GuildPanelTests(GuildMembersServer fixture) : IClassFixture<
         await ToldAsync(() => pb.AddPoint(EPoint.LEVEL, 1), m => m.Level == 3);
         await ToldAsync(() => pb.SetPoint(EPoint.EXPERIENCE, pb.GetPoint(EPoint.NEEDED_EXPERIENCE)), m => m.Level == 4);
 
+        // a leader mark given after the entry stays in the line of a later level
+        await a.SendAsync(new GuildMemberMakeLeaderPacket { PlayerId = pb.Player.Id, IsLeader = true }, ct);
+        await a.WaitForAsync<GuildMemberLeaderChangePacket>(p => p.PlayerId == pb.Player.Id, Timeout, ct);
+        await ToldAsync(() => pb.SetPoint(EPoint.LEVEL, 5), m => m.Level == 5 && m.IsGeneral);
+
         async Task ToldAsync(Action change, Func<GuildMember, bool> line)
         {
             await a.SyncAsync(ct);
@@ -68,6 +73,42 @@ public sealed class GuildPanelTests(GuildMembersServer fixture) : IClassFixture<
                 Since(bot, from).OfType<GuildMemberPacket>().Should().ContainSingle();
             }
         }
+    }
+
+    [Fact]
+    public async Task AHiddenStaffMembersLevel_IsToldToTheOthersWhenHeComesOutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var a = (await Server.EnterGameAsync("ocultoa", "Ocultoa", ct)).Bot;
+        await using var b = (await Server.EnterGameAsync("ocultob", "Ocultob", ct)).Bot;
+        var (pa, pb) = ((PlayerEntity)Server.Player("Ocultoa"), (PlayerEntity)Server.Player("Ocultob"));
+        using (var scope = Server.Services.CreateScope())
+        {
+            var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+            var id = (await guilds.CreateGuildAsync("Oculta", pa.Player.Id, ct)).Id;
+            await guilds.AddMemberAsync(id, pb.Player.Id, 3, ct);
+        }
+
+        await Server.OnTheTickAsync(async () =>
+        {
+            await pa.RefreshGuildAsync();
+            await pb.RefreshGuildAsync();
+        });
+        await a.SyncAsync(ct);
+        var mark = a.PacketLog.Count;
+
+        // hidden, he is given a level: the line is for him alone
+        await Server.OnTheTickAsync(() =>
+        {
+            pb.ToggleWatching();
+            pb.SetPoint(EPoint.LEVEL, 3);
+        });
+        await a.SyncAsync(ct);
+        Since(a, mark).OfType<GuildMemberPacket>().Should().BeEmpty();
+
+        // he comes out: the others get it then
+        await Server.OnTheTickAsync(() => pb.ToggleWatching());
+        await a.WaitForAsync<GuildMemberPacket>(p => p.Members is [var m] && m.PlayerId == pb.Player.Id && m.Level == 3, Timeout, ct);
     }
 
     [Fact]

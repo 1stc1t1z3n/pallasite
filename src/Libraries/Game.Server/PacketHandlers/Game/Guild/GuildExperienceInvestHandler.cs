@@ -167,6 +167,9 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
         var guild = await _guildManager.GetGuildByIdAsync(guildId, token);
         if (guild is not null && player.Map is { } map)
         {
+            // his share of the experience: kept too, so that a level he gains later does not tell the old one
+            if (guild.Members.FirstOrDefault(x => x.Id == player.Player.Id) is { } line) player.KeepGuildLine(line);
+            player.TellGuildOfMe();
             foreach (var member in map.World.GetGuildMembers(guildId))
             {
                 member.Connection.SendGuildInfo(guild);
@@ -174,7 +177,6 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
             }
         }
 
-        await player.TellGuildOfMeAsync(); // his share of the experience
         if (player.Services.GetService<IGuildSync>() is { } sync) await sync.AnnounceChangedAsync(guildId, 0);
     }
 }
