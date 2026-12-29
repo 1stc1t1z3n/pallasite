@@ -2825,6 +2825,35 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private int _guildRefreshes;
 
+    /// <summary>
+    /// His line in the guild window of the members on this process, him too: the list packet with him alone, from his guild as it is in
+    /// memory. For what changes of him while they are in the game (the level, the share of experience). While he is hidden as staff it goes to
+    /// him only. On the tick
+    /// </summary>
+    internal void TellGuildOfMe()
+    {
+        if (GuildLineOf(Player.Id) is not { } line) return;
+        line.Level = Player.Level; // the cached one is from the entry
+        foreach (var member in StaffWatching ? [this] : _world.GetGuildMembers(Guild!.Id))
+        {
+            member.Connection.SendGuildMembers([line], [Player.Id]); // the list and the online sign together, as when he joins
+        }
+    }
+
+    /// <summary>A copy of a member's line in his guild as it is in memory; null if he has no guild or the line is not in it</summary>
+    internal GuildMemberData? GuildLineOf(uint playerId) => Guild?.Members.FirstOrDefault(x => x.Id == playerId) is { } m
+        ? new GuildMemberData
+        {
+            Id = m.Id, Name = m.Name, Level = m.Level, Class = m.Class, IsLeader = m.IsLeader, Rank = m.Rank, SpentExperience = m.SpentExperience
+        }
+        : null;
+
+    /// <summary>Puts a newer line of a member into his guild as it is in memory</summary>
+    internal void KeepGuildLine(GuildMemberData line)
+    {
+        if (Guild is { } guild) guild.Members = [.. guild.Members.Select(x => x.Id == line.Id ? line : x)];
+    }
+
     public async Task RefreshGuildAsync()
     {
         // a scope of its own: a refresh that comes from another process must not run beside the handler that uses _scope
@@ -3164,6 +3193,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (up)
         {
             this.SendPoints();
+            TellGuildOfMe(); // once, however many levels
             return true;
         }
 
@@ -3677,7 +3707,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         switch (point)
         {
             case EPoint.LEVEL:
-                LevelUp(value);
+                if (LevelUp(value)) TellGuildOfMe();
                 break;
             case EPoint.EXPERIENCE:
                 if (AtLastLevel || _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
@@ -3846,6 +3876,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 RecalculateMaxHpSp();
 
                 this.SendCharacterUpdate();
+                TellGuildOfMe();
                 break;
             case EPoint.EXPERIENCE:
                 if (AtLastLevel) break; // none is taken at the last level

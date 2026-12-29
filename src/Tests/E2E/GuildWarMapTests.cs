@@ -770,6 +770,30 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
     }
 
     [Fact]
+    public async Task AHiddenStaffMember_IsNotMadeAWarsWatcherAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Hid1", "Hid2", "HidA", "HidB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Hid3", "Hid3", ct);
+        await using var ___ = ben;
+
+        await Server.OnTheTickAsync(() =>
+        {
+            var staff = (PlayerEntity)Server.Player("Hid3");
+            staff.ToggleWatching();
+
+            // the Bailiff's answer, had it got this far: refused
+            staff.Services.GetRequiredService<GuildWarManager>().Watch(staff, war.Id);
+            (staff.WarpTo, staff.StaffWatching).Should().Be((null, true));
+
+            staff.ArriveToWatchWar();
+            (staff.StaffWatching, staff.WarWatching).Should().Be((true, false));
+        });
+    }
+
+    [Fact]
     public async Task AWatcher_SeesTheWarUnseen_TakesNoPart_AndGoesBackWhereHeAskedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
