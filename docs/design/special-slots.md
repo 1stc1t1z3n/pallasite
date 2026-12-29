@@ -48,7 +48,7 @@ both). The start warns when a guard item in use can never fall at a death, as it
 | `FishingBook` | the fish at a bite is told, and a place's `fishWithBook` list is used | `FishingService.HasBook` (`docs/design/fishing.md`) |
 | `LoveFeather` | a pair's love points grow faster (no percent) | [marriage.md](marriage.md) |
 | `LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence` | the lovers' items of a married pair, against monsters; the numbers are `Game:Marriage:Tiers` | [marriage.md](marriage.md) |
-| `HideRank` | the rank shows as neutral to all; who may hit whom, whether a kill is a murder and the chance to be spared go by the shown rank; what a death takes, the rank points lost and everything else by the real one; the real rank shows at once when the item is taken off or runs out | `PvpManager`, `PunishMurder` |
+| `HideRank` | the rank shows as neutral to all; who may hit whom, whether a kill is a murder and the chance to be spared (the killer's too) go by the shown rank; what a death takes, the rank points lost and everything else by the real one; the real rank shows at once when the item is taken off or runs out | `PvpManager`, `PunishMurder` |
 | `EmotionMask` | with such a kind in the list, every emotion asks for a worn item of it | `docs/design/emotions.md` |
 
   An unknown effect, a `Percent` where there is none (or none where it is needed) and an item in two kinds stop the start with a text that names the entry.

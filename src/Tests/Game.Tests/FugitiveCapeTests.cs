@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game;
 using Pallasite.Tests;
 
@@ -21,5 +22,30 @@ public class FugitiveCapeTests
 
         (killer.Alignment < 0).Should().Be(costs);
         victim.Alignment.Should().Be(-5000, "the real rank stays");
+    }
+
+    /// <summary>The verdict of the modes goes by the shown rank: a hidden negative one is hunted by no hostile one, and a free one is marked for him</summary>
+    [Theory]
+    [InlineData(EPvpMode.HOSTILE, false, true, false)]
+    [InlineData(EPvpMode.HOSTILE, true, false, false)]
+    [InlineData(EPvpMode.FREE, false, true, false)]
+    [InlineData(EPvpMode.FREE, true, true, true)]
+    public void TheModesJudge_TheShownRank(EPvpMode mode, bool worn, bool may, bool marked)
+    {
+        using var world = new TickWorld(0, 2, firstPlayerId: 10, settings: new Dictionary<string, string?> { ["Game:Pvp:Modes"] = "true" });
+        var (victim, hunter) = (world.Players[0], world.Players[1]);
+        foreach (var player in world.Players)
+        {
+            player.Player.Level = 30;
+            player.RefreshPvpMode();
+        }
+
+        victim.AddAlignment(-5000);
+        hunter.ChoosePvpMode((int)mode).Should().BeTrue();
+        if (worn) victim.OverrideSpecialGains(new SpecialGains { HideRank = true });
+
+        var allowed = world.Get<PvpManager>().CanAttack(hunter, victim, out var marks);
+
+        (allowed, marks).Should().Be((may, marked));
     }
 }

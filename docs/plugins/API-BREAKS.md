@@ -190,6 +190,10 @@ check off). Nothing else changes.
 
 - `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
 
+## The Fugitive's Cape: `IPlayerEntity.RankHidden`
+
+- `IPlayerEntity` gains `RankHidden` (`bool`), a default member that answers false, so a plugin that implements the interface still compiles; recompile to pick it up (docs/design/special-slots.md).
+
 ## The shared NPC events belong to the host: `GameEventManager` is no longer static
 
 `Pallasite.Game.GameEventManager` was a static class holding the click and give events every player shares (the shops). It is now a sealed class, one instance for each host,

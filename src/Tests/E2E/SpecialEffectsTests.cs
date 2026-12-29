@@ -147,6 +147,30 @@ public sealed class SpecialEffectsTests
         await server.OnTheTickAsync(() => pvp.CanAttack(hunter, player).Should().BeTrue());
     }
 
+    /// <summary>The cape whose time runs out while it is worn is gone, and the real rank shows at once</summary>
+    [Fact]
+    public async Task ACapeThatRunsOut_ShowsTheRealRankAtOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("gasta", "Gasta", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Gasta");
+        await server.OnTheTickAsync(() => player.AddAlignment(-5000));
+        await server.GiveItemAsync(player, TestServer.FugitiveCape, i => (i.Sockets[1], i.Sockets[2]) = (58, 1)); // two seconds left
+        var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.FugitiveCape, TestServer.ConditionTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        await bot.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.RankPoints == 0, TestServer.ConditionTimeout, ct);
+        while (bot.TryTake<CharacterUpdate>(u => u.RankPoints != 0, out _))
+        {
+        } // the one of before the cape
+
+        await bot.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.RankPoints == -500, TestServer.ConditionTimeout, ct);
+
+        await server.OnTheTickAsync(() => player.Inventory.EquipmentWindow.Unique1.Should().BeNull("it is gone"));
+    }
+
     private static async Task WearAsync(TestServer server, HeadlessClient bot, PlayerEntity player, uint item, CancellationToken ct)
     {
         await server.GiveItemAsync(player, item);
