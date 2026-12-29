@@ -12,7 +12,7 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | What is in review: PR 670 (WM-6). Being built: WM-7 and WM-8 (its load figure before the next package) | gameplay-engineer, qa-performance | Built or started |
+| 1 | What is in review: PR 673 (WM-7). Being built: S2-145, then the load figure of WM-8, both before the next package | gameplay-engineer, qa-performance | Built or started |
 | 2 | S2-119 (the load of the tower and the respawn ceiling) | qa-performance | The respawn ceiling is owed before the next release |
 | 3 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
 | 4 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
@@ -114,13 +114,13 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | F2-22 | **Low priority.** Costumes: `TIMER_BASED_ON_WEAR` (DS items only) and a test of the `ItemManager`'s `FrozenDictionary` | gameplay-engineer | S | Tests: an item with `TIMER_BASED_ON_WEAR` only spends time while equipped; the `FrozenDictionary` gives the same protos as before | to do |
 | F2-25 | **Medium priority.** Refuse trades and shops with the glasses (shop search) when those systems exist. Depends on trades, private shops and F2-11 | gameplay-engineer | S | Tests per rule when the systems exist | to do |
 | S2-136 | **Low priority.** Change the name of a character | gameplay-engineer | M | A headless scenario; a taken or refused name is rejected | to do |
-| WM-6 | Guild wars on their own maps: watching (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | a watcher sees the fight, is not seen and cannot act | in review (PR 670) |
-| WM-7 | Guild wars on their own maps: the flag war (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | a flag is taken, carried home and counted | in progress |
-| WM-8 | Guild wars on their own maps: load measurement (`docs/design/guild-war-maps.md`) | qa-performance | S | the load figures are on the design page | in progress: the load tool is being built; its figure is owed before the next package |
+| WM-7 | Guild wars on their own maps: the flag war (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | a flag is taken, carried home and counted | in review (PR 673) |
+| WM-8 | Guild wars on their own maps: load measurement (`docs/design/guild-war-maps.md`) | qa-performance | S | the load figures are on the design page | in progress: the load tool is built; the figure is owed before the next package, after S2-145 |
 | S2-141 | **Low priority.** The first logins of a Single server with many players at once are measured, only if the warning for a slow login (PR 660) shows them | qa-performance | S | The figures in `docs/perf/` | to do |
 | S2-142 | **Low priority.** Staff can see who watches a guild war, for moderation | gameplay-engineer | S | A headless scenario | to do |
 | S2-143 | **Low priority.** A player warped away while dead is told of his loss on arrival | gameplay-engineer | XS | A headless scenario | to do |
 | S2-144 | **Low priority.** A test of the whisper to a war watcher that comes from another process | qa-automation | S | The test is in the suite | to do |
+| S2-145 | Performance: a guild member is not sent his whole guild again for each viewer (found with the load tool of WM-8). Before the next package | gameplay-engineer | S | The load tool shows the guild sent once; a test fails without the change | in progress |
 
 ## Create content
 
@@ -820,13 +820,14 @@ Pull request numbers are the ones of this repository. Items still open after the
 | WM-3 | Guild wars on their own maps: how a war ends | 658 |
 | WM-4 | Guild wars on their own maps: death and return; on by default | 662 |
 | WM-5 | Guild wars on their own maps: the numbers of members | 667 |
+| WM-6 | Guild wars on their own maps: watching | 670 |
 | S2-138 | A guild skill's effect stays over a warp or a login while the guild's war runs | 668 |
 | S2-139 | A death during a warp settles its loss | 671 |
 | S2-140 | Closed: looked at, kept as it is (poison and fire after a warp) | none |
 | (tests) | A dungeon room test no longer waits for a state that lasts one tick | 672 |
 | (guilds) | The design of guild wars on maps of their own | 644 |
 
-Open pull requests on 29 December 2026: PR 670 (WM-6).
+Open pull requests on 29 December 2026: PR 673 (WM-7).
 
 ## Done before the move
 
