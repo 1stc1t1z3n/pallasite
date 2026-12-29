@@ -44,6 +44,7 @@ internal sealed class Trade
         public readonly bool[] Used = new bool[Cells];
         public uint Gold;
         public bool Accepted;
+        public bool TookPart; // he asked for it, put something in or accepted
     }
 
     private readonly Side _first, _second;
@@ -117,7 +118,7 @@ internal sealed class Trade
             return;
         }
 
-        if (other.Trade is not null)
+        if (other.Trade is not null || other.IsOnTheWayOut)
         {
             me.Connection.Send(Reply(ExchangeEvent.Already, false));
             me.SendText(Texts.Trade.OtherBusy, other.Name); // the client shows nothing for it
@@ -131,6 +132,7 @@ internal sealed class Trade
         }
 
         me.Trade = other.Trade = new Trade(me, other);
+        me.Trade._first.TookPart = true;
         other.Connection.Send(Reply(ExchangeEvent.Start, false, me.Vid));
         me.Connection.Send(Reply(ExchangeEvent.Start, false, other.Vid));
     }
@@ -174,6 +176,7 @@ internal sealed class Trade
         var offer = new Offer(item, slot, rows, item.Position, item.ItemId, item.Count, [.. item.Sockets],
             [.. item.Attributes]);
         side.Offers.Add(offer);
+        side.TookPart = true;
         Annul(side);
         Tell(side, offer, true);
         Tell(Other(side), offer, false);
@@ -240,6 +243,7 @@ internal sealed class Trade
             return;
         }
 
+        side.TookPart |= gold > 0;
         Annul(side);
         side.Player.Connection.Send(Reply(ExchangeEvent.GoldAdd, true, gold));
         other.Player.Connection.Send(Reply(ExchangeEvent.GoldAdd, false, gold));
@@ -270,7 +274,7 @@ internal sealed class Trade
             return;
         }
 
-        side.Accepted = true;
+        side.Accepted = side.TookPart = true;
         if (Other(side).Accepted)
         {
             Complete();
@@ -556,6 +560,7 @@ internal sealed class Trade
         foreach (var (side, message) in ((Side, TextLine?)[])[(_first, forFirst), (_second, forSecond)])
         {
             if (ReferenceEquals(side.Player.Trade, this)) side.Player.Trade = null;
+            if (side.TookPart) side.Player.NoteWindowClosed();
             side.Player.Connection.Send(Reply(ExchangeEvent.End, false));
             if (message is { } line) side.Player.SendText(line);
         }

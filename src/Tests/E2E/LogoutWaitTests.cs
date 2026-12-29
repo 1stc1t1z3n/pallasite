@@ -140,6 +140,52 @@ public sealed class LogoutWaitTests
         await server.OnTheTickAsync(() => Gone(server, "Troca1").Should().BeFalse());
     }
 
+    [Fact]
+    public async Task ATradeAnotherOpened_AndHeOnlyClosed_StartsNoWaitForHim_ButDoesForTheOneWhoAskedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("pede1", "Pede1", ct);
+        await using var _bot = bot;
+        var (other, _) = await server.EnterGameAsync("pede2", "Pede2", ct);
+        await using var _other = other;
+        var asked = (PlayerEntity)server.Player("Pede1");
+        var asker = (PlayerEntity)server.Player("Pede2");
+        await other.WaitForAsync<SpawnCharacter>(s => s.Vid == asked.Vid, Timeout, ct);
+        await other.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = asked.Vid }, ct);
+        await server.WaitOnTheTickAsync(() => asked.Trade is not null, "the trade is open", ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), ct); // the window stays open over a few ticks
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Cancel }, ct);
+        await server.WaitOnTheTickAsync(() => asked.Trade is null, "the trade is closed", ct);
+
+        await bot.ChatAsync("/logout", ct);
+        await other.ChatAsync("/logout", ct);
+
+        await SaidAsync(bot, asked, Texts.Commands.LeavingIn, ct, 3);
+        await other.WaitForAsync<ChatOutcoming>(c => Enumerable.Range(8, 3).Any(n => c.Message == Texts.Commands.LeaveAfterWindow.Format(asker.Language, n)), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task ATradeAskedOfSomebodyWhoIsLeaving_IsRefused_AndHeLeavesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("saida1", "Saida1", ct);
+        await using var _bot = bot;
+        var (other, _) = await server.EnterGameAsync("saida2", "Saida2", ct);
+        await using var _other = other;
+        var leaver = (PlayerEntity)server.Player("Saida1");
+        var asker = (PlayerEntity)server.Player("Saida2");
+        await other.WaitForAsync<SpawnCharacter>(s => s.Vid == leaver.Vid, Timeout, ct);
+        await bot.ChatAsync("/logout", ct);
+        await SaidAsync(bot, leaver, Texts.Commands.LeavingIn, ct, 3);
+
+        await other.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = leaver.Vid }, ct);
+
+        await SaidAsync(other, asker, Texts.Trade.OtherBusy, ct, "Saida1");
+        await server.WaitOnTheTickAsync(() => Gone(server, "Saida1"), "he left", ct);
+    }
+
     [Theory]
     [InlineData(EDamageType.POISON, 3)]
     [InlineData(EDamageType.FIRE, 3)]

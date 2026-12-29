@@ -34,6 +34,13 @@ public partial class PlayerEntity
         var seconds = HadABlow(_logout.FightSeconds) ? _logout.FightSeconds : _logout.Seconds;
         if (seconds <= 0) return leave();
 
+        // a window that only waits at its question is closed by the asking, and its seconds run from here
+        if (WindowOpen && !BeingWritten)
+        {
+            _windowSeenAt = HitClock;
+            EndQuestions();
+        }
+
         if (RefusedToLeave()) return Task.CompletedTask;
 
         _leave = leave;
@@ -47,8 +54,16 @@ public partial class PlayerEntity
         Trade is not null || Shop is not null || OwnShop is not null || Visiting is not null || Storage.IsActive || SashWindow.IsOpen ||
         _refinement?.IsOpen == true || CurrentQuest is Quest.AlchemistQuest or Quest.BrewingQuest or Quest.GuildAlchemistQuest;
 
-    private bool IsBusyToLeave => WindowOpen || PendingTrades != 0 || RewardPending || MarketBusy || YangBusy || TravelPaying || SkillResetInFlight ||
+    private bool IsBusyToLeave => WindowOpen || BeingWritten;
+
+    private bool BeingWritten => PendingTrades != 0 || RewardPending || MarketBusy || YangBusy || TravelPaying || SkillResetInFlight ||
         _readingManual || Inventory.Items.Any(Bag.IsBusy);
+
+    /// <summary>His count to leave runs, or he is already on his way out</summary>
+    internal bool IsOnTheWayOut => _leave is not null || Leaving is not null;
+
+    /// <summary>A window of his has just closed: the seconds after it run from now</summary>
+    internal void NoteWindowClosed() => _windowSeenAt = HitClock;
 
     /// <summary>Says why he may not leave now, if something holds him</summary>
     private bool RefusedToLeave()
@@ -77,7 +92,8 @@ public partial class PlayerEntity
     private void CountDownToLeave()
     {
         // ponytail: looked at once a tick, so a window opened and closed within one tick is not seen; a hook on each close if that ever matters
-        if (WindowOpen) _windowSeenAt = HitClock;
+        // a trade notes its own end, for who took part in it
+        if (Trade is null && WindowOpen) _windowSeenAt = HitClock;
         if (_leave is not { } leave) return;
 
         var left = (int)Math.Ceiling((_leaveAt - HitClock).TotalSeconds);
