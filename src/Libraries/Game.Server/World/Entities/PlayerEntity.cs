@@ -5013,11 +5013,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public async Task OnDespawnAsync()
     {
-        // leaving the game dead counts as restarting on the spot; before the save, so that it writes the experience and the effect used up
-        if (Dead && WarpTo is null)
+        // leaving the world dead counts as restarting on the spot, by a warp too (he arrives alive); before the save, so that it writes the
+        // experience and the effect used up. Only the way out of the game keeps the wait and the place
+        if (Dead)
         {
             SettleDeathLoss(tell: false);
-            SaveLoggedOutDead();
+            if (WarpTo is null) SaveLoggedOutDead();
         }
 
         if (StaffWatching && WarpTo is null) RecordWatching("watching ended: left the game");
