@@ -112,7 +112,7 @@ public sealed class MarriageRingTests
 
         // the partner gone from this channel
         await b.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Anel2") is null), "Anel2 left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Anel2") is null, "Anel2 left", ct);
         var before = await OnTheTickAsync(server, () => pa.Mana);
         await UseAsync();
         await a.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.RingAway, "Anel2"), Timeout, ct);

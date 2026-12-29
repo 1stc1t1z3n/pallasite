@@ -27,8 +27,8 @@ public sealed class PotionTests(TestServer server) : IClassFixture<TestServer>
 
         await bot.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Health == 101), "the quick potion healed", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.GetItem(potion.Window, potion.Position) is null),
+        await server.WaitOnTheTickAsync(() => player.Health == 101, "the quick potion healed", ct);
+        await server.WaitOnTheTickAsync(() => player.GetItem(potion.Window, potion.Position) is null,
             "the potion was used up", ct);
     }
 
@@ -46,11 +46,11 @@ public sealed class PotionTests(TestServer server) : IClassFixture<TestServer>
 
         await bot.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.HpRecovery > 0), "the potion was drunk", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.GetItem(potion.Window, potion.Position) is null),
+        await server.WaitOnTheTickAsync(() => player.HpRecovery > 0, "the potion was drunk", ct);
+        await server.WaitOnTheTickAsync(() => player.GetItem(potion.Window, potion.Position) is null,
             "the potion was used up", ct);
         player.Health.Should().BeLessThan(Math.Min(maxHp, 301), "it pays out a second at a time, not at once");
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.HpRecovery == 0 && player.Health >= Math.Min(maxHp, 301)),
+        await server.WaitOnTheTickAsync(() => player.HpRecovery == 0 && player.Health >= Math.Min(maxHp, 301),
             "the whole potion was paid out", ct);
     }
 

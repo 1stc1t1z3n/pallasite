@@ -77,7 +77,7 @@ public sealed class GuildTests(TestServer server) : IClassFixture<TestServer>
             ct);
         member.Player.GuildId.Should().BeNull("the late answer did nothing");
         await memberBot.SendAsync(new GuildInviteResponse { GuildId = guild.Id, WantsToJoin = true }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(member.Player.GuildId == guild.Id),
+        await server.WaitOnTheTickAsync(() => member.Player.GuildId == guild.Id,
             "Convidado joined the guild", ct);
     }
 

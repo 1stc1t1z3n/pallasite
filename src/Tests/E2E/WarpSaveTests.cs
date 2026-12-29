@@ -212,7 +212,7 @@ public sealed class WarpSaveTests
         await bot.CreateOrSelectCharacterAsync("Fora", EPlayerClassGendered.SURA_MALE, ct);
         var connection = (GameConnection)server.Services.GetRequiredService<IGameServer>().Connections.Single();
         // the client gets the LOADING phase before the server has loaded the player
-        await TestServer.WaitUntilAsync(() => Task.FromResult(connection.Player is not null), "the player was loaded", ct);
+        await server.WaitOnTheTickAsync(() => connection.Player is not null, "the player was loaded", ct);
         var player = connection.Player!;
 
         player.Teleport(X, Y);

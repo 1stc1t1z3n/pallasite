@@ -87,14 +87,14 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
 
         // far from the leader (at exactly 5,000 it does not count) the bonus goes at the next look, the role stays
         await server.OnTheTickAsync(() => ((PlayerEntity)lead).PositionX = attacker.PositionX + 5_000);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(attacker.PartyBonus == 0), "the look finds him far", ct);
+        await server.WaitOnTheTickAsync(() => attacker.PartyBonus == 0, "the look finds him far", ct);
         lead.Party!.Roles.Should().HaveCount(2);
         await server.OnTheTickAsync(() => ((PlayerEntity)lead).PositionX = attacker.PositionX);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(attacker.PartyBonus == 35), "and it comes back by itself", ct);
+        await server.WaitOnTheTickAsync(() => attacker.PartyBonus == 35, "and it comes back by itself", ct);
 
         // taking away frees the role the member really has, whichever one the packet names
         await leader.SendAsync(new PartySetState { Vid = p2.Player.Id, State = Attacker, Flag = 0 }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(lead.Party!.Roles.Count == 1), "the blade fighter's place is freed", ct);
+        await server.WaitOnTheTickAsync(() => lead.Party!.Roles.Count == 1, "the blade fighter's place is freed", ct);
         lead.Party!.Roles.Single().Role.Should().Be(Attacker, "the attacker was not touched");
         tank.RoleMaxHp.Should().Be(0);
 

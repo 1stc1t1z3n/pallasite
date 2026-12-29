@@ -113,7 +113,7 @@ public sealed class WellEquippedQuestTests
         await s.Bot.AnswerQuestAsync(ButtonOf(page, "Bem Equipado"), ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poção Vermelha");
         await s.Bot.AnswerQuestAsync(0, ct); // the offer asks: accepted
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "buy"), "the errand is accepted", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "buy", "the errand is accepted", ct);
 
         // without yang the potion is not bought and the step does not move
         await TalkAsync(s, s.Store, "", ct);
@@ -127,7 +127,7 @@ public sealed class WellEquippedQuestTests
         await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.GOLD, 500));
         await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
         await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Newcomer.RedPotion, Timeout, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "helmet"), "the potion moved the step", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "helmet", "the potion moved the step", ct);
         await s.Bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Vendedor de Armaduras", StringComparison.Ordinal), Timeout, ct); // where to go next
 
         // the armor seller gives the helmet of the class, once
@@ -141,7 +141,7 @@ public sealed class WellEquippedQuestTests
 
         // wearing it
         await s.Bot.SendAsync(new ItemUse { Window = helmet.Window, Position = helmet.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "report"), "wearing the helmet moved the step", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "report", "wearing the helmet moved the step", ct);
 
         var (gold, total) = (s.Player.Player.Gold, Total(s.Player));
         (await TalkAsync(s, s.Armor, "Assenta-te bem", ct)).Text.Should().Contain("Assenta-te bem");
@@ -202,7 +202,7 @@ public sealed class WellEquippedQuestTests
         });
         if (holds) await server.GiveItemAsync(before.Player, Helmet);
         await before.Bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Gravado") is null), "the logout", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Gravado") is null, "the logout", ct);
         var s = await EnterAsync(server, "Gravado", finishedM1: true, ct);
         await using var _ = s.Bot;
         s.Quest.Should().NotBeSameAs(before.Quest);
@@ -262,19 +262,19 @@ public sealed class WellEquippedQuestTests
         await server.GiveItemAsync(before.Player, Helmet);
         var helmet = await before.Bot.WaitForAsync<SetItem>(i => i.ItemId == Helmet, Timeout, ct);
         await before.Bot.SendAsync(new ItemUse { Window = helmet.Window, Position = helmet.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(before.Player.Inventory.EquipmentWindow.Head?.ItemId == Helmet), "the helmet is on", ct);
+        await server.WaitOnTheTickAsync(() => before.Player.Inventory.EquipmentWindow.Head?.ItemId == Helmet, "the helmet is on", ct);
         await server.OnTheTickAsync(() => before.Quest.State.SetName("equip"));
 
         var s = await AgainAsync(server, before, "Vestido", ct);
         await using var _ = s.Bot;
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "report"), "what he wears counts", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "report", "what he wears counts", ct);
     }
 
     private static async Task<Scene> AgainAsync(TestServer server, Scene before, string name, CancellationToken ct)
     {
         await before.Bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer(name) is null), "the logout", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer(name) is null, "the logout", ct);
         return await EnterAsync(server, name, finishedM1: true, ct);
     }
 

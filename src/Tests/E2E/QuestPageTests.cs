@@ -103,7 +103,7 @@ public sealed class QuestPageTests
         });
         await first.WaitForAsync<QuestInfo>(q => q.CounterValue == 6, Timeout, ct);
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Volta") is null), "the player left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Volta") is null, "the player left", ct);
 
         var (second, _) = await server.EnterGameAsync("volta", "Volta", ct);
         await using var _ = second;
@@ -178,7 +178,7 @@ public sealed class QuestPageTests
         var player = (PlayerEntity)server.Player("Vista");
         var quest = player.QuestOf(Newcomer.Id);
         var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX + 9800, player.PositionY, Newcomer.Guard); // a little inside the view, not inside the arrow's own limit
-        await TestServer.WaitUntilAsync(() => Task.FromResult(guard.Map is not null), "the guard is on the map", ct);
+        await server.WaitOnTheTickAsync(() => guard.Map is not null, "the guard is on the map", ct);
 
         await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
         var place = await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Place, Timeout, ct);
@@ -203,7 +203,7 @@ public sealed class QuestPageTests
         await server.OnTheTickAsync(() => player.QuestOf(Newcomer.Id).State.SetName("talk_guard"));
         await first.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct);
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Seta2") is null), "the player left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Seta2") is null, "the player left", ct);
 
         var (second, _) = await server.EnterGameAsync("seta2", "Seta2", ct);
         await using var __ = second;

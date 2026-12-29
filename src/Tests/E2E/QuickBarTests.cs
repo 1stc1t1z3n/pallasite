@@ -52,7 +52,7 @@ public sealed partial class QuickBarTests(TestServer server) : IClassFixture<Tes
             await bot.WaitForAsync<QuickBarRemoveOut>(q => q.Position == NoSuchPlace, Timeout, ct);
         }
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Paginas") is null), "he left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Paginas") is null, "he left", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (again, _) = await server.EnterGameAsync("paginas", "Paginas", ct);
         await using var _ = again;

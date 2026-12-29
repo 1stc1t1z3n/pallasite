@@ -217,7 +217,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
 
         await bot.SendAsync(new GuildRankChangePacket { Position = 3, Permission = GuildRankPermissions.ALL }, ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Player.GuildId is null), "the player was refreshed", ct);
+        await Server.WaitOnTheTickAsync(() => player.Player.GuildId is null, "the player was refreshed", ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.NoLongerMember), HeadlessClient.DefaultTimeout, ct);
     }
 
@@ -292,7 +292,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await leaderBot.SendAsync(new GuildInviteIncoming { InvitedPlayerId = member.Vid }, ct);
         await memberBot.WaitForAsync<GuildInviteOutgoing>(p => p.GuildId == seen.Id, HeadlessClient.DefaultTimeout, ct);
         await memberBot.SendAsync(new GuildInviteResponse { GuildId = seen.Id, WantsToJoin = true }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(member.Player.GuildId == seen.Id), "the invited player joined", ct);
+        await Server.WaitOnTheTickAsync(() => member.Player.GuildId == seen.Id, "the invited player joined", ct);
 
         // the other cannot disband it; the leader does, asked first
         await TalkAsync(memberBot, npc, ct, 1);
@@ -301,7 +301,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await leaderBot.SyncAsync(ct);
         leader.Player.GuildId.Should().Be(seen.Id);
         await TalkAsync(leaderBot, npc, ct, 1, 0);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(leader.Player.GuildId is null && member.Player.GuildId is null), "the guild is gone for both", ct);
+        await Server.WaitOnTheTickAsync(() => leader.Player.GuildId is null && member.Player.GuildId is null, "the guild is gone for both", ct);
         await memberBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Disbanded, "Gremio"), HeadlessClient.DefaultTimeout, ct);
         using (var scope = Server.Services.CreateScope())
         {
@@ -348,7 +348,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         general.Player.GuildId.Should().Be(guildId);
 
         await Server.OnTheTickAsync(() => GuildFounding.DisbandAsync((PlayerEntity)owner, ct));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(owner.Player.GuildId is null && general.Player.GuildId is null), "the owner disbanded it", ct);
+        await Server.WaitOnTheTickAsync(() => owner.Player.GuildId is null && general.Player.GuildId is null, "the owner disbanded it", ct);
     }
 
     /// <summary>Two players ask for the same name (in other case) at once: one guild, one charge, the other is told</summary>
@@ -402,7 +402,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
             await TalkAsync(bot, npc, ct, 0, 0);
             await bot.WaitForAsync<GuildCreateRequest>(null, HeadlessClient.DefaultTimeout, ct);
             await NameAsync(bot, "Recusada", ct);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(Server.World.GetPlayer("Recusado") is null), "the refused session ended", ct);
+            await Server.WaitOnTheTickAsync(() => Server.World.GetPlayer("Recusado") is null, "the refused session ended", ct);
         }
         finally
         {

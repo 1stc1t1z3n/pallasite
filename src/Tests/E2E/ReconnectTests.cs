@@ -26,7 +26,7 @@ public sealed class ReconnectTests(TestServer server) : IClassFixture<TestServer
             slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout,
                 ct);
             await bot.MoveToAsync(x, y, ct);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(player.PositionX == x && player.PositionY == y),
+            await server.WaitOnTheTickAsync(() => player.PositionX == x && player.PositionY == y,
                 "the server moved Regresso", ct);
         }
 

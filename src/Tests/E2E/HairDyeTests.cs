@@ -25,7 +25,7 @@ public sealed class HairDyeTests
         bot.WaitForAsync<ChatOutcoming>(m => m.Message == text.Format(Language.Pt, args), Timeout, ct);
 
     private static Task HairAsync(TestServer server, PlayerEntity player, uint part, CancellationToken ct) =>
-        TestServer.WaitUntilAsync(() => Task.FromResult(player.Player.HairPart == part), $"hair part {part}", ct);
+        server.WaitOnTheTickAsync(() => player.Player.HairPart == part, $"hair part {part}", ct);
 
     [Fact]
     public async Task ADyeColoursTheHair_TheNextOneWaitsThreeLevels_TheBleachClears_AndAHairStyleEndsItAsync()
@@ -98,7 +98,7 @@ public sealed class HairDyeTests
                 "CREATE TRIGGER refuse_hair BEFORE UPDATE ON Items BEGIN SELECT RAISE(ABORT, 'refused'); END;", ct);
 
         await UseAsync(bot, puttingOnAStyle ? style : bleach, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Recusa") is null), "the session ends", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Recusa") is null, "the session ends", ct);
 
         await bot.DisposeAsync();
         var (back, _) = await server.EnterGameAsync("recusa", "Recusa", ct);

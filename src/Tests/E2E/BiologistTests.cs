@@ -123,7 +123,7 @@ public sealed class BiologistTests
         built.Should().Equal(true, false, false, true, false, true, true);
     }
 
-    private static Task QuietAsync(Scene s, CancellationToken ct) => TestServer.WaitUntilAsync(() => Task.FromResult(!s.Player.RewardPending && s.Player.CurrentQuest is null), "the talk before is over", ct);
+    private static Task QuietAsync(Scene s, CancellationToken ct) => s.Server.WaitOnTheTickAsync(() => !s.Player.RewardPending && s.Player.CurrentQuest is null, "the talk before is over", ct);
 
     private static async Task GiveAsync(Scene s, uint item, CancellationToken ct, int count = 1)
     {
@@ -163,7 +163,7 @@ public sealed class BiologistTests
         s.Clock.Ahead = TimeSpan.FromHours(24);
         await DragAgainAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s, "Tenho todas as peças.", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "level_30_stone"), "the stone is next", ct);
+        await s.Server.WaitOnTheTickAsync(() => s.Quest.State.Name == "level_30_stone", "the stone is next", ct);
         await _.OnTheTickAsync(() => s.Quest.State.GetFlag("ready_at").Should().Be(0, "no wait for the stone"));
 
         await GiveAsync(s, TestServer.BioStone1, ct);
@@ -290,10 +290,10 @@ public sealed class BiologistTests
 
         var armour = await s.Server.GiveItemAsync(s.Player, TestServer.Armour);
         await s.Bot.SendAsync(new ItemUse { Window = armour.Window, Position = (ushort)armour.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.Inventory.EquipmentWindow.Body is not null), "the armour is worn", ct);
+        await s.Server.WaitOnTheTickAsync(() => s.Player.Inventory.EquipmentWindow.Body is not null, "the armour is worn", ct);
         (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(before + 10, "a change of the equipment keeps it");
         await s.Bot.SendAsync(new ItemUse { Window = armour.Window, Position = (ushort)armour.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.Inventory.EquipmentWindow.Body is null), "the armour is off", ct);
+        await s.Server.WaitOnTheTickAsync(() => s.Player.Inventory.EquipmentWindow.Body is null, "the armour is off", ct);
         (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(before + 10);
     }
 
@@ -339,7 +339,7 @@ public sealed class BiologistTests
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Npc.Vid }, ct);
         await SaysAsync(s, "Traz-me 2 x", ct);
         await s.Bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "level_30"), "he accepts", ct);
+        await s.Server.WaitOnTheTickAsync(() => s.Quest.State.Name == "level_30", "he accepts", ct);
 
         // below the next level he hears so, and nothing is asked of him
         await s.Server.OnTheTickAsync(() =>
@@ -391,7 +391,7 @@ public sealed class BiologistTests
         await QuietAsync(s, ct);
         await s.Server.OnTheTickAsync(() => s.Player.PlaceAt(s.Npc.PositionX - 100, s.Npc.PositionY, notify: false)); // back from the hunt
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Npc.Vid }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "level_40"), "he goes on with the next level", ct);
+        await s.Server.WaitOnTheTickAsync(() => s.Quest.State.Name == "level_40", "he goes on with the next level", ct);
         await Task.Delay(300, ct);
         foreach (var old in (uint[])[TestServer.BioPiece1, TestServer.BioStone1]) while (s.Bot.TryTake<GroundItemAdd>(g => g.ItemId == old, out var _)) { } // what lies there from before, seen again on the way back
         (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioPiece2], "at the level it falls");

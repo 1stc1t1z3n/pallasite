@@ -96,11 +96,11 @@ public sealed class NewcomerQuestTests
 
         (await TalkAsync(bot, captain, ct)).HasNext.Should().BeTrue();
         await bot.AnswerQuestAsync(1, ct); // Esc on page 1: "not now"
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk is closed", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => player.CurrentQuest is null, "the talk is closed", Timeout, ct);
 
         (await TalkAsync(bot, captain, ct)).HasNext.Should().BeTrue("the same person answers again");
         await bot.AnswerQuestAsync(1, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk is closed again", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => player.CurrentQuest is null, "the talk is closed again", Timeout, ct);
 
         await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct); // another person: not the Captain's quest, a click must not be refused for a dead talk
         await Task.Delay(300, ct);
@@ -125,7 +125,7 @@ public sealed class NewcomerQuestTests
         await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => player.QuestOf(Newcomer.Id).State.Name == "talk_guard", "the quest is accepted", Timeout, ct);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public sealed class NewcomerQuestTests
         await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => ((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard", "the quest is accepted", ct);
 
         // the Guard: five potions, once
         page = await TalkAsync(bot, guard, ct);
@@ -203,7 +203,7 @@ public sealed class NewcomerQuestTests
         await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => ((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard", "the quest is accepted", ct);
 
         var player = server.Player("Recem");
         await server.OnTheTickAsync(async () =>
@@ -241,7 +241,7 @@ public sealed class NewcomerQuestTests
         await bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestPage>(p => p.State == 0 && p.Page == 2, Timeout, ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => ((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard", "the quest is accepted", ct);
 
         await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         var running = await bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestPage>(p => p.State == 1, Timeout, ct);
@@ -283,7 +283,7 @@ public sealed class NewcomerQuestTests
             case "talk_guard":
                 await bot.ReadQuestAsync(Timeout, ct);
                 await bot.ContinueQuestAsync(ct);
-                await TestServer.WaitUntilAsync(() => Task.FromResult(after.Name == "hunting"), "the potions are given and the hunt begins", ct);
+                await server.WaitOnTheTickAsync(() => after.Name == "hunting", "the potions are given and the hunt begins", ct);
                 await server.OnTheTickAsync(() => player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5));
                 break;
             case "hunting" when dogs < Newcomer.Dogs:
@@ -291,7 +291,7 @@ public sealed class NewcomerQuestTests
                 await server.OnTheTickAsync(() => after.GetFlag("dogs").Should().Be(dogs, "what he had stays"));
                 break;
             default:
-                await TestServer.WaitUntilAsync(() => Task.FromResult(after.Name == "done"), "the saved hunt is paid", ct);
+                await server.WaitOnTheTickAsync(() => after.Name == "done", "the saved hunt is paid", ct);
                 player.Player.Gold.Should().Be(gold + 1_000);
                 break;
         }

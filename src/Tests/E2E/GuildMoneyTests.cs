@@ -219,7 +219,7 @@ public sealed class GuildMoneyTests
 
         writes.Release.SetResult();
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.Player("Sai2").GetPoint(EPoint.GOLD) == Yang), "the yang came back", ct);
+        await server.WaitOnTheTickAsync(() => server.Player("Sai2").GetPoint(EPoint.GOLD) == Yang, "the yang came back", ct);
         var connection = (Connection)server.Player("Sai2").Connection;
         await member.DisposeAsync();
         await connection.Closing.WaitAsync(TestServer.ConditionTimeout, ct);

@@ -79,7 +79,7 @@ public sealed class DailyPatrolQuestTests
 
         (await ClickAsync("30 Lobos Alfa Cinza")).Text.Should().Contain("30 Lobos Alfa Cinza");
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => quest.State.Name == "run", "the quest is accepted", ct);
         await server.OnTheTickAsync(() => quest.State.GetFlag("kind").Should().Be(107, "the state and its flags moved in one step"));
 
         await server.OnTheTickAsync(() => quest.State.SetFlag("kills", 29));
@@ -100,7 +100,7 @@ public sealed class DailyPatrolQuestTests
         clock.Ahead = TimeSpan.FromDays(1);
         (await ClickAsync("30")).Text.Should().Contain("30");
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => quest.State.Name == "run", "the quest is accepted", ct);
         await server.OnTheTickAsync(() => quest.State.GetFlag("kills").Should().Be(0, "a new round counts from nothing"));
     }
 

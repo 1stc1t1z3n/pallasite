@@ -1122,7 +1122,7 @@ public sealed class TestServer : IAsyncLifetime
     {
         ArgumentNullException.ThrowIfNull(bot);
         var warp = await bot.FollowWarpAsync(timeout ?? HeadlessClient.DefaultTimeout, cancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(World.GetPlayer(characterName) is not null), "the character back in the world", cancellationToken);
+        await WaitOnTheTickAsync(() => World.GetPlayer(characterName) is not null, "the character back in the world", cancellationToken);
         _sessions[username] = (bot, (Connection)Player(characterName).Connection);
         return warp;
     }
@@ -1233,6 +1233,10 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary><see cref="WaitUntilAsync(Func{Task{bool}}, string, CancellationToken)"/> with the condition read on the tick</summary>
     public Task WaitOnTheTickAsync(Func<bool> condition, string what, CancellationToken cancellationToken) =>
         WaitUntilAsync(() => ReadAsync(condition), what, cancellationToken);
+
+    /// <inheritdoc cref="WaitOnTheTickAsync(Func{bool}, string, CancellationToken)"/>
+    public Task WaitOnTheTickAsync(Func<bool> condition, string what, TimeSpan timeout, CancellationToken cancellationToken) =>
+        WaitUntilAsync(() => ReadAsync(condition), what, timeout, cancellationToken);
 
     /// <summary>The copy a player is in and its run, read on the tick: <c>RunOf</c> walks the list of the running dungeons</summary>
     internal Task<(Map Copy, DungeonRun Run)> RunOfAsync(IPlayerEntity player) => ReadAsync(() =>

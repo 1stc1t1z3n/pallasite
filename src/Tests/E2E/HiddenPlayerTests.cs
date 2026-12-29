@@ -297,17 +297,17 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         var dog = server.SpawnMonster(TestServer.WildDog, s.PlayerA.PositionX + 300, s.PlayerA.PositionY);
         try
         {
-            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target is not null), "the dog takes a target", ct);
+            await server.WaitOnTheTickAsync(() => dog.Target is not null, "the dog takes a target", ct);
             await server.OnTheTickAsync(() => dog.Target = s.PlayerA);
 
             await HideAsync(s.PlayerA);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != s.PlayerA), "the dog lets him go", ct);
+            await server.WaitOnTheTickAsync(() => dog.Target != s.PlayerA, "the dog lets him go", ct);
             await server.OnTheTickAsync(() => dog.Target = null);
             await Task.Delay(700, ct);
             dog.Target.Should().NotBe(s.PlayerA, "it does not notice a hidden player");
 
             await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects());
-            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == s.PlayerA || dog.Target == s.PlayerB), "it looks again", ct);
+            await server.WaitOnTheTickAsync(() => dog.Target == s.PlayerA || dog.Target == s.PlayerB, "it looks again", ct);
         }
         finally
         {
@@ -345,7 +345,7 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         await server.OnTheTickAsync(() => dog.Target = s.PlayerA);
 
         await HideAsync(s.PlayerA);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != s.PlayerA), "the dog lets him go", ct);
+        await server.WaitOnTheTickAsync(() => dog.Target != s.PlayerA, "the dog lets him go", ct);
         await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects()); // dispelled: the state is gone (case 15)
         await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == s.PlayerA.Vid, Timeout, ct);
         await Task.Delay(700, ct);

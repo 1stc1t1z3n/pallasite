@@ -88,7 +88,7 @@ public sealed class ClosedMapsTests
 
         await server.OnTheTickAsync(() => player.Groups.Add(Guid.NewGuid())); // staff
         await bot.MoveToAsync(TestServer.StartX + 650, TestServer.StartY, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.PositionX == TestServer.StartX + 650), $"he walked out of the portal ({player.PositionX})", ct);
+        await server.WaitOnTheTickAsync(() => player.PositionX == TestServer.StartX + 650, $"he walked out of the portal ({player.PositionX})", ct);
         await bot.MoveToAsync(TestServer.StartX + 1_000, TestServer.StartY, ct);
         await bot.WaitForAsync<Warp>(_ => true, HeadlessClient.DefaultTimeout, ct); // the staff is let through (the group is not saved: no reconnection here)
         player.WarpTo.Should().NotBeNull();

@@ -31,7 +31,7 @@ public sealed class MovementTests(TestServer server) : IClassFixture<TestServer>
         move.PositionY.Should().Be(y);
 
         // the move ends on a tick (no animation data, so it takes no time)
-        await TestServer.WaitUntilAsync(() => Task.FromResult(mover.PositionX == x && mover.PositionY == y),
+        await server.WaitOnTheTickAsync(() => mover.PositionX == x && mover.PositionY == y,
             "the server moved Andarilho", ct);
     }
 }

@@ -46,7 +46,7 @@ public sealed class FriendsTests(TestServer server) : IClassFixture<TestServer>
         await ana.WaitForAsync<MessengerLogout>(m => m.Name == "Amigo2", Timeout, ct);
 
         // back: told again, and the list is the saved one, with who is online
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Amigo2") is null),
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Amigo2") is null,
             "the session of Amigo2 ended", ct);
         var (again, _) = await server.EnterGameAsync("amigo2", "Amigo2", ct);
         await using var ___ = again;
@@ -176,11 +176,11 @@ public sealed class FriendsSlowEntryTests
         if (askerToo) gate.HoldNextRead();
         var (ana, _) = await server.EnterGameAsync("amiga3", "Amiga3", ct);
         await using var _ = ana;
-        if (askerToo) await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == 1), "the list of Amiga3 is being read", ct);
+        if (askerToo) await server.WaitOnTheTickAsync(() => gate.Held == 1, "the list of Amiga3 is being read", ct);
         gate.HoldNextRead();
         var (rui, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct);
         await using var __ = rui;
-        await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == (askerToo ? 2 : 1)), "the list of Amigo4 is being read", ct);
+        await server.WaitOnTheTickAsync(() => gate.Held == (askerToo ? 2 : 1), "the list of Amigo4 is being read", ct);
 
         await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
         // nothing answers while it is held (a line of hers would wait behind the request): the time for the packet to get there
@@ -249,7 +249,7 @@ public sealed class FriendsFailedReadTests
         var (away, _) = await server.EnterGameAsync("amigo6", "Amigo6", ct);
         var awayId = server.Player("Amigo6").Player.Id;
         await away.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Amigo6") is null), "Amigo6 left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Amigo6") is null, "Amigo6 left", ct);
         var (first, _) = await server.EnterGameAsync("amiga5", "Amiga5", ct);
         var id = server.Player("Amiga5").Player.Id;
         await first.DisposeAsync();

@@ -82,10 +82,10 @@ public sealed class SkillSlideTests
         await blue.WaitForAsync<SyncPositionOut>(null, HeadlessClient.DefaultTimeout, ct);
 
         // the next move of the victim, from where it was left, is taken, once the stun of the blow is over (a client sends none before)
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!victim.IsDisabled), "the stun of the blow is over", ct);
+        await server.WaitOnTheTickAsync(() => !victim.IsDisabled, "the stun of the blow is over", ct);
         var (x, y) = await server.ReadAsync(() => (victim.PositionX - 50, victim.PositionY + 50));
         await blue.MoveToAsync(x, y, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(victim.PositionX == x && victim.PositionY == y),
+        await server.WaitOnTheTickAsync(() => victim.PositionX == x && victim.PositionY == y,
             "the move from the new place was taken", ct);
     }
 }

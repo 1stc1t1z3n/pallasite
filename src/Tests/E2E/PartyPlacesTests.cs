@@ -40,7 +40,7 @@ public sealed class PartyPlacesTests
         await leadBot.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
         await leadBot.ChatAsync("/pvp DuelOther", ct);
         await otherBot.ChatAsync("/pvp DuelPlace", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(lead.InDuel), "the duel", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => lead.InDuel, "the duel", Timeout, ct);
 
         await server.OnTheTickAsync(() => guest.Move(lead.PositionX + 15_000, lead.PositionY));
         await Task.Delay(TimeSpan.FromSeconds(6), ct); // three looks of the notice

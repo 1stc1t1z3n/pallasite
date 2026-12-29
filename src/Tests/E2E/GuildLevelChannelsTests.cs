@@ -85,7 +85,7 @@ public sealed class GuildLevelChannelsTests
 
         await server.OnTheTickAsync(() => grower.Groups.Add(PermGroup.OperatorGroup));
         await grows.ChatAsync("/invisible", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(grower.StaffWatching), "he watches", ct);
+        await server.WaitOnTheTickAsync(() => grower.StaffWatching, "he watches", ct);
         await server.OnTheTickAsync(() => grower.SetPoint(EPoint.LEVEL, 5));
         (await ReadAgainAsync()).Should().Be(saved, "nothing is told of who watches unseen");
     }
@@ -111,7 +111,7 @@ public sealed class GuildLevelChannelsTests
 
             var (bot, player, gone, goneName) = stays == "Nivela" ? (a, pa, b, "Nivelb") : (b, pb, a, "Nivela");
             await gone.DisposeAsync();
-            await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer(goneName) is null), goneName + " left", ct);
+            await server.WaitOnTheTickAsync(() => server.World.GetPlayer(goneName) is null, goneName + " left", ct);
             await server.OnTheTickAsync(player.RefreshGuildAsync);
             return (bot, player, id);
         }

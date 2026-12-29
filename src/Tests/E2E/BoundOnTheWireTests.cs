@@ -32,7 +32,7 @@ public sealed class BoundOnTheWireTests
         LastShown(first, 3).Should().Be(0);
 
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("OnWire") is null), "left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("OnWire") is null, "left", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (again, _) = await server.EnterGameAsync("onwire", "OnWire", ct);
         await using var _ = again;
