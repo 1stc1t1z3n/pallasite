@@ -116,12 +116,31 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
             // back on the tick: a player who left meanwhile must not keep the view (nothing would drop it)
             if (player.LeftTheGame) return;
             player.Marriage = view;
+            player.MarriageRead = true;
             await SettleAsync(player); // a lost ceremony, or what one still owes him
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.LogError(e, "The pair of player {PlayerId} could not be read", player.Player.Id);
+            logger.LogError(e, "The pair of player {PlayerId} could not be read; tried again in {Seconds} s", player.Player.Id, ReadAgainAfter.TotalSeconds);
+            ReadAgain(player);
         }
+    }
+
+    private static readonly TimeSpan ReadAgainAfter = TimeSpan.FromSeconds(10);
+
+    /// <summary>Who has a read waiting: one at a time for each</summary>
+    private readonly HashSet<PlayerEntity> _readsWaiting = [];
+
+    /// <summary>After a read that failed: until one succeeds, what depends on the pair stays refused, so it is tried while he is in the game</summary>
+    private void ReadAgain(PlayerEntity player)
+    {
+        if (player.LeftTheGame || !_readsWaiting.Add(player)) return;
+        events.EnqueueEvent(() =>
+        {
+            _readsWaiting.Remove(player);
+            if (!player.LeftTheGame) _ = EnterAsync(player);
+            return TimeSpan.Zero;
+        }, ReadAgainAfter);
     }
 
     private async Task<MarriageView?> ReadAsync(uint id)
@@ -160,7 +179,7 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
     public static void Leave(IPlayerEntity left)
     {
         ArgumentNullException.ThrowIfNull(left);
-        if (left is PlayerEntity player) player.Marriage = null;
+        if (left is PlayerEntity player) (player.Marriage, player.MarriageRead) = (null, false);
     }
 
     /// <summary>The partner of the player when he is in the game on this process; null otherwise</summary>
