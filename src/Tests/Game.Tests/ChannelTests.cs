@@ -150,6 +150,22 @@ public sealed class ChannelTests
     }
 
     [Fact]
+    public async Task TwoStartsThatWaitForOneDeadClaim_OneTakesItAndTheOtherIsRefusedAsync()
+    {
+        var store = new Pallasite.Caching.InMemory.InMemoryRedisStore();
+        var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), null);
+        await store.SetAsync(channel.OwnerKey("a1"), "dead", TimeSpan.FromSeconds(1));
+        using var one = new MapClaims(Cache(store), new ListLogger<MapClaims>(), TimeSpan.FromSeconds(2));
+        using var two = new MapClaims(Cache(store), new ListLogger<MapClaims>(), TimeSpan.FromSeconds(2));
+
+        Task[] claims = [one.ClaimAsync(channel, "a1"), two.ClaimAsync(channel, "a1")];
+        await Task.WhenAll(claims).ContinueWith(_ => { }, TaskScheduler.Default);
+
+        claims.Count(c => c.IsCompletedSuccessfully).Should().Be(1);
+        claims.Single(c => c.IsFaulted).Exception!.InnerException.Should().BeOfType<FatalLoadException>();
+    }
+
+    [Fact]
     public async Task TheClaimOfALivingProcess_IsRefusedAsSoonAsItIsRenewedAsync()
     {
         var ct = TestContext.Current.CancellationToken;

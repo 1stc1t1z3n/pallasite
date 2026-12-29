@@ -492,6 +492,29 @@ public sealed class TestServer : IAsyncLifetime
     // killed server, not copied
     private static Dictionary<string, (object Value, DateTime? Expiry)> CopyOf(Dictionary<string, (object Value, DateTime? Expiry)> entries) => new(entries);
 
+    /// <summary>Called with the services of a host that is built and not yet started: what another process left in the cache</summary>
+    internal Action<IServiceProvider>? BeforeStart { get; init; }
+
+    /// <summary>What <c>RunAsync</c> of the program does with a server that failed after its start: it stops the services, then disposes the host</summary>
+    internal async Task EndFailedStartAsync()
+    {
+        var host = _host!;
+        _host = null;
+        using var cts = new CancellationTokenSource(StopTimeout);
+        try
+        {
+            await host.WaitForShutdownAsync(cts.Token);
+        }
+        catch (Exception e) when (e is FatalLoadException || e is AggregateException)
+        {
+            // the failure of the start, told again by the stop
+        }
+        finally
+        {
+            await ((IAsyncDisposable)host).DisposeAsync();
+        }
+    }
+
     private async Task StartHostAsync()
     {
         using var cts = new CancellationTokenSource(StartTimeout);
@@ -505,6 +528,7 @@ public sealed class TestServer : IAsyncLifetime
             {
                 foreach (var (key, entry) in _keptCache[i]) StoreEntries(CacheStores[i])[key] = entry;
             }
+            BeforeStart?.Invoke(_host.Services);
             await SingleHost.MigrateAsync(_host.Services, cts.Token);
             try
             {
