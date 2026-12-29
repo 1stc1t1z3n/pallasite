@@ -22,7 +22,7 @@ public abstract partial class Entity
         public TimeSpan Interval;
         public IEntity? Source; // a monster, or the entity itself
         public uint? Giver; // another player, by his id: asked for at each bite, so a change of map keeps him and a gone entity is not held
-        public bool Allowed; // he might hit the victim when he gave it, and not by a duel: not asked again while he is on another map
+        public bool Allowed; // he might hit the victim when he gave it, and not by a duel or a guild war: not asked again while he is on another map
         public bool Refused; // he might not hit the victim when he gave it: it never hurts
     }
 
@@ -210,23 +210,23 @@ public abstract partial class Entity
     {
         if (dot.Left <= 0) return;
 
-        // he is loading another map and is still the giver: the bites wait for him
-        if (dot.Giver is { } loading && Map is Pallasite.Game.World.Map { World: Pallasite.Game.World.World world } && world.IsOnTheWay(loading)) return;
-
-        // on a war ground, what nobody is behind goes out on a player: it hurts no one, and costs no fall
-        if (this is PlayerEntity && Map is Pallasite.Game.World.Map { ForWar: true } or Pallasite.Game.World.Map { ForGuildWar: true } && GiverOf(in dot) is null)
-        {
-            dot = default;
-            return;
-        }
+        // he is loading another map and is still the giver: the bites wait for him (not on a ground with its own rules)
+        if (dot.Giver is { } loading && !OnRuledGround && Map is Pallasite.Game.World.Map { World: Pallasite.Game.World.World world } && world.IsOnTheWay(loading)) return;
 
         dot.Wait -= delta;
         // a long tick may owe more than one: they all come, in order
         while (dot.Left > 0 && dot.Wait <= TimeSpan.Zero && !Dead)
         {
+            var source = GiverOf(in dot);
+            // there it hurts a player only while its giver is on the same ground: else it goes out
+            if (OnRuledGround && source?.Map != Map)
+            {
+                dot = default;
+                return;
+            }
+
             dot.Wait += dot.Interval;
             dot.Left--;
-            var source = GiverOf(in dot);
             if (dot.Left == 0) (dot.Source, dot.Giver) = (null, null);
             // poison never kills: its last blow leaves 1 life (burning does kill)
             var amount = type == EDamageType.POISON ? (int)Math.Min(dot.Amount, Math.Max(0, Health - 1)) : dot.Amount;
@@ -236,6 +236,10 @@ public abstract partial class Entity
             BitingAsGiven = false;
         }
     }
+
+    /// <summary>A player in a match or an arena, on a ground of the kingdom war, in a guild war's copy, a wedding hall or the quiz</summary>
+    private bool OnRuledGround => this is PlayerEntity && Map is Pallasite.Game.World.Map map &&
+                                  (map.ForArena || map.ForWar || map.ForGuildWar || map.ForWedding || map.ForQuiz);
 
     /// <summary>
     /// Who a bite is from: a player wherever he is in the game, a monster while it is on this map; null when he or it is gone

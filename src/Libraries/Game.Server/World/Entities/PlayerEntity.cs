@@ -1537,7 +1537,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private protected override (bool Allowed, bool Refused) AskAtTheGift(PlayerEntity giver)
     {
         var may = _pvp.CanAttack(giver, this);
-        return (may && !_pvp.IsFight(giver.Player.Id, Player.Id), !may);
+        return (may && !_pvp.IsFight(giver.Player.Id, Player.Id) && !_pvp.AtWar(giver, this), !may);
     }
 
     public override int Damage(IEntity? attacker, EDamageType damageType, int damage)
@@ -1547,13 +1547,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // one look at the match, the war and the modes gives the answer and whether the hit marks the attacker
         var marks = false;
         if (Invisible) return -1; // one who watches is no part of the game: no hit, no area, no poison
-        if (attacker is IPlayerEntity hitter && (InSafeZone(hitter.Map == Map ? hitter : this, this) || (!_pvp.CanAttack(hitter, this, out marks) && !(BitingAsGiven && !_pvp.InMatch(this) && !_pvp.InWar(this)))))
+        if (attacker is IPlayerEntity hitter && (InSafeZone(hitter.Map == Map ? hitter : this, this) || (!_pvp.CanAttack(hitter, this, out marks) && !BitingAsGiven)))
         {
             return -1;
         }
-
-        // a match ends when the one who gave the poison or the fire leaves the game: it does no more in it
-        if (attacker is null && _pvp.InMatch(this)) return -1;
 
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();
