@@ -61,6 +61,9 @@ internal enum SpecialItemEffect
 
     /// <summary>The Language Ring: whoever wears it reads every kingdom's language, and every kingdom reads him (docs/design/kingdom-languages.md)</summary>
     LanguageRing,
+
+    /// <summary>The Fugitive's Cape: the rank shows as neutral, and it is the shown rank that says who may hit whom and what a killer loses</summary>
+    HideRank,
 }
 
 /// <summary>Which of the lovers' items are worn</summary>
@@ -103,6 +106,7 @@ internal readonly record struct SpecialGains
     public LoverItems LoverItems { get; init; }
     public bool EmotionMask { get; init; }
     public bool LanguageRing { get; init; }
+    public bool HideRank { get; init; }
 
     /// <summary>The experience after the bonuses: each on the result of the last, as one factor (no worn item: unchanged)</summary>
     public long Experience(long exp) => ExperienceOver10000 is 0 or 10000 ? exp : exp * ExperienceOver10000 / 10000;
@@ -128,6 +132,7 @@ internal readonly record struct SpecialGains
         SpecialItemEffect.LoversDefence => this with { LoverItems = LoverItems | LoverItems.Defence },
         SpecialItemEffect.EmotionMask => this with { EmotionMask = true },
         SpecialItemEffect.LanguageRing => this with { LanguageRing = true },
+        SpecialItemEffect.HideRank => this with { HideRank = true },
         _ => this,
     };
 }

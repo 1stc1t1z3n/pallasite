@@ -31,10 +31,13 @@ public partial class PlayerEntity
     private void NoteHeldAtDeath()
     {
         _heldAtDeath = null;
-        if (this.ShownAlignment() >= 0) return;
+        if (RealShownAlignment >= 0) return;
         Trade?.Abort(this, TradeEnd.Died);
         _heldAtDeath = [.. Bag.ItemList.Concat(Worn()).Where(IsHeld)];
     }
+
+    /// <summary>The real rank in the units of the bands: a cape hides it from the others, not from what a death takes</summary>
+    private short RealShownAlignment => (short)(Player.Alignment / 10);
 
     private IEnumerable<ItemInstance> Worn()
     {
@@ -53,7 +56,7 @@ public partial class PlayerEntity
         if (_heldAtDeath is not { } held) return;
         _heldAtDeath = null;
         var rules = DeathItemRules;
-        if (!rules.Enabled || GetPoint(EPoint.LEVEL) < rules.MinLevel || rules.BandAt(this.ShownAlignment()) is not { } band || IsStaff) return;
+        if (!rules.Enabled || GetPoint(EPoint.LEVEL) < rules.MinLevel || rules.BandAt(RealShownAlignment) is not { } band || IsStaff) return;
         if (Map is not Map map) return;
         // a session that writes nothing more has nothing to lose: the next login reads the database
         if (_deadLettered || _handedOver || _yangUnknown || LeftTheGame || _writeBehind is { } queue && !(queue.Accepting && queue.IsCurrent(_session))) return;

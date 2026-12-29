@@ -153,6 +153,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The silk bundle: it opens a shop, is not used up and remembers the prices</summary>
     public const uint SilkBundle = 71049;
 
+    /// <summary>One of its other numbers</summary>
+    public const uint OtherSilkBundle = 72007;
+
     public const uint BraveryCape = 70038;
 
     /// <summary>A hair style costume and the shape it puts on the head</summary>
@@ -221,7 +224,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint WhiteFlag = 70008;
 
     /// <summary>Classic items of the special places, by their own numbers</summary>
-    public const uint ThiefGloves = 72004, LeaderBook = 70003, GoddessTear = 70012, LucyRing = 70049, ClassicExperienceRing = 70005;
+    public const uint ThiefGloves = 72004, LeaderBook = 70003, GoddessTear = 70012, LucyRing = 70049, ClassicExperienceRing = 70005, FugitiveCape = 70048;
 
     /// <summary>A ring of +50 % experience and a medal of +20 % (kinds written by the test: <c>Game:Special:Kinds</c>)</summary>
     public const uint ExperienceRing = 72101, ExperienceMedal = 72102, LoveAmulet = 71145, TimedFeather = 71199;
@@ -880,6 +883,7 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData HorseHerbProto = UseProto(HorseHerb, 10);
         private static ItemData SpecialProto(uint id) => new() { Id = id, Name = "Special", Size = 1, Type = (byte)EItemType.UNIQUE, WearFlags = (uint)EWearFlags.UNIQUE, Values = new int[6] };
         private static readonly ItemData HalvingCharmProto = SpecialProto(HalvingCharm), FasterRankRingProto = SpecialProto(FasterRankRing), ExperienceRingProto = SpecialProto(ExperienceRing), ExperienceMedalProto = SpecialProto(ExperienceMedal), LoveAmuletProto = SpecialProto(LoveAmulet);
+        private static readonly ItemData FugitiveCapeProto = new() { Id = FugitiveCape, Name = "Cape", Size = 1, Type = (byte)EItemType.UNIQUE, WearFlags = (uint)EWearFlags.UNIQUE, Values = [240, 0, 0, 0, 0, 0] };
         private static readonly ItemData TimedFeatherProto = new() { Id = TimedFeather, Name = "Feather", Size = 1, Type = (byte)EItemType.UNIQUE, WearFlags = (uint)EWearFlags.UNIQUE, Values = [30, 0, 0, 0, 0, 0] };
 
         private static readonly ItemData RedPotionProto = new()
@@ -1064,6 +1068,7 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData BundleProto = Stackable(UseProto(Bundle, 10));
         private static readonly ItemData SilkBundleProto = UseProto(SilkBundle, 10);
+        private static readonly ItemData OtherSilkBundleProto = UseProto(OtherSilkBundle, 10);
 
         private static readonly ItemData HairStyleProto = new()
         {
@@ -1103,7 +1108,7 @@ public sealed class TestServer : IAsyncLifetime
         public ItemData? GetItem(uint id) => id is >= LanguageBook and < LanguageBook + 3 ? LanguageBooks[id - LanguageBook] : id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Herb => HerbProto, Lilac => LilacProto, Bottle => BottleProto, Juice => JuiceProto, Water => WaterProto, Dew => DewProto,
-            HairStyle => HairStyleProto, >= 70201 and <= 70206 => Stackable(UseProto(id, 10)), Bundle => BundleProto, SilkBundle => SilkBundleProto, PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
+            HairStyle => HairStyleProto, >= 70201 and <= 70206 => Stackable(UseProto(id, 10)), Bundle => BundleProto, SilkBundle => SilkBundleProto, OtherSilkBundle => OtherSilkBundleProto, PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
             Fragment => FragmentProto, Crystal => CrystalProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, GrilledSweetfish => GrilledSweetfishProto, GrilledGoldfish => GrilledGoldfishProto, SkillResetDocument => SkillResetDocumentProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
@@ -1118,7 +1123,7 @@ public sealed class TestServer : IAsyncLifetime
             PrizeBox => PrizeBoxProto, GoldChest => GoldChestProto, SilverChest => SilverChestProto, GoldKey => GoldKeyProto, SilverKey => SilverKeyProto, BlankKey => BlankKeyProto, BlankChest => BlankChestProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto, RedFirework => RedFireworkProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
-            ThiefGloves => SpecialProto(id), LeaderBook => SpecialProto(id), GoddessTear => SpecialProto(id), LucyRing => SpecialProto(id), ClassicExperienceRing => SpecialProto(id),
+            ThiefGloves => SpecialProto(id), LeaderBook => SpecialProto(id), GoddessTear => SpecialProto(id), LucyRing => SpecialProto(id), ClassicExperienceRing => SpecialProto(id), FugitiveCape => FugitiveCapeProto,
             WhiteFlag => new() { Id = id, Name = "Flag", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Values = [60, 10, 0, 0, 0, 0] },
             ForgettingBook => new() { Id = id, Name = "Forgetting", Size = 1, Type = (byte)EItemType.SKILLFORGET, Values = new int[6] },
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
