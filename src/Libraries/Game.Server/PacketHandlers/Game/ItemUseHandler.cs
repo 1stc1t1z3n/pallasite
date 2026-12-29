@@ -401,7 +401,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_CURE_POISON && player is PlayerEntity patient)
         {
             // an antidote ends the poison and nothing else, and is kept when there is none
-            if (patient.Dead || !patient.IsPoisoned) return;
+            if (patient.Dead || !patient.FeelsPoison) return;
             await patient.UseOneAsync(item);
             patient.CurePoison(); // after the write: a refused one cures nothing
         }

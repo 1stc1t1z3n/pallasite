@@ -3440,7 +3440,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(IsPoisoned || IsStunned))
+                if (!(FeelsPoison || IsDisabled))
                 {
                     var step = NaturalRecovery.Sp((long)maxSp, RecoveryNow(), RecoversSpiritByMagic, Health >= maxHp);
                     Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.SP_REGEN), _regenScale));
@@ -3463,7 +3463,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(IsPoisoned || IsStunned))
+                if (!(FeelsPoison || IsDisabled))
                 {
                     var step = NaturalRecovery.Hp((long)maxHp, RecoveryNow());
                     Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.HP_REGEN), _regenScale));
@@ -5803,12 +5803,36 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
             // a form of a monster that is gone from the table ends here, as if its time were up (right or not at all)
             if (a.Type == PolymorphAffect && Services.GetService<IMonsterManager>()?.GetMonster((uint)a.Value) is null) continue;
-            AddAffect(a.Type, (EApplyType)a.ApplyOn, a.Value, a.Flag, a.Duration, a.SpCost, evenIfZero: true);
+            var duration = a.Duration;
+            if (LongestSeconds(a.Type) is { } longest)
+            {
+                // a row of these with no time would never end; one too long would hold the recovery for as long
+                if (duration <= 0) continue;
+                duration = Math.Min(duration, longest);
+            }
+
+            AddAffect(a.Type, (EApplyType)a.ApplyOn, a.Value, a.Flag, duration, a.SpCost, evenIfZero: true);
         }
 
         _loadedAffects = null; // from now on every change is saved
         _heldSince = HitClock;
         if (_heldEffects.Count > 0) PutBackGuildEffects(); // at once when the war is known, before the life is restored
+    }
+
+    /// <summary>The longest a poison, a fire, a stun or a slow can have, in seconds; null for any other effect</summary>
+    // ponytail: the durations of the skill table have no bound of their own: 30 s of stun and 60 s of slow are above what is given (our choice)
+    private int? LongestSeconds(uint type)
+    {
+        var skills = Services.GetService<IOptions<GameOptions>>()?.Value.Skills ?? new SkillsOptions();
+        int Ticks(int ticks) => (Math.Max(1, ticks) - 1) * skills.StatusIntervalSeconds + 1;
+        return type switch
+        {
+            PoisonAffect => Ticks(skills.PoisonTicks),
+            BurningAffect => Ticks(skills.FireTicks),
+            StunAffect => Math.Max(30, Math.Max(skills.BonusStunSeconds, skills.CrushStunSeconds)),
+            SlowAffect => Math.Max(60, skills.BonusSlowSeconds),
+            _ => null,
+        };
     }
 
     private (long Health, long Mana) _savedLife;
@@ -5864,6 +5888,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private const uint PoisonAffect = 209, SlowAffect = 211, BurningAffect = 216;
 
     private protected override bool SlowsTheSpeed => false;
+
+    /// <summary>Poisoned: by the bites that run, or by the affect alone, which comes back at a login with its time left and bites no more</summary>
+    internal bool FeelsPoison => IsPoisoned || _activeAffects.Exists(a => a.Type == PoisonAffect);
 
     internal void CurePoison()
     {
