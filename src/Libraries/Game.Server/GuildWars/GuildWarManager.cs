@@ -107,6 +107,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     private readonly GuildWarDeclarations _declarations;
     private readonly GuildWarScore _score;
     private readonly GuildWarClock _clock;
+    private readonly GuildWarFlags _flags;
 
     public GuildWarManager(ILogger<GuildWarManager> logger, ICacheManager cache, IServiceScopeFactory scopes,
         IOptions<GameOptions> options, IWorld world, SimulationThread? simulation = null, TimeProvider? time = null)
@@ -116,6 +117,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         _declarations = new GuildWarDeclarations(logger, _book, scopes, world);
         _score = new GuildWarScore(_book, world);
         _clock = new GuildWarClock(logger, _book, _declarations, _score);
+        _flags = new GuildWarFlags(_book, _score);
     }
 
     /// <summary>Seconds between two tries to read the wars again after the read at start failed</summary>
@@ -141,6 +143,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         }
 
         _ = TickLoopAsync(_book.Stop);
+        _ = FlagLoopAsync(_book.Stop);
     }
 
     /// <summary>The wars that are not ended come back into memory; the clock then starts or ends the ones whose time passed</summary>
@@ -194,16 +197,16 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
             return;
         }
 
-        // the sides' places, in metres of the map (docs/design/guild-war-maps.md)
-        var (x, y) = player.Player.GuildId == war.A ? (48, 52) : (183, 206);
-        var entry = ((int)copy.Position.X + x * 100, (int)copy.Position.Y + y * 100);
+        var (ex, ey) = war.Landing(player.Player.GuildId!.Value, copy);
+        var entry = (ex, ey);
         if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is not { } place)
         {
             player.SendText(Texts.War.JoinClosed);
             return;
         }
         // a fallen member stands up where he fell at once, or at his side's place after a wait, with the whole life either way
-        place.Restart = new RestartRule(TimeSpan.Zero, TimeSpan.FromSeconds(7), Town: entry, HereFull: true, TownFull: true, Protect: 5);
+        var here = war.Type == War.FlagType ? TimeSpan.FromSeconds(2) : TimeSpan.Zero;
+        place.Restart = new RestartRule(here, TimeSpan.FromSeconds(7), Town: entry, HereFull: true, TownFull: true, Protect: 5);
         player.EnterCopy(entry.Item1, entry.Item2);
         if (player.WarpTo is null) world.RemovePlace(player.Player.Id); // the warp was refused: he stays
     }
@@ -253,6 +256,22 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         {
         }
     }
+
+    /// <summary>The flags of the flag wars, looked at every half second</summary>
+    private async Task FlagLoopAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500), _time);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token)) OnTheTick(_flags.Step);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>A carrier of a flag died or leaves the world</summary>
+    internal void DropFlag(PlayerEntity carrier) => _flags.Drop(carrier);
 
     // ---- the hit rule ---------------------------------------------------------------------------------------
 
@@ -466,7 +485,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     /// <summary>To watch a war from the Battle Bailiff: onto the war's copy, unseen, and back here when he leaves. On the tick</summary>
     internal void Watch(PlayerEntity player, uint warId)
     {
-        if (_book.Wars.Find(w => w.Id == warId) is not { Status: GuildWarStatus.OnWar, Over: false, Copy: { Closing: false } copy } || _world is not World.World world)
+        if (_book.Wars.Find(w => w.Id == warId) is not { Status: GuildWarStatus.OnWar, Over: false, Copy: { Closing: false } copy } war || _world is not World.World world)
         {
             player.SendText(Texts.War.JoinClosed);
             return;
@@ -503,7 +522,8 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         }
 
         // the watchers' place, in metres of the map (docs/design/guild-war-maps.md)
-        var entry = ((int)copy.Position.X + 14100, (int)copy.Position.Y + 11700);
+        var (mx, my) = war.Type == War.FlagType ? (122, 131) : (141, 117);
+        var entry = ((int)copy.Position.X + mx * 100, (int)copy.Position.Y + my * 100);
         if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is not { } place)
         {
             player.SendText(Texts.War.JoinClosed);

@@ -33,6 +33,7 @@ namespace E2E;
 public sealed class GuildWarMapServer : IAsyncLifetime
 {
     public const string Arena = "metin2_map_arena";
+    public const string FlagGround = "metin2_map_flag";
 
     /// <summary>A map that another process serves, and that process is not there</summary>
     public const string Elsewhere = "metin2_map_far";
@@ -42,15 +43,16 @@ public sealed class GuildWarMapServer : IAsyncLifetime
     {
         Server = new TestServer
         {
-            MoreMaps = [$"{Arena} 2048000 0 4 4"],
+            MoreMaps = [$"{Arena} 2048000 0 4 4", $"{FlagGround} 2150400 0 4 4"],
             RemoteMaps = [Elsewhere],
-            Npcs = [11001], // the Battle Bailiff
+            Npcs = [11001, 20035, 20036, 20038], // the Battle Bailiff; the flags and their base
             GameSettings = o =>
             {
                 o.Guild.WarMinMembers = 1;
                 o.Guild.WarCommandSeconds = 0;
                 o.Guild.WarMapsEnabled = true;
                 o.Guild.WarArenaMap = Arena;
+                o.Guild.WarFlagMap = FlagGround;
                 o.Guild.WarMapReadySeconds = 1;
                 o.Guild.WarStartSeconds = 2;
                 (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (1, 1, 3); // every death by a monster would cost, off the war
@@ -63,7 +65,7 @@ public sealed class GuildWarMapServer : IAsyncLifetime
 }
 
 /// <summary>WM-1 (docs/design/guild-war-maps.md): two bots lead two guilds into an arena war</summary>
-public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<GuildWarMapServer>
+public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<GuildWarMapServer>
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
     private TestServer Server => fixture.Server;
@@ -250,13 +252,13 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
 
     /// <summary>Two guild leaders in a running arena war, both on the copy</summary>
     private async Task<(HeadlessClient Ana, HeadlessClient Cris, War War)> FightAsync(string ana, string cris, string guildA, string guildB,
-        CancellationToken ct)
+        CancellationToken ct, int type = 1)
     {
         var (a, _) = await Server.EnterGameAsync(ana, ana, ct);
         var (b, _) = await Server.EnterGameAsync(cris, cris, ct);
         await FoundAsync(Server.Player(ana), guildA);
         await FoundAsync(Server.Player(cris), guildB);
-        await a.ChatAsync($"/war {guildB} 1", ct);
+        await a.ChatAsync($"/war {guildB} {type}", ct);
         await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
         await b.ChatAsync($"/war {guildA}", ct);
         await a.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);

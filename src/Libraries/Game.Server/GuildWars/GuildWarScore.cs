@@ -19,8 +19,8 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
         if (war is null) return false;
         if (war.Type != 0)
         {
-            // one point a kill, on the war's own map only; elsewhere the two are enemies too, and it counts for nothing
-            if (ReferenceEquals(killer.Map, war.Copy)) Score(war, mine, 1, 0);
+            // one point a kill, on the war's own map only; elsewhere the two are enemies too, and it counts for nothing. A flag war counts flags
+            if (war.Type != War.FlagType && ReferenceEquals(killer.Map, war.Copy)) Score(war, mine, 1, 0);
             return true;
         }
 
@@ -35,7 +35,8 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
         return true;
     }
 
-    private void Score(War war, uint guild, int points, int newKill)
+    /// <summary>A point, here and told to the other processes</summary>
+    public void Score(War war, uint guild, int points, int newKill)
     {
         if (ApplyPoint(war, guild, points, newKill)) book.Announce(book.Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (guild, points, newKill)));
     }

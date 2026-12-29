@@ -1503,6 +1503,15 @@ public partial class Map : IMap, IMovementTerrain
         }
     }
 
+    /// <summary>An NPC at exactly this point of the world (no free ground looked for); null when the realm's data has no such vnum</summary>
+    internal MonsterEntity? SpawnAt(uint vnum, int x, int y)
+    {
+        if (_monsterManager.GetMonster(vnum) is null) return null;
+        var npc = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this, _logger, vnum, x, y);
+        _world.SpawnEntity(npc);
+        return npc;
+    }
+
     /// <summary>A monster at the very place of <paramref name="dead"/>, in its group (and its leader if it was), set up by <paramref name="before"/> it enters</summary>
     internal void SpawnInPlaceOf(uint id, MonsterEntity dead, Action<MonsterEntity> before)
     {

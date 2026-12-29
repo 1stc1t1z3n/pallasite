@@ -51,6 +51,23 @@ internal sealed class War(StoredWar stored)
     public DateTime LastLook { get; set; }
     public DateTime LastFlush { get; set; }
 
+    /// <summary>The kind with flags to carry</summary>
+    public const byte FlagType = 2;
+
+    /// <summary>The flags of a flag war (guild A's, guild B's) and their bases, while they stand on the copy</summary>
+    public WarFlag[]? Flags { get; set; }
+
+    public World.Entities.MonsterEntity?[] Bases { get; set; } = [];
+
+    /// <summary>Where a side lands on the copy (and where its flag and base stand)</summary>
+    public (int X, int Y) Landing(uint guild, World.Map copy)
+    {
+        var (x, y) = Type == FlagType
+            ? guild == A ? (68, 69) : (171, 182)
+            : guild == A ? (48, 52) : (183, 206);
+        return ((int)copy.Position.X + x * 100, (int)copy.Position.Y + y * 100);
+    }
+
     public bool Open => Status is GuildWarStatus.Waiting or GuildWarStatus.OnWar;
     public uint Target => DeclaredBy == A ? B : A;
     public bool Has(uint guild) => guild == A || guild == B;

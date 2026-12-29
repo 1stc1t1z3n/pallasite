@@ -99,6 +99,14 @@ public static partial class Texts
             "A guerra contra a Guild {0} começou!",
             "The war against the guild {0} started!");
 
+        public static readonly Text FlagTaken = new("war.flag-taken",
+            "{0} apanhou a bandeira da Guild {1}!",
+            "{0} took the flag of the guild {1}!");
+
+        public static readonly Text FlagScored = new("war.flag-scored",
+            "{0} marcou para a Guild {1}: {2} - {3}.",
+            "{0} scored for the guild {1}: {2} - {3}.");
+
         public static readonly Text GroundsReady = new("war.grounds-ready",
             "O campo de guerra está pronto. A guerra começa dentro de {0} segundo(s).",
             "The war grounds are ready. The war starts in {0} second(s).");

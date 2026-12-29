@@ -1,6 +1,6 @@
 # Guild wars on maps of their own: the arena and the flag war
 
-State: **decided, not built**. It adds to [guild-wars.md](guild-wars.md) (the field war, built). "No public source, our choice" is meant for every
+State: **built up to WM-7**; the load measurement (WM-8) is open. It adds to [guild-wars.md](guild-wars.md) (the field war, built). "No public source, our choice" is meant for every
 rule below that names no page.
 
 Pages (Gameforge wikis): German [Gilde](https://de-wiki.metin2.gameforge.com/index.php/Gilde),
@@ -15,8 +15,8 @@ Pages (Gameforge wikis): German [Gilde](https://de-wiki.metin2.gameforge.com/ind
 | Kind | Type | Map | State |
 |---|---|---|---|
 | Field | 0 | the world | built |
-| Arena | 1 | 110 | to build |
-| Flag | 2 | 111 | to build, the last step but one |
+| Arena | 1 | 110 | built (`WarArenaMap`) |
+| Flag | 2 | 111 | built (`WarFlagMap`) |
 
 Shield, annihilation, time attack, rounds, other score limits and bets: not built.
 
@@ -116,6 +116,17 @@ field war.
 - The carrier's speed is held at 50 (English page), whatever he rides or drinks. When he dies or leaves, the flag stays where he was.
 - Within 5 m of his own base with the enemy's flag: 1 point; his own flag need not be home. Both flags return after 10 s.
 - Everybody is told at each taking and each point.
+
+Decided on 2026-12-29 (our choice, no public source):
+
+- A kill gives no point in the flag war: the score counts flags only.
+- Each flag stands on the same spot as its base, the landing place of its side.
+- A carrier who brings his own flag to his base puts it back; no point.
+- After a point both flags are off the map for the 10 s, also the one the other side was carrying.
+- "A warp" is any way off the map, and a copy that closes: the flag is left where the carrier was. When the war ends, by any road, nobody carries and
+  no flag or base stands.
+- Mounts, polymorph and potions do not make a carrier drop the flag (section 5 refuses none of them); the speed stays held.
+- "Everybody" is everybody on the war's map, the watchers too.
 
 ## 9. Restart and processes
 
