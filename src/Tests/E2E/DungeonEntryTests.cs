@@ -43,6 +43,33 @@ public sealed class DungeonEntryTests
     };
 
     [Fact]
+    public async Task TheEntryIntoACopy_GivesTheProtectionOfAnyEntryAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Portals.WarpSeconds, o.Restart.EntryProtectSeconds) = (0, 0, 5),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("abrigo1", "Abrigo1", ct);
+        await using var _a = a;
+        await WaitForTheGuardAsync(server, "Abrigo1", guard, ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Abrigo1")).EndReviveProtection()); // the one of the login is spent
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("abrigo1", a, "Abrigo1", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)server.Player("Abrigo1");
+            player.CopyPlace.Should().NotBeNull("he is in the copy");
+            player.ReviveProtected.Should().BeTrue();
+        });
+    }
+
+    [Fact]
     public async Task ACharacterSavedOnTheBaseMapOfADungeon_LogsInAtItsExitAsync()
     {
         const string Base = "metin2_map_base";

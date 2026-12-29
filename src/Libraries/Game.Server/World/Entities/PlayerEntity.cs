@@ -5758,7 +5758,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         RestoreLife();
         this.SendPoints();
         var protect = ComeBackFromDeath();
-        if (CopyPlace is not null) protect = ProtectAtLogin; // a copy gives none, unless its rules say he stands up
+        // a dungeon copy is an entry as any; arena and war copies give none, unless their rules say he stands up
+        if (CopyPlace is { } place && place.Map.Rules is not Dungeons.DungeonRun) protect = ProtectAtLogin;
         ProtectAtLogin = 0;
         if (protect > 0 && !Dead)
         {
