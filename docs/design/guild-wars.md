@@ -162,6 +162,8 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | `WarStartSeconds` | 60 | wait between the accept and the start |
 | `WarMapsEnabled` | on | wars on maps of their own ([guild-war-maps.md](guild-war-maps.md)) |
 | `WarArenaMap` | empty | the map of the arena war; empty: none |
+| `WarFlagMap` | empty | the map of the flag war; empty: none |
+| `WarFlagScore` | 10 | flags brought home that win the flag war |
 | `WarMapReadySeconds` | 180 | from the accept of such a war to the copy of its map |
 | `WarArenaKills` | 100 | points that win the arena war |
 | `WarMapStopHours` | 48 | such a war ends by its score after this |

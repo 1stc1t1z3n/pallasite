@@ -1053,6 +1053,12 @@ public class GuildOptions
     /// <summary>The map of the arena war (war type 1); empty: there are no arena wars</summary>
     public string WarArenaMap { get; set; } = "";
 
+    /// <summary>The map of the flag war (war type 2); empty: there are no flag wars</summary>
+    public string WarFlagMap { get; set; } = "";
+
+    /// <summary>Flags brought home that win the flag war</summary>
+    public int WarFlagScore { get; set; } = 10;
+
     /// <summary>Seconds from the accept of a war on a map of its own to the copy of the map; the war starts <see cref="WarStartSeconds"/> after that</summary>
     public int WarMapReadySeconds { get; set; } = 180;
 

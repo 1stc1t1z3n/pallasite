@@ -263,7 +263,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
                 break;
             case "flag":
                 type = 2;
-                expected = Texts.War.TypeUnavailable;
+                expected = Texts.War.NoMap;
                 break;
             case "map-not-served":
                 _options.Guild.WarArenaMap = "nowhere";

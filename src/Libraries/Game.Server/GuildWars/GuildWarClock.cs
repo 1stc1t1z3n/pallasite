@@ -63,7 +63,7 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
     /// <summary>What a war on a map of its own asks of this process; true when there is nothing else to do with it now</summary>
     private bool MapStep(War war, DateTime now)
     {
-        if (book.HostsWarMap)
+        if (book.HostsWarMap(war.Type))
         {
             // opened, started and, after a stop, cancelled by the process that serves the map
             if (war.Status == GuildWarStatus.Waiting || war.Orphan)

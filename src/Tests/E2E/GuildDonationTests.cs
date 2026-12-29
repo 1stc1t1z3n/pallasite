@@ -93,6 +93,41 @@ public sealed class GuildDonationTests
             await db.Players.AsNoTracking().Where(x => x.Id == player).Select(x => x.Experience).SingleAsync());
     }
 
+    [Fact]
+    public async Task ADonation_TellsTheMembersHereTheDonorsShareAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (donor, _) = await server.EnterGameAsync("doa8", "Doador8", ct);
+        await using var _a = donor;
+        var (other, _) = await server.EnterGameAsync("doa9", "Doador9", ct);
+        await using var _b = other;
+        var (guild, _, _) = await GuildOfAsync(server, "Doador8", "Parte", 1, 0, 250, ct);
+        var vid = server.Player("Doador8").Player.Id;
+        using (var scope = server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IGuildManager>().AddMemberAsync(guild, server.Player("Doador9").Player.Id, 3, ct);
+        }
+
+        await server.OnTheTickAsync(() => server.Player("Doador9").RefreshGuildAsync());
+        await other.SyncAsync(ct);
+        var mark = other.PacketLog.Count;
+        await donor.SendAsync(new GuildExperienceInvestPacket { Amount = 200 }, ct);
+
+        await other.WaitForAsync<GuildMemberPacket>(p => p.Members is [var m] && m.PlayerId == vid && m.SpentExperience == 200,
+            HeadlessClient.DefaultTimeout, ct);
+        await other.SyncAsync(ct);
+        other.PacketLog.Skip(mark).Where(e => !e.Sent).Select(e => e.Packet).OfType<GuildMemberPacket>().Should().ContainSingle();
+
+        // a level after it tells both
+        await server.OnTheTickAsync(() => server.Player("Doador8").SetPoint(EPoint.LEVEL, 2));
+        await other.WaitForAsync<GuildMemberPacket>(p => p.Members is [var m] && m.PlayerId == vid && m.Level == 2, HeadlessClient.DefaultTimeout, ct);
+        await other.SyncAsync(ct);
+        var last = other.PacketLog.Where(e => !e.Sent).Select(e => e.Packet).OfType<GuildMemberPacket>().Last().Members.Single();
+        (last.Level, last.SpentExperience).Should().Be(((byte)2, 200u));
+    }
+
     public enum Again
     {
         /// <summary>The client drops and logs in again</summary>

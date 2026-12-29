@@ -234,6 +234,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         // gives back the place in MaxConnectionsPerIp. The Close alone would leave it to the last packets, or do nothing
         // if the connection was closing already. A writer in the middle fails and ends. A graceful close does not come
         // here before its last packets left: it reads on until the writer closes the socket
+        OnClosing();
         _client.Close();
         Close(false);
         // the socket is closed and what was to leave has left: the session and the buffers of the cipher go too, whichever
@@ -354,6 +355,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     {
         if (Interlocked.Exchange(ref _closed, 1) == 1) return;
 
+        OnClosing();
         if (_tooSlow == 1)
         {
             _client?.Close(); // it does not read: nothing to wait for
@@ -373,6 +375,14 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         }
 
         _ = RunOnCloseAsync(expected);
+    }
+
+    /// <summary>
+    /// The server is about to close the connection: what the other end may ask for again at once is given back here, before it can see the
+    /// close. May run more than once
+    /// </summary>
+    protected virtual void OnClosing()
+    {
     }
 
     /// <summary><see cref="Close"/> was called: nothing sent from now on reaches the client</summary>
