@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace Pallasite.Game;
 
 /// <summary>
-/// The names in <c>item_proto</c> and <c>mob_proto</c> are bytes of two kinds. <c>Name</c> is the internal name of the original files: the drop files
+/// The names in <c>item_proto</c> and <c>mob_proto</c> are bytes of two kinds. <c>Name</c> is the internal name of the data files: the drop files
 /// (<c>etc_drop_item.txt</c>, <c>special_item_group.txt</c>, <c>mob_drop_item.txt</c>) find an item by it and are read as EUC-KR, so it is decoded as
 /// EUC-KR (<see cref="Internal"/>, never an option). <c>TranslatedName</c> is the name the players read, and the data may be Western: it is decoded
 /// with <c>Game:Data:NameEncoding</c>, <c>windows-1252</c> by default (Portuguese and the rest of Western Europe) or <c>EUC-KR</c>. The models read both

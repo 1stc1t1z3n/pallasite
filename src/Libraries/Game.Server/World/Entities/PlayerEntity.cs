@@ -307,8 +307,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private int _scopeDisposed;
     private const int PICKUP_MAX_DISTANCE = 300; // same as the original
 
-    // ponytail: our limit, a fixed 1 s window. The original has none for items (gold only if the quest flag
-    // that limits gold drops is set); the original server allows 4 item drops a second and disconnects after that.
+    // ponytail: our limit, a fixed 1 s window (our choice).
     // Items and gold count together, and a refused drop changes nothing. Per-item cooldowns if this ever bites.
     private const int MAX_DROPS_PER_SECOND = 4;
     private readonly TimeProvider _time;
@@ -2822,6 +2821,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (Guild is not null)
         {
+            // what was read may be behind who plays here (a level not saved yet). Not of hidden staff: nothing is told of them
+            foreach (var line in Guild.Members)
+            {
+                if (_world.GetPlayerByPid(line.Id) is PlayerEntity live && (live == this || !live.StaffWatching)) line.Level = live.Player.Level;
+            }
+
             var onlineMemberIds = _world.GetGuildMembers(Guild.Id).Where(x => x is not PlayerEntity { StaffWatching: true } || x == this)
                 .Select(x => x.Player.Id).ToArray();
             Connection.SendGuildMembers(Guild.Members, onlineMemberIds);

@@ -1,3 +1,4 @@
+using System.Reflection;
 using Pallasite.Game.World;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.Quest;
@@ -126,6 +127,30 @@ public sealed class DungeonBossTests
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("chefe1", two.A, "Chefe1", ct), server.FollowWarpAsync("chefe2", two.B, "Chefe2", ct));
         await WaitForRowsAsync(server, two.Leader, 1, ct);
+    }
+
+    /// <summary>
+    /// The checks before the take make this impossible today, so the step that takes is called with a leader who has too few (by reflection,
+    /// no seam in the server): a later change that let him through would at least be written down
+    /// </summary>
+    [Fact]
+    public async Task AnEntryThatTookLessThanAsked_IsLoggedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await NewServerAsync(File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 5 }}"));
+        await using var two = await PartyByTheGuardAsync(server, "pouco1", "pouco2", ct);
+        await server.GiveItemAsync(two.Leader, TestServer.RefineMaterial, i => i.Count = 2);
+        var dungeons = server.Services.GetRequiredService<DungeonManager>();
+        var take = typeof(DungeonManager).GetMethod("TakeAtEntryAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        await server.OnTheTickAsync(() =>
+        {
+            var map = (Map)two.Leader.Map!;
+            two.Leader.Teleport(TestServer.StartX + 100, TestServer.StartY); // the take is only of those on their way
+            return (Task)take.Invoke(dungeons, [two.Leader, dungeons.Get("boss_cave")!, map, new List<PlayerEntity> { two.Leader }, null])!;
+        });
+
+        server.Logs.Should().Contain(l => l.Contains($"the entry took 2 of 5 of the item {TestServer.RefineMaterial} from Pouco1", StringComparison.Ordinal));
     }
 
     /// <summary>The leader who pays cannot go: nobody goes, nothing is taken, the others are told, and the next try works</summary>

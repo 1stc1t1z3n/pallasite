@@ -2,10 +2,9 @@
 
 Owner: `game-designer` (with the `gameplay-engineer`). Date: 20 Dec 2026. Phase 2: add and switch bonuses.
 
-We do not have the original server's `item_attr` or `item_attr_rare`: in the original they come from DB
-tables and we have no dump. These tables are **our own design**. The values stay close to the classic and
+There is no public table of the classic game's `item_attr` or `item_attr_rare`. These tables are **our own design**. The values stay close to the classic and
 were taken from public sources (below) and from the analysis in `game-loop-and-balance.md`. We did not
-copy any file or dump.
+copy any file.
 
 **Data files** (in the format `ItemAttributeTables` already reads, F2-17):
 

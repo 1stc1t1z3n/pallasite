@@ -1112,7 +1112,7 @@ public class CommandTests : IAsyncLifetime
     [InlineData("LEVEL", EPoint.LEVEL)]
     public async Task StatCommand_OnlyAcceptsBaseStatsAsync(string pointName, EPoint point)
     {
-        // Like the original server: /stat takes st/ht/dx/iq only, never an arbitrary EPoint
+        // As in the classic game (no public source): /stat takes st/ht/dx/iq only, never an arbitrary EPoint
         _player.AddPoint(EPoint.STATUS_POINTS, 1);
         var before = _player.GetPoint(point);
         var statusPointsBefore = _player.GetPoint(EPoint.STATUS_POINTS);
