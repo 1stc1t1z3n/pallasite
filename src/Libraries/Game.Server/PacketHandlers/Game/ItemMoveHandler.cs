@@ -3,6 +3,7 @@ using Pallasite.API;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game;
@@ -44,6 +45,8 @@ public class ItemMoveHandler : IGamePacketHandler<ItemMove>
             holder.SayWhy(Texts.Dungeons.KeyStays);
             return;
         }
+
+        if (AutoElixirs.IsOn(item)) return; // an elixir that is on stays where it is
 
         if (player is PlayerEntity worn && !worn.CanUnequip(item))
         {

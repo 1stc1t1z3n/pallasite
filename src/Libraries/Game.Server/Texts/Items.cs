@@ -213,6 +213,14 @@ public static partial class Texts
             "Não foi possível juntar o bónus.",
             "The bonus could not be added.");
 
+        public static readonly Text ElixirOn = new("items.elixir-on", "Elixir ligado.", "Elixir switched on.");
+
+        public static readonly Text ElixirOff = new("items.elixir-off", "Elixir desligado.", "Elixir switched off.");
+
+        public static readonly Text ElixirNoRoom = new("items.elixir-no-room",
+            "Precisas de um espaço livre para separar um elixir.",
+            "You need a free space to set one elixir apart.");
+
         public static readonly Text NoBrokenStone = new("items.no-broken-stone",
             "Não há nenhuma pedra partida para limpar neste item.",
             "There is no broken stone to clean on this item.");
