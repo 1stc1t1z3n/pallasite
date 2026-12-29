@@ -28,6 +28,12 @@ public partial class PlayerEntity
             return;
         }
 
+        if (charge <= 0)
+        {
+            this.SendText(Texts.Items.NoEffectYet); // a row of the item table with no charge: kept
+            return;
+        }
+
         if (elixir.Count > 1)
         {
             if (await SplitOneOffAsync(elixir) is not { } one)
@@ -155,49 +161,70 @@ public partial class PlayerEntity
         if (_elixirCheckedAt is not { } checkedAt || ctx.ElapsedSince(checkedAt) >= TimeSpan.FromSeconds(1))
         {
             _elixirCheckedAt = ctx.Timestamp;
-            if (InRound) SwitchOffElixirs(); // nothing is drunk in a match
+            if (InRound && (_lifeRow ?? _spRow) is not null)
+            {
+                SwitchOffElixirs(); // nothing is drunk in a match
+                this.SendText(Texts.Items.ElixirOffInMatch);
+            }
+
             ShowElixirRows(); // after a login too
         }
 
         if (_lifeRow is null && _spRow is null || Dead || IsStunned || InRound || InQuiz) return;
-        var (maxHp, maxSp) = ((long)GetPoint(EPoint.MAX_HP), (long)GetPoint(EPoint.MAX_SP));
+        // one drink a step: the Moon waits for a step the Sun does not take
+        if (!DrinkElixir(ctx, _lifeRow, life: true)) DrinkElixir(ctx, _spRow, life: false);
+    }
 
-        var items = Bag.ItemList;
-        for (var i = 0; i < items.Count; i++)
+    /// <summary>One drink of the elixir a row shows, when its second is due and something is missing; false when it took none</summary>
+    private bool DrinkElixir(TickContext ctx, ItemInstance? item, bool life)
+    {
+        var last = life ? _lifeElixirAt : _spElixirAt;
+        if (item is null || last is { } at && ctx.ElapsedSince(at) < TimeSpan.FromSeconds(1)) return false;
+
+        // still the elixir that is on in his bag: the row follows only once a second
+        if (!AutoElixirs.IsOn(item) || item.PlayerId != Player.Id || item.Window != WindowType.INVENTORY ||
+            !ReferenceEquals(Bag.GetItem((ushort)item.Position), item) || IsExpired(item) || Bag.IsBusy(item))
         {
-            var item = items[i];
-            if (!AutoElixirs.IsOn(item) || IsExpired(item) || Bag.IsBusy(item)) continue;
-            var life = AutoElixirs.GivesLife(item.ItemId) == true;
-            var missing = life ? maxHp - Health - HpRecovery : maxSp - Mana - SpRecovery; // less what is still flowing in
-            var last = life ? _lifeElixirAt : _spElixirAt;
-            if (missing <= 0 || last is { } at && ctx.ElapsedSince(at) < TimeSpan.FromSeconds(1)) continue;
-
-            var total = _itemManager.GetItem(item.ItemId)?.Values[0] ?? 0;
-            var used = Math.Clamp(item.Sockets[AutoElixirs.USED], 0, total);
-            var given = Math.Min(missing, total - used);
-            if (life)
-            {
-                _lifeElixirAt = ctx.Timestamp;
-                AddRecovery(given, 0);
-            }
-            else
-            {
-                _spElixirAt = ctx.Timestamp;
-                AddRecovery(0, given);
-            }
-
-            item.Sockets[AutoElixirs.USED] = used + (int)given;
-            if (used + given < total)
-            {
-                _elixirUnsaved = true;
-                this.SendItem(item);
-                return; // one drink a step
-            }
-
-            item.Sockets[AutoElixirs.ON] = 0;
-            using (MoveScope.BeginNow(MoveReason.Used)) TakeFrom(item, 1); // empty: it goes
-            ShowElixirRows();
-            return;
+            return false;
         }
+
+        var missing = life // less what is still flowing in
+            ? (long)GetPoint(EPoint.MAX_HP) - Health - HpRecovery
+            : (long)GetPoint(EPoint.MAX_SP) - Mana - SpRecovery;
+        if (missing <= 0) return false;
+
+        var total = _itemManager.GetItem(item.ItemId)?.Values.ElementAtOrDefault(0) ?? 0;
+        if (total <= 0)
+        {
+            SwitchElixir(item, on: false); // no charge to drink from: kept
+            ShowElixirRows();
+            return false;
+        }
+
+        var used = Math.Clamp(item.Sockets[AutoElixirs.USED], 0, total);
+        var given = Math.Min(missing, total - used);
+        if (life)
+        {
+            _lifeElixirAt = ctx.Timestamp;
+            AddRecovery(given, 0);
+        }
+        else
+        {
+            _spElixirAt = ctx.Timestamp;
+            AddRecovery(0, given);
+        }
+
+        item.Sockets[AutoElixirs.USED] = used + (int)given;
+        if (used + given < total)
+        {
+            _elixirUnsaved = true;
+            this.SendItem(item);
+            return true;
+        }
+
+        item.Sockets[AutoElixirs.ON] = 0;
+        using (MoveScope.BeginNow(MoveReason.Used)) TakeFrom(item, 1); // empty: it goes
+        ShowElixirRows();
+        return true;
     }
 }
