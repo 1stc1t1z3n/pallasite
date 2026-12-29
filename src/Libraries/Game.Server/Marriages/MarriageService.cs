@@ -117,11 +117,12 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
             if (player.LeftTheGame) return;
             player.Marriage = view;
             player.MarriageRead = true;
+            _retry.Done(player);
             await SettleAsync(player); // a lost ceremony, or what one still owes him
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.LogError(e, "The pair of player {PlayerId} could not be read; tried again in {Seconds} s", player.Player.Id, ReadRetry.After.TotalSeconds);
+            logger.LogError(e, "The pair of player {PlayerId} could not be read; tried again while he is in the game", player.Player.Id);
             _retry.Again(player, () => EnterAsync(player)); // until one succeeds, what depends on the pair stays refused
         }
     }

@@ -103,6 +103,8 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     private readonly Dictionary<uint, Task> _entering = new(); // whose list is still being read, by character id (tick only)
     private readonly Dictionary<uint, IPlayerEntity> _unread = new(); // whose list could not be read: nothing of theirs is done (tick only)
     private readonly ReadRetry? _retry = events is null ? null : new(events);
+
+    internal int FailedReadsCounted => _retry?.Counted ?? 0;
     private Task _renew = Task.CompletedTask;
 
     /// <summary>Where the players of this core are looked up</summary>
@@ -179,10 +181,13 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
 #pragma warning restore VSTHRD003
     }
 
+    /// <summary>Who watches unseen is answered for as one who is not in the game: nothing waits for him and nothing says he is here</summary>
+    private bool Hidden(uint id, IPlayerEntity from) => World?.GetPlayerByPid(id) is { } there && there != from && Unseen(there, from);
+
     /// <summary><c>true</c> and one line to the player when the list of one of the two could not be read</summary>
     private bool NotRead(IPlayerEntity told, uint id)
     {
-        if (!_unread.ContainsKey(id)) return false;
+        if (!_unread.ContainsKey(id) || Hidden(id, told)) return false;
         told.SendText(Texts.Friends.NotReadYet);
         return true;
     }
@@ -191,10 +196,10 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     private async Task<bool> JoinAsync(IPlayerEntity player, Member member)
     {
         var me = player.Player;
-        FriendEntry[] friends;
-        MessengerFriend[] states;
         try
         {
+            FriendEntry[] friends;
+            MessengerFriend[] states;
             await using var scope = scopes.CreateAsyncScope();
             friends = await scope.ServiceProvider.GetRequiredService<IFriendRepository>().GetAsync(me.Id);
             states = new MessengerFriend[friends.Length];
@@ -205,6 +210,30 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
                                                    await cache.Shared.ExistsAsync(KeyOf(friends[i].Name)) > 0);
                 states[i] = new MessengerFriend { Name = friends[i].Name, State = online ? MessengerState.Online : MessengerState.None };
             }
+
+            // back on the tick: the player may have left meanwhile
+            if (_members.TryGetValue(me.Id, out var other) && other.Player != player) Forget(other); // a second entry replaces it
+            if (player is Pallasite.Game.World.Entities.PlayerEntity { LeftTheGame: true }) return false;
+
+            _unread.Remove(me.Id);
+            _retry?.Done(player);
+            member.Friends = [.. friends];
+            _members[me.Id] = member;
+            foreach (var friend in friends)
+            {
+                if (friend.Mutual) Watch(friend.Id, member);
+            }
+
+            player.Connection.Send(new MessengerList { Friends = states });
+            if (me.BlockMode != 0) player.SendChatCommand("setblockmode " + me.BlockMode); // the options window shows it
+
+            if (player is Pallasite.Game.World.Entities.PlayerEntity { StaffWatching: true })
+            {
+                member.Unseen = true; // came by a warp while watching: he stays offline to his friends
+                return false;
+            }
+
+            return true;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -212,37 +241,14 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             if (player is Pallasite.Game.World.Entities.PlayerEntity { LeftTheGame: true }) return false;
             if (_unread.GetValueOrDefault(me.Id) != player)
             {
-                logger.LogWarning(e, "The friends of {Player} could not be read; tried again every {Seconds} s", me.Name, ReadRetry.After.TotalSeconds);
+                logger.LogWarning(e, "The friends of {Player} could not be read; tried again while he is in the game", me.Name);
             }
 
-            if (_members.TryGetValue(me.Id, out var before) && before.Player != player) Forget(before);
+            if (_members.TryGetValue(me.Id, out var before)) Forget(before); // one that got as far as being taken in too
             _unread[me.Id] = player;
             _retry?.Again(player, () => _unread.GetValueOrDefault(me.Id) == player ? EnterAsync(player) : Task.CompletedTask);
             return false;
         }
-
-        // back on the tick: the player may have left meanwhile
-        if (_members.TryGetValue(me.Id, out var other) && other.Player != player) Forget(other); // a second entry replaces it
-        if (player is Pallasite.Game.World.Entities.PlayerEntity { LeftTheGame: true }) return false;
-
-        _unread.Remove(me.Id);
-        member.Friends = [.. friends];
-        _members[me.Id] = member;
-        foreach (var friend in friends)
-        {
-            if (friend.Mutual) Watch(friend.Id, member);
-        }
-
-        player.Connection.Send(new MessengerList { Friends = states });
-        if (me.BlockMode != 0) player.SendChatCommand("setblockmode " + me.BlockMode); // the options window shows it
-
-        if (player is Pallasite.Game.World.Entities.PlayerEntity { StaffWatching: true })
-        {
-            member.Unseen = true; // came by a warp while watching: he stays offline to his friends
-            return false;
-        }
-
-        return true;
     }
 
     private static bool Unseen(IPlayerEntity player, IPlayerEntity by) =>
@@ -555,7 +561,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             }
         }
 
-        await EnteredAsync(targetId);
+        if (!Hidden(targetId, from)) await EnteredAsync(targetId);
 
         // back on the tick: the asker may have left meanwhile
         if (!_members.TryGetValue(from.Player.Id, out var current) || current != asker) return;
@@ -691,7 +697,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         }
 
         var askerId = entry.Key;
-        await EnteredAsync(askerId); // he may be entering again (a warp)
+        if (!Hidden(askerId, target)) await EnteredAsync(askerId); // he may be entering again (a warp)
         if (!_members.TryGetValue(target.Player.Id, out var still) || still != member || NotRead(target, askerId)) return;
         var name = entry.Value.Name;
         member.Incoming.Remove(askerId); // one answer for one request
@@ -775,7 +781,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         if (!_members.TryGetValue(player.Player.Id, out var member)) return;
         var friend = member.Friends.FirstOrDefault(f => f.Name.Equals(name?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (friend.Name is null) return;
-        await EnteredAsync(friend.Id);
+        if (!Hidden(friend.Id, player)) await EnteredAsync(friend.Id);
         if (!_members.TryGetValue(player.Player.Id, out var still) || still != member || NotRead(player, friend.Id)) return;
         member.Friends.Remove(friend);
         Unwatch(friend.Id, member);
