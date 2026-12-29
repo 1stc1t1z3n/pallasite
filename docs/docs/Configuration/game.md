@@ -335,7 +335,7 @@ Section: `Game:Restart`
 |`TownSeconds`|`int`|`7`|`false`|`7`|seconds after a death before "restart in town"|
 |`ProtectSeconds`|`int`|`5`|`false`|`5`|seconds after "restart here" in which no monster takes the player as its target|
 |`AutoTownSeconds`|`int`|`180`|`false`|`180`, `0`|seconds after a death in which a player who has not chosen is restarted in town by himself, by the same path as the choice. `0` turns it off. Only for the standard rule: a dungeon or an arena copy, a match and a death that a guild war decided keep their own rules and waits|
-|`EntryProtectSeconds`|`int`|`5`|`false`|`5`, `0`|seconds after a character enters the game during which no monster takes him as its target; his own hit or skill ends it. `0` turns it off. Never saved|
+|`EntryProtectSeconds`|`int`|`5`|`false`|`5`, `0`|seconds after a character enters the game during which no monster takes him as its target; his own hit or skill ends it. An entry into a dungeon copy counts; arena and war copies keep their own rules. `0` turns it off. Never saved|
 
 ### PrivateShops
 
