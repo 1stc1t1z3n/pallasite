@@ -119,7 +119,7 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
     /// <summary>The leader of the guild is in the game, on any process of the realm (an unseen staff member reads as away)</summary>
     public async Task<bool> IsOwnerOnlineAsync(GuildData guild)
     {
-        if (world.GetPlayerByPid(guild.OwnerId) is { } here) return here is not PlayerEntity { Invisible: true };
+        if (world.GetPlayerByPid(guild.OwnerId) is { } here) return here is not PlayerEntity { StaffWatching: true };
         var name = guild.Members.FirstOrDefault(m => m.Id == guild.OwnerId)?.Name;
         return name is not null && await cache.Shared.ExistsAsync(Friends.FriendsManager.KeyOf(name)) > 0;
     }

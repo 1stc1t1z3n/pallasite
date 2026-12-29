@@ -1872,7 +1872,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
             if (!ConnectionClosed)
             {
-                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, Invisible);
+                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, StaffWatching);
                 if (!ConnectionClosed)
                 {
                     Connection.Send(packet);
@@ -2789,7 +2789,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (Guild is not null)
         {
-            var onlineMemberIds = _world.GetGuildMembers(Guild.Id).Where(x => x is not PlayerEntity { Invisible: true } || x == this)
+            var onlineMemberIds = _world.GetGuildMembers(Guild.Id).Where(x => x is not PlayerEntity { StaffWatching: true } || x == this)
                 .Select(x => x.Player.Id).ToArray();
             Connection.SendGuildMembers(Guild.Members, onlineMemberIds);
             Connection.SendGuildRanks(Guild.Ranks);
@@ -5021,7 +5021,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             if (WarpTo is null) SaveLoggedOutDead();
         }
 
-        if (Invisible && WarpTo is null) RecordWatching("watching ended: left the game");
+        if (StaffWatching && WarpTo is null) RecordWatching("watching ended: left the game");
+        if (WarWatching) Services.GetService<GuildWars.GuildWarManager>()?.WatcherLeft(this);
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
         OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();

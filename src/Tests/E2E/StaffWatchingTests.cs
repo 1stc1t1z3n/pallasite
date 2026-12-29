@@ -135,6 +135,39 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         (await LoggedAsync(pa.Player.Id, 2, ct)).Should().Equal("watching started", "watching ended");
     }
 
+    [Fact]
+    public async Task WhoWatches_ComingInAfterAWarpAndLeavingTheGame_IsNeverToldToHisGuildAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Sombra", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Vizinho", ct);
+        await using var __ = b;
+        await OperatorAsync(pa, ct);
+        using (var scope = server.Services.CreateScope())
+        {
+            var guild = await scope.ServiceProvider.GetRequiredService<IGuildManager>().CreateGuildAsync("Sombras", pa.Player.Id, ct);
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.GuildMembers.Add(new GuildMember { GuildId = guild.Id, PlayerId = pb.Player.Id, RankPosition = 15 });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await server.OnTheTickAsync(() => pa.RefreshGuildAsync());
+        await server.OnTheTickAsync(() => pb.RefreshGuildAsync());
+        var (id, mark) = (pa.Player.Id, await WatchAsync(a, pa, b, ct));
+
+        await server.OnTheTickAsync(() => pa.Teleport(pa.PositionX + 300, pa.PositionY));
+        await server.FollowWarpAsync("Sombra", a, "Sombra", ct);
+        await HandledAsync(a, ct);
+        await a.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("Sombra", ct);
+        await b.SyncAsync(ct);
+
+        var seen = Since(b, mark);
+        seen.OfType<GuildMemberOnlinePacket>().Should().NotContain(p => p.PlayerId == id);
+        seen.OfType<GuildMemberOfflinePacket>().Should().NotContain(p => p.PlayerId == id);
+    }
+
     // case 18
     [Fact]
     public async Task AWhisperToWhoWatches_Arrives_AndTheSenderGetsTheAnswerOfAnAbsentNameAsync()

@@ -730,6 +730,8 @@ public partial class World : IWorld
             return;
         }
 
+        if (place is { Watching: true }) (e as PlayerEntity)?.ArriveToWatchWar();
+
         var player = e as IPlayerEntity;
         if (player is PlayerEntity { LeftTheGame: true })
         {
@@ -1014,7 +1016,7 @@ public partial class World : IWorld
     /// <summary>The members of his guild here hear he came or went; he has his own list from his entry. Who watches unseen is not told of.</summary>
     private void NotifyGuild(IPlayerEntity player, bool login)
     {
-        if (player.Player.GuildId is not { } guild || player is PlayerEntity { Invisible: true }) return;
+        if (player.Player.GuildId is not { } guild || player is PlayerEntity { StaffWatching: true }) return;
         foreach (var member in this.GetGuildMembers(guild))
         {
             if (member.Player.Id == player.Player.Id) continue;

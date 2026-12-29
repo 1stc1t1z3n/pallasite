@@ -1065,6 +1065,12 @@ public class GuildOptions
     /// <summary>Copies of war maps at once; a war that gets none is cancelled</summary>
     public int WarMapMaxCopies { get; set; } = 16;
 
+    /// <summary>The Battle Bailiffs: who offers to watch a war (the realm's data puts them in the towns)</summary>
+    public IReadOnlyList<uint> WarWatchNpcs { get; set; } = [11001, 11003, 11005];
+
+    /// <summary>Watchers on the copy of one war at most; 0: nobody watches</summary>
+    public int WarMaxWatchers { get; set; } = 100;
+
     /// <summary>Minutes a declaration waits for the answer before it runs out</summary>
     public int DeclarationMinutes { get; set; } = 5;
 

@@ -181,7 +181,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         player.Connection.Send(new MessengerList { Friends = states });
         if (me.BlockMode != 0) player.SendChatCommand("setblockmode " + me.BlockMode); // the options window shows it
 
-        if (player is Pallasite.Game.World.Entities.PlayerEntity { Invisible: true })
+        if (player is Pallasite.Game.World.Entities.PlayerEntity { StaffWatching: true })
         {
             member.Unseen = true; // came by a warp while watching: he stays offline to his friends
             return;
@@ -192,7 +192,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     }
 
     private static bool Unseen(IPlayerEntity player, IPlayerEntity by) =>
-        player is Pallasite.Game.World.Entities.PlayerEntity { Invisible: true } unseen && unseen.IsHiddenFrom(by);
+        player is Pallasite.Game.World.Entities.PlayerEntity { StaffWatching: true } unseen && unseen.IsHiddenFrom(by);
 
     private async Task PresentAsync(Member member, uint id, string name)
     {

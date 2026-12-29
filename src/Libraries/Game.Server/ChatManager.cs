@@ -138,6 +138,19 @@ internal sealed class ChatManager : IChatManager, ILoadable
             new ShoutChatMessage { OwnerCore = _id, Kingdom = kingdom, Message = message });
     }
 
+    /// <summary>A line or a shout of one who watches a war: for those who watch the same war only, with the kingdoms' languages as anywhere</summary>
+    internal static void WatcherTalk(PlayerEntity speaker, ChatMessageType type, string message)
+    {
+        if (speaker.Map is not Pallasite.Game.World.Map copy) return;
+        foreach (var reader in copy.Entities.OfType<PlayerEntity>())
+        {
+            if (!reader.WarWatching) continue;
+            var text = reader.Empire == speaker.Empire ? message
+                : KingdomLanguage.Scramble(message, speaker.Name.Length + " : ".Length, speaker.Empire, KingdomLanguage.ReadableShare(reader.Understands(speaker)));
+            reader.Connection.Send(new ChatOutcoming { MessageType = type, Vid = 0, Empire = reader.Empire, Message = text });
+        }
+    }
+
     public void PartyTalk(IPlayerEntity speaker, string message)
     {
         ArgumentNullException.ThrowIfNull(speaker);

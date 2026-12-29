@@ -55,7 +55,7 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
     }
 
     /// <summary>The player of this name in the game on this process, or none (a player of another process is not here: nothing is spent for him)</summary>
-    public PlayerEntity? Find(string name) => string.IsNullOrWhiteSpace(name) ? null : world.GetPlayer(name.Trim()) is PlayerEntity { Invisible: false } found ? found : null;
+    public PlayerEntity? Find(string name) => string.IsNullOrWhiteSpace(name) ? null : world.GetPlayer(name.Trim()) is PlayerEntity { StaffWatching: false } found ? found : null;
 
     /// <summary>The clock of every step of a pair: the service's, so a test can move it</summary>
     internal DateTime Now => time.GetUtcNow().UtcDateTime;
@@ -171,7 +171,7 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
     }
 
     /// <summary>A character of this process by id (the partner of a divorce alone, who may be somewhere else), or none</summary>
-    public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) is PlayerEntity { Invisible: false } online ? online : null;
+    public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) is PlayerEntity { StaffWatching: false } online ? online : null;
 
     /// <summary>
     /// What the partner's items and the fighting points ask: in the game on the same map; with <see cref="MarriageOptions.LoveSideBySide"/>, also within the

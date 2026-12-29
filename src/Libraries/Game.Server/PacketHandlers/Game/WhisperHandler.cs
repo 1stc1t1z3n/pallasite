@@ -41,8 +41,15 @@ internal sealed class WhisperHandler : IGamePacketHandler<WhisperIncoming>
         // the server's own word for who is staff, never anything the sender says
         var type = counted?.IsStaff == true ? WhisperType.STAFF : WhisperType.CHAT;
 
+        // one who watches a war does not whisper to anybody on its map
+        if (sender is PlayerEntity { WarWatching: true } onlooker && target is PlayerEntity inside && inside.Map == onlooker.Map)
+        {
+            onlooker.RefuseWatching();
+            return;
+        }
+
         // one who watches gets the line, and who does not see him gets the answer of a name that is not in the game
-        var watching = target is PlayerEntity { Invisible: true } unseen && unseen.IsHiddenFrom(sender) ? unseen : null;
+        var watching = target is PlayerEntity { StaffWatching: true } unseen && unseen.IsHiddenFrom(sender) ? unseen : null;
         if (watching is not null && !string.IsNullOrWhiteSpace(message))
             watching.Connection.Send(new WhisperOutcoming { Type = type, NameFrom = sender.Name, Message = message });
         if (target is null || watching is not null)

@@ -1,5 +1,6 @@
 using CommandLine;
 using Pallasite.API.Game;
+using Pallasite.Game.World.Entities;
 using Pallasite.Game.GuildWars;
 
 namespace Pallasite.Game.Commands;
@@ -24,6 +25,18 @@ public class WarOptions
 {
     [Value(0, Required = true)] public string Guild { get; set; } = "";
     [Value(1, Required = false)] public int? Type { get; set; }
+}
+
+/// <summary>One who watches a war goes back to where he asked</summary>
+[Command("war_leave", "Stops watching a guild war")]
+[CommandNoPermission]
+internal sealed class WarLeaveCommand : ICommandHandler
+{
+    public Task ExecuteAsync(CommandContext context)
+    {
+        if (context.Player is PlayerEntity { WarWatching: true } watcher) watcher.LeaveToExit();
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>The decline button of the question: <c>/nowar name</c></summary>
