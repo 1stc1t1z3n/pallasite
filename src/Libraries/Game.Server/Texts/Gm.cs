@@ -187,6 +187,22 @@ public static partial class Texts
             "Valor inválido.",
             "Value not valid.");
 
+        public static readonly Text StatusSeconds = new("gm.status-seconds",
+            "A duração vai de 1 a {0:D} segundos.",
+            "The duration goes from 1 to {0:D} seconds.");
+
+        public static readonly Text StatusApplied = new("gm.status-applied",
+            "Efeito posto em {0} por {1:D} segundo(s).",
+            "Effect put on {0} for {1:D} second(s).");
+
+        public static readonly Text StatusNotApplied = new("gm.status-not-applied",
+            "O efeito não pegou em {0}.",
+            "The effect did not take on {0}.");
+
+        public static readonly Text AffectsRemoved = new("gm.affects-removed",
+            "Efeitos tirados a {0}.",
+            "Affects taken off {0}.");
+
         public static readonly Text JobInvalid = new("gm.job-invalid",
             "Classe inválida.",
             "Job not valid.");
