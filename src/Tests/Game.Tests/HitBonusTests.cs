@@ -223,6 +223,8 @@ public sealed class HitBonusTests : IDisposable
         Give(_hitter, apply, -30);
 
         _mob.Damage(_hitter, damage, 1000).Should().Be(plain * 70 / 100);
+        Give(_hitter, apply, -2_000_000_000); // a sum that would wrap round to a great hit
+        _mob.Damage(_hitter, damage, 1000).Should().Be(0);
     }
 
     [Fact]

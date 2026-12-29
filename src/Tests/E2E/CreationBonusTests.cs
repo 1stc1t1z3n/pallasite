@@ -164,6 +164,43 @@ public sealed class CreationBonusTests
         (back.Bonuses[0].Value, back.Bonuses[1].Value).Should().Be(((short)-12, (short)-3));
     }
 
+    /// <summary>With the bag full an NPC's sale of such a weapon is refused: no item reaches him and no yang leaves him</summary>
+    [Fact]
+    public async Task APurchaseWithNoRoom_GivesNoWeapon_AndTakesNoYangAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("cheio", "Cheio", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Cheio");
+        var npc = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == npc.Vid, HeadlessClient.DefaultTimeout, ct);
+        var full = false;
+        for (var i = 0; i < 500 && !full; i++)
+        {
+            try { await server.GiveItemAsync(player, TestServer.Sword); }
+            catch (InvalidOperationException) { full = true; }
+        }
+
+        full.Should().BeTrue();
+        var shop = new Shop(server.Services.GetRequiredService<IItemManager>(),
+            server.Services.GetRequiredService<ILogger<CreationBonusTests>>());
+        shop.AddItem(TestServer.DamageSword, 1, 100);
+        await server.OnTheTickAsync(() =>
+        {
+            player.AddPoint(EPoint.GOLD, 1_000);
+            shop.Open(player, npc.Vid);
+        });
+
+        await bot.SendAsync(new ShopBuy { Position = 0, Count = 1 }, ct);
+        await bot.WaitForAsync<ShopNoSpaceLeft>(null, HeadlessClient.DefaultTimeout, ct);
+        await bot.SyncAsync(ct);
+
+        bot.TryTake<SetItem>(i => i.ItemId == TestServer.DamageSword, out var _s).Should().BeFalse();
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(1_000));
+    }
+
     [Theory]
     [InlineData(100, 1)] // the table of the tests has one weapon bonus, so one is all there can be
     [InlineData(0, 0)] // a kill group whose last column is 0 never gives any

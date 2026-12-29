@@ -1012,7 +1012,7 @@ public abstract partial class Entity : IEntity
         {
             // the bonuses of the plain hit and the shot, as the skills' (below): the attacker's after the critical and the piercing, the victim's cap at 99
             long plain = DamageBonus(attacker, EPoint.NORMAL_HIT_DAMAGE_BONUS, EApplyType.NORMAL_HIT_DAMAGE_BONUS);
-            if (plain != 0) damage = (int)Math.Min(int.MaxValue, damage * (100 + plain) / 100); // no caps on bonuses: a large sum is real, and must not wrap
+            if (plain != 0) damage = (int)Math.Clamp(damage * (100 + plain) / 100, 0, int.MaxValue); // no caps on bonuses: a large sum is real, and must not wrap
             var defend = GetPoint(EPoint.NORMAL_HIT_DEFEND_BONUS);
             if (defend != 0) damage = (int)(damage * (100 - Math.Min(99, (long)defend)) / 100);
         }
@@ -1021,7 +1021,7 @@ public abstract partial class Entity : IEntity
         {
             // the bonus of the attacker's skills and the victim's defence against them
             long bonus = DamageBonus(attacker, EPoint.SKILL_DAMAGE_BONUS, EApplyType.SKILL_DAMAGE_BONUS);
-            if (bonus != 0) damage = (int)Math.Min(int.MaxValue, damage * (100 + bonus) / 100);
+            if (bonus != 0) damage = (int)Math.Clamp(damage * (100 + bonus) / 100, 0, int.MaxValue);
             damage = (int)(damage * (100 - Math.Min(99, (long)GetPoint(EPoint.SKILL_DEFEND_BONUS))) / 100);
         }
 

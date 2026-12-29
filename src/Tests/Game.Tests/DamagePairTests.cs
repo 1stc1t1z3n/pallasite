@@ -98,6 +98,29 @@ public class DamagePairTests
     }
 
     [Fact]
+    public void TheChangeItem_DrawsThePairWhole_AlsoOverOneBonus_AndNothingOverNone()
+    {
+        var roll = Roll(11);
+        var item = new ItemInstance();
+        ItemBonuses.Change(Table, Weapon(180), item.Attributes, ItemBonuses.ChangeLevels, roll);
+        item.Attributes.Should().OnlyContain(a => a.Type == 0, "a weapon with none gets nothing");
+
+        var two = 0;
+        for (var i = 0; i < 200; i++)
+        {
+            Array.Clear(item.Attributes);
+            item.Attributes[0] = new ItemAttribute(1, 1);
+
+            ItemBonuses.Change(Table, Weapon(180), item.Attributes, ItemBonuses.ChangeLevels, roll);
+
+            item.Attributes.Where(a => a.Type != 0).Should().OnlyContain(a => a.Type == Hit || a.Type == Skill);
+            if (ItemBonuses.Count(item.Attributes) == 2) two++;
+        }
+
+        two.Should().BeGreaterThan(150, "both values are rarely 0");
+    }
+
+    [Fact]
     public void TheAddItem_LeavesThePair_AndNeverGivesTheTwoKindsToAWeapon()
     {
         var roll = Roll(5);
