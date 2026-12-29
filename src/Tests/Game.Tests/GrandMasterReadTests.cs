@@ -104,7 +104,7 @@ public sealed partial class WriteBehindPropertyTests
         next.Dispose();
     }
 
-    // The original's tables by grade: a read succeeds when number(1, count) is 2, never while the
+    // The classic tables by grade (no public source): a read succeeds when number(1, count) is 2, never while the
     // skill's reads are under the grade's minimum, always once they are over its maximum
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]

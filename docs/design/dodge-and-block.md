@@ -1,7 +1,7 @@
 # Dodge, block and the hit effects (S2-37, BAL-13)
 
 How a normal hit can miss, what the client shows for each kind of hit, and how the damage is rounded. It follows the
-original server; the places where our documents had no number, and we chose one, are marked **(our choice)**.
+classic game (no public source where no page is named); the places where our documents had no number, and we chose one, are marked **(our choice)**.
 
 ## When a hit can miss
 

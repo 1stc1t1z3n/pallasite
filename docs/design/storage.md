@@ -30,7 +30,7 @@ Server to client (no sequence byte):
 | 0x81 | `MallDelItem` | cell (u8) | the mall slot is empty |
 
 The slots of one page are 5 x 9 (45) in the client's window. How the client turns the window size byte into pages is
-not settled by the wire alone: send what the original server sends (a small number) and check it with a real client.
+not settled by the wire alone: the classic game sends a small number (no public source); check it with a real client.
 The window byte of `SafeboxSetItem` and `MallSetItem` is not read by the client (only the cell is).
 
 ## Flow

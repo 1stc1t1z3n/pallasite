@@ -11,7 +11,7 @@ namespace Pallasite.Game.PacketHandlers.Game;
 
 /// <summary>
 /// S2-08: the client syncs the positions of the characters it pushed (knockback). Checked and sent on to the
-/// players around, like the original server.
+/// players around, as in the classic game (no public source).
 /// </summary>
 public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
 {

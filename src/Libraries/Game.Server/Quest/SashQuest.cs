@@ -8,7 +8,7 @@ namespace Pallasite.Game.Quest;
 [Quest]
 public class SashQuest : Quest
 {
-    /// <summary>The NPC of the sash windows in the reference server data</summary>
+    /// <summary>The NPC of the sash windows (no public source)</summary>
     internal const uint SASH_NPC = 20406;
 
     public SashQuest(QuestState state, IPlayerEntity player) : base(state, player)
