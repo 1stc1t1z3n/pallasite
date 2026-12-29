@@ -26,10 +26,26 @@ internal sealed class ReadRetry(EventSystem events)
         events.EnqueueEvent(() =>
         {
             _waiting.Remove(player);
-            if (!Gone(player)) _ = read();
+            if (!Gone(player)) _ = ReadAsync(player, read);
             return TimeSpan.Zero;
         }, Delay(player.Player.Id, failures));
     }
+
+    // he may leave while it runs, and a read that then returns calls neither Done nor Again
+    private async Task ReadAsync(IPlayerEntity player, Func<Task> read)
+    {
+        try
+        {
+            await read();
+        }
+        finally
+        {
+            Gone(player);
+        }
+    }
+
+    /// <summary>The players with a failure still counted</summary>
+    public int Counted => _failures.Count;
 
     /// <summary>A read succeeded: a later failure waits the shortest time again</summary>
     public void Done(IPlayerEntity player) => _failures.Remove(player);

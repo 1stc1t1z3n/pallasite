@@ -173,7 +173,7 @@ public sealed class FriendsSlowEntryTests
     public async Task ARequestRightAfterTheEntry_ArrivesWhenTheListIsReadAsync(bool askerToo)
     {
         var ct = TestContext.Current.CancellationToken;
-        var gate = new HeldFriendReads();
+        var gate = new FriendsSlowEntryTests.HeldFriendReads();
         await using var server = new TestServer { ReplaceServices = services => services.AddSingleton<IInterceptor>(gate) };
         await server.InitializeAsync();
         if (askerToo) gate.HoldNextRead();
@@ -194,7 +194,7 @@ public sealed class FriendsSlowEntryTests
     }
 
     /// <summary>Holds the next read of the friends table after each <see cref="HoldNextRead"/>, until <see cref="Release"/></summary>
-    private sealed class HeldFriendReads : DbCommandInterceptor
+    internal sealed class HeldFriendReads : DbCommandInterceptor
     {
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _armed;
@@ -317,6 +317,68 @@ public sealed class FriendsFailedReadTests
 
         await rui.SendAsync(new MessengerAddByName { Name = "Amiga3" }, ct);
         await rui.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Friends.RequestSent.Format(Language.Pt, "Amiga3"), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task WhoLeavesWhileTheListIsReadAgain_LeavesNoCountBehindAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var reads = new FailedRead();
+        var gate = new FriendsSlowEntryTests.HeldFriendReads();
+        await using var server = new TestServer { ReplaceServices = services => services.AddSingleton<IInterceptor>(reads).AddSingleton<IInterceptor>(gate) };
+        await server.InitializeAsync();
+        var friends = server.Services.GetRequiredService<FriendsManager>();
+        reads.FailNext();
+        var (ana, _) = await server.EnterGameAsync("amigo6", "Amigo6", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(friends.FailedReadsCounted == 1), "the read that failed", ct);
+        var id = server.Player("Amigo6").Player.Id;
+
+        gate.HoldNextRead();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == 1), "the read made again", ReadRetry.Delay(id, 1) + Timeout, ct);
+        await ana.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("amigo6", ct);
+        gate.Release();
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(friends.FailedReadsCounted == 0), "nothing kept of him", ct);
+    }
+
+    [Fact]
+    public async Task WhoWatchesUnseen_WithHisListNotRead_HisRequestIsAnswered_AndHeIsRemovedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var reads = new FailedRead();
+        await using var server = new TestServer { ReplaceServices = services => services.AddSingleton<IInterceptor>(reads) };
+        await server.InitializeAsync();
+        var (staff, _) = await server.EnterGameAsync("amiga3", "Amiga3", ct);
+        await using var _ = staff;
+        var (rui, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct);
+        await using var __ = rui;
+        await rui.WaitForAsync<MessengerList>(null, Timeout, ct);
+        await staff.WaitForAsync<MessengerList>(null, Timeout, ct);
+        await staff.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
+        await rui.WaitForAsync<ChatOutcoming>(m => m.Message == "messenger_auth Amiga3", Timeout, ct);
+        var watcher = (PlayerEntity)server.Player("Amiga3");
+        var friends = server.Services.GetRequiredService<FriendsManager>();
+        var (me, him) = (server.Player("Amigo4").Player.Id, watcher.Player.Id);
+        await server.OnTheTickAsync(() =>
+        {
+            reads.FailNext();
+            return friends.EnterAsync(watcher);
+        });
+        await server.OnTheTickAsync(() => watcher.Groups.Add(PermGroup.OperatorGroup));
+        await staff.ChatAsync("/invisible", ct);
+        await rui.WaitForAsync<RemoveCharacter>(r => r.Vid == watcher.Vid, Timeout, ct);
+
+        async Task<bool> FriendsAsync()
+        {
+            using var scope = server.Services.CreateScope();
+            return (await scope.ServiceProvider.GetRequiredService<IFriendRepository>().GetAsync(me)).Any(f => f.Id == him);
+        }
+
+        await rui.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "/messenger_auth y Amiga3" }, ct);
+        await TestServer.WaitUntilAsync(FriendsAsync, "the answer saved", ct);
+        await rui.SendAsync(new MessengerRemove { Name = "Amiga3" }, ct);
+        await TestServer.WaitUntilAsync(async () => !await FriendsAsync(), "the friend removed", ct);
     }
 
     private sealed class FailedRead : DbCommandInterceptor
