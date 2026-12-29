@@ -19,18 +19,20 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | USE subtype 17 (Stone Handbook): dragged onto a weapon or an armour | | takes one broken stone out and the socket is open again ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)); one socket each: **our choice** |
 | Grilled Smelt, Shiri and Mirror Carp, told by their numbers | 3 | 5 % against monsters and 3 % of melee and magic attack for 10 minutes; 1000 HP at once ([Fishing](https://en-wiki.metin2.gameforge.com/index.php/Fishing)). The two bonuses are kept as the other foods are |
 | Sun and Moon elixirs | | [auto-elixirs.md](auto-elixirs.md) |
-| Extraction scroll 25100: dragged onto a weapon or an armour | 1 | every whole stone comes back (bound when the piece is), a broken one stays in each of their places; with no room for the stones nothing is spent ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)) |
-| Scroll of Correction 39033: the same drag | 1 | the last whole stone comes back and its place is open again; no jewellery ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)) |
-| Metin Stone Compass 27989 | 1 | an arrow to the nearest Metin stone of the map for a minute, or until he leaves the map (the minute: **our choice**); 6 uses, and one with no stone counts |
-| Fruit of Life 39032 | 1 | 2,000 rank points (first value), once every 8 hours of the clock (second value), up to 20,000; refused at the top |
-| Item 27999 | 1 | one of the +0 spirit stones 28030 to 28043 that the table has, each as likely (**our choice**) |
-| Firecrackers 50107 and 50108 | 2 | chance to stun +5 % for 10 minutes, +30 % for 5; ends at death; an arena match refuses it as it refuses any use |
-| Items 50183 and 50216 | 2 | movement +10, attack +5 %, experience +10 % for 30 minutes (the experience counts under the +100 % of timed bonuses); ends at death. 50183 starts again; 50216 is refused while it runs |
-| Fish 27877 | 1 | no monster starts on him for 5 minutes; striking does not end it, death does |
-| Riding manual of the horse's call 50061 | 1 | the skill +1 up to 10, 50 %, 20,000 experience, 18 to 30 hours to the next read |
-| Polymorph books 50314 to 50316 | 3 | the Polymorph skill +1 at levels 0 to 20, 20 to 30, 30 to 40; 80, 40 and 20 %; from character level 15, 25, 35. The experience and the wait are the skill books' (**our choice, no public source**) |
-| Item 70302 | 1 | takes him to his spouse as the Wedding Ring does ([marriage.md](marriage.md)); never used up |
-| Item 71013 | 1 | one rocket in one of the six colours ([fireworks.md](fireworks.md)) |
+| Extraction scroll 25100: dragged onto a weapon or an armour | 1 | every whole stone comes back and a broken one stays in each of their places ([Geiststein-Schriftrolle](https://de-wiki.metin2.gameforge.com/index.php/Geiststein-Schriftrolle)). Bound stones from a bound piece, and nothing spent with no room for them: **our choice** |
+| Scroll of Correction 39033 and 71109: the same drag | 2 | takes the last stone out and leaves no broken mark ([Scroll_of_Correction](https://en-wiki.metin2.gameforge.com/index.php/Scroll_of_Correction)). The stone comes back to the bag, no jewellery: **no public source** |
+| Metin Stone Compass 27989 | 1 | points to the nearest Metin stone, 6 uses ([Compass_for_Metin_Stones](https://en-wiki.metin2.gameforge.com/index.php/Compass_for_Metin_Stones)). The arrow stays a minute or until he leaves the map, and a use with no stone counts: **our choice** |
+| Fruit of Life 39032 and 71107 | 2 | 2,000 rank points, once every 8 hours, not above 20,000 ([Fruit_of_Life](https://en-wiki.metin2.gameforge.com/index.php/Fruit_of_Life)). The hours are of the clock, one wait for both numbers: **our choice** |
+| Item 27999 | 1 | one of the +0 spirit stones 28030 to 28043 that the table has, each as likely, and only with a free cell: **no public source** |
+| Firecracker 50107 | 1 | chance to stun +5 % for 10 minutes, ends at death ([Chinese_Fire_Cracker](https://en-wiki.metin2.gameforge.com/index.php/Chinese_Fire_Cracker)) |
+| Firecracker 50108 | 1 | chance to stun +30 % for 5 minutes, ends at death: **no public source**. An arena match refuses it as it refuses any use |
+| Sweets 50183 | 1 | movement +10 %, damage +5 %, experience +10 % for 30 minutes, ends at death ([Sweets](https://en-wiki.metin2.gameforge.com/index.php/Sweets)). A new one starts it again: **our choice** |
+| Mulled Wine 50216 | 1 | the same for 30 minutes, ends at death ([Mulled_Wine](https://en-wiki.metin2.gameforge.com/index.php/Mulled_Wine)). Refused while it runs: **no public source** |
+| Fish 27877 | 1 | unseen for 5 minutes; neither attacking nor dying ends it ([Loach](https://en-wiki.metin2.gameforge.com/index.php/Loach)). Here it means that no monster starts on him: **our choice** |
+| Manual of the horse's call 50061 | 1 | raises Call Horse, up to 10, one manual every 24 hours ([Handbuch_Pferdez%C3%A4hmen](https://de-wiki.metin2.gameforge.com/index.php/Handbuch_Pferdez%C3%A4hmen)). The page says reading always fails without a teaching; here the manual keeps its own chance, 50 %, and 20,000 experience: **our choice** |
+| Polymorph books 50314 to 50316 | 3 | the Polymorph skill, one level a book: from 1 to M1, M1 to G1, G1 to P ([Polymorph](https://en-wiki.metin2.gameforge.com/index.php/Polymorph)). Chances 80, 40 and 20 %, character levels 15, 25 and 35, and the experience and wait of the skill books: **no public source** |
+| Item 70302 | 1 | takes him to his spouse as the Wedding Ring does ([Ehering](https://de-wiki.metin2.gameforge.com/index.php/Ehering)); never used up, and the ring's cost in SP: **no public source** |
+| Item 71013 | 1 | one rocket in one of the six colours ([fireworks.md](fireworks.md)): **no public source** |
 | Skill books, polymorph, metin stones, and the other types in `ItemUseHandler` | see the handler | each has its own tests |
 
 ## Does nothing yet (the item stays in the bag)
@@ -38,10 +40,10 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | Use | Kinds | Why |
 |---|---|---|
 | USE subtype 1, values 3 and 4: scrolls of life and of incarnation | few | no rule has been written |
-| 22040, 22050, 27996, 50062, 50805 to 50812, 50902 to 50910, 70009, 70207, 70208, 70251 to 70254, 71086, 71087 | | they do nothing in the classic game |
-| 39015 | 1 | it is for the Blacksmith, not for a use |
-| 39021, 71022 to 71024, 71047, 71075 to 71079, 71091, 71092 | | no public rule says what they do |
-| 50004, 50067, 50068, 60004, 60005, 100000 to 100002 | | later than the classic game, or an event of their own |
+| 22040, 22050, 27996, 50062, 50805 to 50812, 50902 to 50910, 70009, 70207, 70208, 70251 to 70254, 71086, 71087 | | they do nothing in the classic game (**no public source**) |
+| 39015 and 71025 | 2 | for the Blacksmith, not for a use (**no public source**) |
+| 39021, 71031, 71022 to 71024, 71047, 71075 to 71079, 71091, 71092 | | no public rule says what they do (**no public source**) |
+| 50004, 50067, 50068, 60004, 60005, 100000 to 100002 | | later than the classic game, or an event of their own (**no public source**) |
 | USE subtype 8 for the shop bonuses of PC cafes (values 75 and 76) | few | there is no PC cafe |
 | USE subtype 10 | 116 | no rule has been written for it |
 | USE subtypes 3, 9, 13, 15 and the other single ones | about 10 | no rule has been written |

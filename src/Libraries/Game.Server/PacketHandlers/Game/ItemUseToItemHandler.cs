@@ -26,7 +26,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         USE_ADD_ATTRIBUTE2 = 22,
         USE_CLEAN_SOCKET = 17;
 
-    private const uint EXTRACTION_SCROLL = 25100, CORRECTION_SCROLL = 39033;
+    private const uint EXTRACTION_SCROLL = 25100, CORRECTION_SCROLL = 39033, SHOP_CORRECTION_SCROLL = 71109;
 
     private const int SASH_CLEAN = 7; // the VALUE0 that marks a sash cleaner: a detachment with VALUE0 7 (85009)
     private const uint ADD_RARE = 71051, CHANGE_RARE = 71052, CHANGE_76014 = 76014;
@@ -144,7 +144,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             return;
         }
 
-        if (source.ItemId is EXTRACTION_SCROLL or CORRECTION_SCROLL)
+        if (source.ItemId is EXTRACTION_SCROLL or CORRECTION_SCROLL or SHOP_CORRECTION_SCROLL)
         {
             await TakeStonesOutAsync(player, source, target, targetProto);
             return;
@@ -213,7 +213,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
     }
 
     /// <summary>The USE items that do something when dragged onto another item; the handler below has a branch for each</summary>
-    private bool WorksOnAnItem(uint vnum, ItemData proto) => refine?.Scrolls.ContainsKey(vnum) == true || vnum is EXTRACTION_SCROLL or CORRECTION_SCROLL || proto.Subtype switch
+    private bool WorksOnAnItem(uint vnum, ItemData proto) => refine?.Scrolls.ContainsKey(vnum) == true || vnum is EXTRACTION_SCROLL or CORRECTION_SCROLL or SHOP_CORRECTION_SCROLL || proto.Subtype switch
     {
         USE_DETACHMENT => proto.Values.ElementAtOrDefault(0) == SASH_CLEAN,
         USE_SPECIAL => vnum is ADD_RARE or CHANGE_RARE,

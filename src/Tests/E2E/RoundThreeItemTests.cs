@@ -1,4 +1,7 @@
 using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
@@ -40,12 +43,12 @@ public sealed class RoundThreeItemTests
             i.Sockets = [stone, stone, BROKEN];
             i.Bound = true;
         });
-        var correction = await server.GiveItemAsync(player, TestServer.CorrectionScroll);
+        var correction = await server.GiveItemAsync(player, TestServer.ShopCorrection);
         var extraction = await server.GiveItemAsync(player, TestServer.ExtractionScroll);
 
         await bot.SendAsync(Drag(correction, sword), ct);
 
-        await server.WaitOnTheTickAsync(() => Count(player, TestServer.CorrectionScroll) == 0, "corrected", ct);
+        await server.WaitOnTheTickAsync(() => Count(player, TestServer.ShopCorrection) == 0, "corrected", ct);
         await server.OnTheTickAsync(() =>
         {
             sword.Sockets.Should().Equal([stone, 1, BROKEN], "the last whole stone, and no mark");
@@ -69,8 +72,37 @@ public sealed class RoundThreeItemTests
         await server.OnTheTickAsync(() => Count(player, TestServer.PenetrationStone).Should().Be(3, "the only +0 stone of the test table"));
     }
 
+    [Theory]
+    [InlineData(false)] // not a free cell, nowhere to stack
+    [InlineData(true)] // room only on a stack of one kind of stone: the draw must not decide
+    public async Task TheStoneBag_AsksForAFreeCellBeforeItDrawsAsync(bool stack)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("cheio", "Cheio", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Cheio");
+        var bag = await server.GiveItemAsync(player, TestServer.StoneBag);
+        if (stack) await server.GiveItemAsync(player, TestServer.PenetrationStone);
+        var room = true;
+        while (room)
+        {
+            await server.GiveItemAsync(player, TestServer.KeptTrinket);
+            await server.OnTheTickAsync(() => room = player.Bag.HasFreeSlotFor(bag));
+        }
+
+        await bot.SendAsync(new ItemUse { Window = bag.Window, Position = (ushort)bag.Position }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Boxes.NoSpace.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Count(player, TestServer.StoneBag).Should().Be(1);
+            Count(player, TestServer.PenetrationStone).Should().Be(stack ? 1 : 0);
+        });
+    }
+
     [Fact]
-    public async Task TheFirecrackerTheGoodiesAndTheFish_GiveTheirBonuses_AndDeathEndsThemAsync()
+    public async Task TheFirecrackerAndTheGoodies_EndWithDeath_TheFishDoesNotAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer();
@@ -105,7 +137,8 @@ public sealed class RoundThreeItemTests
             player.Die();
             player.GetAffectBonus(EApplyType.STUN_PCT).Should().Be(0);
             player.GetAffectBonus(EApplyType.MOV_SPEED).Should().Be(0);
-            player.UnseenByMonsters.Should().BeFalse();
+            player.UnseenByMonsters.Should().BeTrue("death does not end the fish");
+            player.AffectsToSave().Should().Contain(r => r.Type == 299, "and it is saved");
         });
     }
 
@@ -144,12 +177,12 @@ public sealed class RoundThreeItemTests
         var fruit = await server.GiveItemAsync(player, TestServer.FruitOfLife);
         await UseAsync(fruit);
         await server.WaitOnTheTickAsync(() => Count(player, TestServer.FruitOfLife) == 0, "eaten", ct);
-        var second = await server.GiveItemAsync(player, TestServer.FruitOfLife);
+        var second = await server.GiveItemAsync(player, TestServer.ShopFruit); // one wait for both numbers
         await UseAsync(second);
         await server.OnTheTickAsync(() =>
         {
             player.Player.Alignment.Should().Be(20_000, "2,000 points as shown");
-            Count(player, TestServer.FruitOfLife).Should().Be(1, "not yet again");
+            Count(player, TestServer.ShopFruit).Should().Be(1, "not yet again");
             player.AffectsToSave().Should().Contain(r => r.Type == 0xFF03, "the wait is saved with the character");
         });
 
@@ -158,7 +191,13 @@ public sealed class RoundThreeItemTests
             await server.OnTheTickAsync(() => player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 3600, 0, evenIfZero: true));
             await UseAsync(await server.GiveItemAsync(player, book));
             await server.WaitOnTheTickAsync(() => Count(player, book) == 0, $"read {skill}", ct);
-            await server.OnTheTickAsync(() => ((int)player.Skills[skill]!.Level).Should().Be(1));
+            await server.OnTheTickAsync(() =>
+            {
+                ((int)player.Skills[skill]!.Level).Should().Be(1);
+                if (skill != ESkill.HORSE_SUMMON) return;
+                var wait = ((Pallasite.API.Game.Skills.Skill)player.Skills[skill]!).NextReadTime - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                wait.Should().BeInRange(24 * 3600 - 60, 24 * 3600, "one manual a day");
+            });
         }
 
         var rocket = await server.GiveItemAsync(player, TestServer.ColourlessRocket);

@@ -22,7 +22,7 @@ public partial class PlayerEntity
     /// </summary>
     internal async Task UseStoneCompassAsync(ItemInstance compass)
     {
-        if (Dead || Map is not Map map) return;
+        if (Dead) return;
         if (compass.Count > 1)
         {
             if (await SplitOneOffAsync(compass) is not { } split)
@@ -34,6 +34,7 @@ public partial class PlayerEntity
             compass = split;
         }
 
+        if (Map is not Map map || WarpTo is not null || LeftTheGame) return; // read after the split's write: he may have left the map meanwhile
         var used = Math.Max(0, compass.Sockets[0]) + 1;
         compass.Sockets[0] = used;
         if (used >= CompassUses)

@@ -29,9 +29,9 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     internal const byte USE_AFFECT = 8;
     internal const byte USE_ABILITY_UP = 7;
     private const byte USE_CURE_POISON = 12;
-    private const uint STONE_COMPASS = 27989, FRUIT_OF_LIFE = 39032, SPOUSE_ITEM = 70302, RANDOM_FIREWORK = 71013, HORSE_CALL_BOOK = 50061;
+    private const uint STONE_COMPASS = 27989, FRUIT_OF_LIFE = 39032, SHOP_FRUIT_OF_LIFE = 71107, SPOUSE_ITEM = 70302, RANDOM_FIREWORK = 71013, HORSE_CALL_BOOK = 50061;
     private const uint FIRST_POLYMORPH_BOOK = 50314, LAST_POLYMORPH_BOOK = 50316;
-    private const int HORSE_CALL_WAIT_MIN_HOURS = 18, HORSE_CALL_WAIT_MAX_HOURS = 30;
+    private const int HORSE_CALL_WAIT_HOURS = 24;
     private const uint SPIRIT_STONE_BAG = 27999, FIRST_PLAIN_STONE = 28030, LAST_PLAIN_STONE = 28043; // the +0 spirit stones
     private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 
@@ -289,7 +289,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await seeker.UseStoneCompassAsync(item);
         }
-        else if (itemProto.Id == FRUIT_OF_LIFE && player is PlayerEntity penitent)
+        else if (itemProto.Id is FRUIT_OF_LIFE or SHOP_FRUIT_OF_LIFE && player is PlayerEntity penitent)
         {
             await penitent.EatFruitOfLifeAsync(item, itemProto.Values.ElementAtOrDefault(0), itemProto.Values.ElementAtOrDefault(1));
         }
@@ -367,7 +367,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                         guide: support is { Skill: ESkill.MINING }, oneLevel: training is not null);
                     spent = experience - entity.Player.Experience;
                     var delay = skill == ESkill.HORSE_SUMMON
-                        ? entity.Random.Next(HORSE_CALL_WAIT_MIN_HOURS, HORSE_CALL_WAIT_MAX_HOURS + 1) * 3600
+                        ? HORSE_CALL_WAIT_HOURS * 3600
                         : entity.Random.Next(_skillsOptions.SkillBookDelayMin, _skillsOptions.SkillBookDelayMax + 1);
                     skills.SetSkillNextReadTime(skill, (int)currentTime + delay);
                     entity.SaveSkill(learned);
@@ -595,6 +595,13 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return;
         }
 
+        // a free cell before the draw: with room in some stacks only, what is drawn would decide whether the bag opens
+        if (!player.Bag.HasFreeSlotFor(bag))
+        {
+            player.SendText(Texts.Boxes.NoSpace);
+            return;
+        }
+
         var made = _itemManager.CreateItem(stones[player.Random.Next(stones.Count)], 1);
         var granted = await player.GrantAsync(new PlayerEntity.Grant([made], Spend: bag));
         if (granted.Outcome == PlayerEntity.GrantOutcome.NoSpace) player.SendText(Texts.Boxes.NoSpace);
@@ -620,7 +627,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         int Value(int i) => v is not null && v.Length > i ? v[i] : 0;
         if (id == 0) return false;
         if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0 || AutoElixirs.GivesLife(id) is not null || TimedItems.Of(id) is not null || id == SPIRIT_STONE_BAG ||
-            id is STONE_COMPASS or FRUIT_OF_LIFE or SPOUSE_ITEM or RANDOM_FIREWORK or HORSE_CALL_BOOK or (>= FIRST_POLYMORPH_BOOK and <= LAST_POLYMORPH_BOOK)) return true;
+            id is STONE_COMPASS or FRUIT_OF_LIFE or SHOP_FRUIT_OF_LIFE or SPOUSE_ITEM or RANDOM_FIREWORK or HORSE_CALL_BOOK or (>= FIRST_POLYMORPH_BOOK and <= LAST_POLYMORPH_BOOK)) return true;
         if (options.Special.FireworkOf(id) is not null) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id - options.Skills.LanguageBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
@@ -675,7 +682,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     }
 
     /// <summary>Items that do nothing in the classic game, or are of a later time: a click keeps them</summary>
-    private static bool DoesNothing(uint id) => id is 22040 or 22050 or 27996 or 39015 or 39021 or 50004 or 50062 or 50067 or 50068 or
+    private static bool DoesNothing(uint id) => id is 22040 or 22050 or 27996 or 39015 or 39021 or 71025 or 71031 or 50004 or 50062 or 50067 or 50068 or
         (>= 50805 and <= 50812) or (>= 50902 and <= 50910) or 60004 or 60005 or 70009 or 70207 or 70208 or (>= 70251 and <= 70254) or
         71022 or 71023 or 71024 or 71047 or (>= 71075 and <= 71079) or 71086 or 71087 or 71091 or 71092 or (>= 100000 and <= 100002);
 
