@@ -35,7 +35,7 @@ public partial class PlayerEntity
     {
         if (RefuseInQuiz()) return default;
 
-        if (WhyNot(Activity.Sort) is not null || Bag.Sealed || Bag.AnyBusy || Bag.ItemList.Any(IsHeld))
+        if (WhyNot(Activity.Sort) is not null || Bag.Sealed || Bag.AnyBusy || Bag.ItemList.Any(IsHeldElsewhere)) // an elixir that is on is sorted with the rest
         {
             this.SendText(Texts.BagSort.Busy);
             return default;
