@@ -1534,7 +1534,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         this.SendText(Texts.Combat.SafeZone);
     }
 
-    private protected override bool MarksTheGiver(PlayerEntity giver) => _pvp.CanAttack(giver, this, out var marks) && marks;
+    private protected override (bool Allowed, bool Refused) AskAtTheGift(PlayerEntity giver)
+    {
+        var may = _pvp.CanAttack(giver, this);
+        return (may && !_pvp.IsFight(giver.Player.Id, Player.Id), !may);
+    }
 
     public override int Damage(IEntity? attacker, EDamageType damageType, int damage)
     {

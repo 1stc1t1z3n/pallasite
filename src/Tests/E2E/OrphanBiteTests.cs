@@ -117,6 +117,68 @@ public sealed class OrphanBiteTests
         await server.OnTheTickAsync(() => server.Player("Viagem").GetPoint(EPoint.EXPERIENCE).Should().BeGreaterThan(experience));
     }
 
+    [Fact]
+    public async Task AProtectionTakenAfterTheGift_DoesNotStopIt_WhileTheGiverIsElsewhereAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("marca1", "Marca1", ct);
+        await using var _bot = bot;
+        var (other, _) = await server.EnterGameAsync("marca2", "Marca2", ct);
+        await using var _other = other;
+        var (a, b) = ((PlayerEntity)server.Player("Marca1"), (PlayerEntity)server.Player("Marca2"));
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == b.Vid, TestServer.ConditionTimeout, ct);
+        var (x, y) = await ElsewhereAsync(server);
+        await server.OnTheTickAsync(() =>
+        {
+            (a.Player.Level, b.Player.Level) = (30, 30);
+            a.RefreshPvpMode();
+            b.RefreshPvpMode();
+            b.Mark(); // anybody may hit him
+            b.Health = 100;
+            b.StartDamageOverTime(EDamageType.FIRE, a, 200, 4, TimeSpan.FromSeconds(1)).Should().BeTrue();
+            a.Teleport(x, y);
+            b.Player.Level = 10; // now protected on the map of his kingdom
+            b.RefreshPvpMode();
+        });
+        await server.FollowWarpAsync("marca1", bot, "Marca1", ct);
+
+        await server.WaitOnTheTickAsync(() => b.Dead || !b.IsBurning, "the fire ran out or killed", ct);
+
+        await server.OnTheTickAsync(() => b.Dead.Should().BeTrue());
+    }
+
+    [Fact]
+    public async Task APoisonOrFireGivenToOneWhoWasProtected_NeverHurtsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("novato1", "Novato1", ct);
+        await using var _bot = bot;
+        var (other, _) = await server.EnterGameAsync("novato2", "Novato2", ct);
+        await using var _other = other;
+        var (a, b) = ((PlayerEntity)server.Player("Novato1"), (PlayerEntity)server.Player("Novato2"));
+        await server.OnTheTickAsync(() =>
+        {
+            (a.Player.Level, b.Player.Level) = (30, 10);
+            a.RefreshPvpMode();
+            b.RefreshPvpMode();
+        });
+        await bot.ChatAsync("/pkmode 2", ct);
+        await bot.WaitForAsync<CharacterUpdate>(u => u.Vid == a.Vid && u.PvpMode == EPvpMode.FREE, TestServer.ConditionTimeout, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            b.Health = 100;
+            b.StartDamageOverTime(EDamageType.FIRE, a, 40, 3, TimeSpan.FromSeconds(1)).Should().BeTrue();
+            b.Player.Level = 30; // no longer protected
+            b.RefreshPvpMode();
+        });
+        await server.WaitOnTheTickAsync(() => !b.IsBurning, "the fire ran out", ct);
+
+        await server.OnTheTickAsync(() => (b.Dead, b.Health >= 100).Should().Be((false, true)));
+    }
+
     [Theory]
     [InlineData("fogo", false)]
     [InlineData("duelo", true)]
@@ -161,6 +223,11 @@ public sealed class OrphanBiteTests
         await server.FollowWarpAsync(name + "1", bot, name + "1", ct);
 
         await server.WaitOnTheTickAsync(() => b.Dead || !b.IsBurning, "the fire ran out or killed", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var there = (PlayerEntity)server.Player(name + "1");
+            (there.LastFightAt, there.ReviveProtected).Should().Be((null, false), "a tick from another map renews nothing of his");
+        });
 
         await server.OnTheTickAsync(() =>
         {

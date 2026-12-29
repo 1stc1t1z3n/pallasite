@@ -22,17 +22,18 @@ public abstract partial class Entity
         public TimeSpan Interval;
         public IEntity? Source; // a monster, or the entity itself
         public uint? Giver; // another player, by his id: asked for at each bite, so a change of map keeps him and a gone entity is not held
-        public bool Marking; // the gift was a hit of his mode that marks him
+        public bool Allowed; // he might hit the victim when he gave it, and not by a duel: not asked again while he is on another map
+        public bool Refused; // he might not hit the victim when he gave it: it never hurts
     }
 
     /// <summary>
-    /// A bite whose giver is on another map and was allowed by his mode when he gave it: a mode is not kept over a change of map, and
-    /// that does not take the bite back
+    /// A bite whose giver is on another map and might hit the victim when he gave it: what has changed since (a mode, a party, a guild, a
+    /// protection) does not take the bite back
     /// </summary>
     private protected bool BitingAsGiven { get; private set; }
 
-    /// <summary>Whether a hit of <paramref name="giver"/> on this entity would be one of his mode that marks him (players only)</summary>
-    private protected virtual bool MarksTheGiver(PlayerEntity giver) => false;
+    /// <summary>What holds of a poison or a fire of <paramref name="giver"/> from the moment he gives it (players only)</summary>
+    private protected virtual (bool Allowed, bool Refused) AskAtTheGift(PlayerEntity giver) => default;
 
     /// <summary>What a victim is immune to (the original's immune flags of its prototype or its points)</summary>
     internal const uint ImmuneStun = 1 << 0, ImmuneSlow = 1 << 1, ImmuneFall = 1 << 2, ImmuneTerror = 1 << 5;
@@ -117,8 +118,8 @@ public abstract partial class Entity
 
         StatusStarted();
         var giver = source is PlayerEntity player && player != this ? player.Player.Id : (uint?)null;
-        dot = new DamageOverTime { Left = ticks, Amount = amount, Wait = TimeSpan.Zero, Interval = interval, Source = giver is null ? source : null, Giver = giver,
-            Marking = giver is not null && MarksTheGiver((PlayerEntity)source) };
+        dot = new DamageOverTime { Left = ticks, Amount = amount, Wait = TimeSpan.Zero, Interval = interval, Source = giver is null ? source : null, Giver = giver };
+        if (giver is not null) (dot.Allowed, dot.Refused) = AskAtTheGift((PlayerEntity)source);
         if (type == EDamageType.POISON && this is not PlayerEntity) PoisonedBefore = true;
         OnStatusStarted(type, (int)Math.Ceiling((ticks - 1) * interval.TotalSeconds) + 1);
         ShowStatus();
@@ -212,6 +213,13 @@ public abstract partial class Entity
         // he is loading another map and is still the giver: the bites wait for him
         if (dot.Giver is { } loading && Map is Pallasite.Game.World.Map { World: Pallasite.Game.World.World world } && world.IsOnTheWay(loading)) return;
 
+        // on a war ground, what nobody is behind goes out on a player: it hurts no one, and costs no fall
+        if (this is PlayerEntity && Map is Pallasite.Game.World.Map { ForWar: true } or Pallasite.Game.World.Map { ForGuildWar: true } && GiverOf(in dot) is null)
+        {
+            dot = default;
+            return;
+        }
+
         dot.Wait -= delta;
         // a long tick may owe more than one: they all come, in order
         while (dot.Left > 0 && dot.Wait <= TimeSpan.Zero && !Dead)
@@ -222,8 +230,8 @@ public abstract partial class Entity
             if (dot.Left == 0) (dot.Source, dot.Giver) = (null, null);
             // poison never kills: its last blow leaves 1 life (burning does kill)
             var amount = type == EDamageType.POISON ? (int)Math.Min(dot.Amount, Math.Max(0, Health - 1)) : dot.Amount;
-            if (amount <= 0 && type == EDamageType.POISON) continue;
-            BitingAsGiven = dot.Marking && source is PlayerEntity && source.Map != Map;
+            if (dot.Refused || amount <= 0 && type == EDamageType.POISON) continue;
+            BitingAsGiven = dot.Allowed && source is PlayerEntity && source.Map != Map;
             Damage(source, type, amount);
             BitingAsGiven = false;
         }

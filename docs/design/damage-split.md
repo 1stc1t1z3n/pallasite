@@ -83,8 +83,10 @@ level) stays, on each receiver.
 The damage over time is the only damage that can outlast its giver's presence. Fire is only ever damage over time, and no monster of ours gives one today; a player killed by the fire of a monster would lose no experience, items or alignment. Our choice, no public source.
 
 - One road for all damage: a tick with nobody behind it passes every gate a tick with a living giver passes (safe zone, a boss held up by others, a vein, a campfire, the thresholds of a boss, the calls of a stone).
-- **The giver is on another map or in a copy:** he is still the giver. While he loads that map the ticks wait for him (at most 60 s). A mode is not kept over a change of map, so a tick that his mode allowed when he gave it stays allowed. A duel he left, a match and a war are judged at each tick as for any hit.
-- **The giver has left the game:** nobody is behind the ticks. A monster killed by one pays those who hurt it by the tally, as any kill (experience, quest, counters of a dungeon, drops); if nobody of the tally is there, the drops fall free. It may stand again as after any kill. A player killed by one loses no experience, items or alignment, and it is nobody's kill. In a match such a tick does nothing.
+- **The giver is on another map or in a copy:** he is still the giver, and the ticks renew neither his fight clock nor anything of his protection. While he loads that map the ticks wait for him (at most 60 s). What was allowed when he gave it is not asked again while he is elsewhere: a mode, a party, a guild or a protection taken afterwards do not stop it. A duel he left, a match and a war are judged at each tick as for any hit. A tick given to one he might not hit, such as a player protected below level 15, never hurts, also later.
+- **The giver has left the game:** nobody is behind the ticks. A monster killed by one pays those who hurt it by the tally, as any kill (experience, quest, counters of a dungeon, drops); if nobody of the tally is there, the drops fall free. It may stand again as after any kill. A player killed by one loses no experience, items or alignment, and it is nobody's kill. Such a tick on a player asks only for a match and a safe zone (no level, mode, party or guild): in a match it does nothing.
+- **On a war ground** (the kingdom war and the copy of a guild war) a tick with nobody behind it does nothing to a player and goes out.
+- **Round two of the kingdom war:** a monster killed by a tick with nobody of its tally there scores for the kingdom of the player who left.
 
 ## Worked table
 

@@ -874,7 +874,8 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
-        if (attacker is PlayerEntity striker)
+        // a tick whose giver is on another map renews nothing of his: not the fight that holds him at a way out, nor the end of his protection
+        if (attacker is PlayerEntity striker && striker.Map == Map)
         {
             striker.NoteFight();
             striker.EndReviveProtection(); // his own hit, also one that was blocked
@@ -892,9 +893,10 @@ public abstract partial class Entity : IEntity
         var clock = attacker is PlayerEntity clockOf ? clockOf.HitClock : (this as PlayerEntity)?.HitClock ?? default;
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
         {
-            pvpHitter.NotePlayerFight();
+            var there = pvpHitter.Map == Map; // as above
+            if (there) pvpHitter.NotePlayerFight();
             pvpStruck.NotePlayerFight();
-            pvpHitter.NotePvpHit(clock);
+            if (there) pvpHitter.NotePvpHit(clock);
             pvpStruck.NotePvpHit(clock);
         }
 
