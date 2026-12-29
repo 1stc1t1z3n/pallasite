@@ -797,7 +797,9 @@ public abstract class Quest : IQuest
         {
             var proto = player.ItemManager.GetItem(spec.Vnum) ??
                         throw new ArgumentException($"The reward has an item that does not exist: {spec.Vnum}");
-            items.Add(player.ItemManager.CreateItem(proto, spec.Count));
+            var item = player.ItemManager.CreateItem(proto, spec.Count);
+            (player as PlayerEntity)?.Creation?.Draw(proto, item);
+            items.Add(item);
         }
 
         // One grant (PlayerEntity.GrantAsync): the items staged in memory first (the biggest first, the stacks of their kind first), then one

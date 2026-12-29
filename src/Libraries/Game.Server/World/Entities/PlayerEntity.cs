@@ -482,6 +482,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 #pragma warning restore CA5394
         Connection = connection;
         _itemManager = itemManager;
+        Creation = serviceProvider.GetService<CreationBonuses>();
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
         _special = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Special ?? new SpecialItemsOptions();

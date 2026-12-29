@@ -8,6 +8,7 @@ using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.Commands;
 
@@ -18,10 +19,12 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
     private readonly IItemRepository _itemRepository;
     private readonly ISkillManager _skillManager;
     private readonly SkillsOptions _skillsOptions;
+    private readonly CreationBonuses _creation;
 
     public ItemCommand(IItemManager itemManager, IItemRepository itemRepository, ISkillManager skillManager,
-        IOptions<GameOptions> gameOptions)
+        IOptions<GameOptions> gameOptions, CreationBonuses creation)
     {
+        _creation = creation;
         _itemManager = itemManager;
         _itemRepository = itemRepository;
         _skillManager = skillManager;
@@ -70,6 +73,7 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
         }
 
         var instance = _itemManager.CreateItem(item, context.Arguments.Count);
+        _creation.Draw(item, instance);
         instance.PlayerId = context.Player.Player.Id;
         if (!await PlayerEntity.GiveAsync(context.Player, instance))
         {

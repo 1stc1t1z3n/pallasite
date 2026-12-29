@@ -21,6 +21,7 @@ public class MonsterItemGroup : MonsterDropContainer
     {
         public uint ItemProtoId { get; init; }
         public uint Amount { get; init; }
+        /// <summary>The last column of the line: the chance, in percent, that the item comes with bonuses</summary>
         public uint Chance { get; set; }
     }
 
