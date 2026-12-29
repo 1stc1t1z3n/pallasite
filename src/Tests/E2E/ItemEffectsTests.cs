@@ -45,13 +45,14 @@ public sealed class ItemEffectsTests
             var potion = await GiveAsync(server, bot, player, TestServer.ExperiencePotion, ct);
             await bot.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
             await bot.WaitForAsync<AffectAdd>(a => a.Type == 510 && a.PointApplyOn == (byte)EPoint.MALL_EXP_BONUS, HeadlessClient.DefaultTimeout, ct);
+            // the row goes out inside the write unit, the item leaves after the commit
+            await server.WaitOnTheTickAsync(() => !player.Inventory.Items.Any(i => i.ItemId == TestServer.StrengthFood || i.ItemId == TestServer.ExperiencePotion), "both used up", ct);
 
             await server.OnTheTickAsync(() =>
             {
                 player.GetPoint(EPoint.ST).Should().Be(before + 10, "the food counts in the strength");
                 player.GetPoint(EPoint.MALL_EXP_BONUS).Should().Be(50);
                 player.ScaleExperience(100).Should().Be(150, "50 % more experience from a kill");
-                player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.StrengthFood || i.ItemId == TestServer.ExperiencePotion, "both used up");
             });
         }
 
@@ -113,11 +114,8 @@ public sealed class ItemEffectsTests
         await bot.SendAsync(new ItemUse { Window = set.Window, Position = set.Position }, ct);
 
         await bot.WaitForAsync<AffectAdd>(a => a.ApplyValue == value, HeadlessClient.DefaultTimeout, ct);
-        await server.OnTheTickAsync(() =>
-        {
-            player.GetAffectBonus(apply).Should().Be(value);
-            player.Inventory.Items.Should().NotContain(i => i.ItemId == item);
-        });
+        await server.WaitOnTheTickAsync(() => player.Inventory.Items.All(i => i.ItemId != item), "used up", ct);
+        await server.OnTheTickAsync(() => player.GetAffectBonus(apply).Should().Be(value));
     }
 
     [Fact]
@@ -187,8 +185,9 @@ public sealed class ItemEffectsTests
 
         await bot.SendAsync(drag, ct);
 
-        await server.WaitOnTheTickAsync(() => sword.Sockets[1] == 1, "cleaned", ct);
-        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.StoneHandbook));
+        // the book is the last to go: the socket opens inside the write unit, the book leaves after the commit
+        await server.WaitOnTheTickAsync(() => player.Inventory.Items.All(i => i.ItemId != TestServer.StoneHandbook), "used up", ct);
+        await server.OnTheTickAsync(() => sword.Sockets[1].Should().Be(1));
         await GiveAsync(server, bot, player, TestServer.StoneHandbook, ct);
         await bot.SendAsync(drag, ct);
         await bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Não há nenhuma pedra partida", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
