@@ -98,6 +98,8 @@ public sealed class MarriageWeddingTests
         public async Task ArriveAsync(CancellationToken ct)
         {
             await Task.WhenAll(server.FollowWarpAsync(NameA.ToLowerInvariant(), A, NameA, ct), server.FollowWarpAsync(NameB.ToLowerInvariant(), B, NameB, ct));
+            // the pair of who enters is read off the tick: it is there a moment after the entry
+            if ((await RowsAsync(server)).Exists(x => x.LowPlayerId == PA.Player.Id || x.HighPlayerId == PA.Player.Id)) await UntilAsync(server, () => PA.Marriage is not null && PB.Marriage is not null, "both read the pair", ct);
         }
     }
 
@@ -157,7 +159,8 @@ public sealed class MarriageWeddingTests
         uint vid = 0;
         await UntilAsync(server, () =>
         {
-            vid = server.Services.GetRequiredService<MarriageService>().WeddingOf(player.Marriage!.RowId)?.Planner?.Vid ?? 0;
+            // the pair of who enters is read off the tick: it is there a moment after the entry
+            vid = player.Marriage is { } pair ? server.Services.GetRequiredService<MarriageService>().WeddingOf(pair.RowId)?.Planner?.Vid ?? 0 : 0;
             return vid != 0 && player.Map?.GetEntity(vid) is not null;
         }, "the Planner beside the couple", ct: TestContext.Current.CancellationToken);
         return vid;
@@ -226,6 +229,7 @@ public sealed class MarriageWeddingTests
     /// <summary>Back to the Old Lady and into the hall that is still open</summary>
     private static async Task GoBackAsync(TestServer server, HeadlessClient bot, string name, MonsterEntity oldLady, CancellationToken ct)
     {
+        await UntilAsync(server, () => ((PlayerEntity)server.Player(name)).Marriage is not null, "the pair of who entered is read", ct);
         await bot.SendAsync(new ClickNpc { Vid = oldLady.Vid }, ct);
         await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.EngagedHello), StringComparison.Ordinal), Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);

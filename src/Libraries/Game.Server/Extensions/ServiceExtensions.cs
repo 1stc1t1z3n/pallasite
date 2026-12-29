@@ -255,6 +255,7 @@ public static class ServiceExtensions
         services.AddSingleton(provider => new Pallasite.Game.Quest.DailyReset(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Quests));
         services.AddSingleton<Pallasite.Game.Quest.QuestTimers>();
         services.AddSingleton<SimulationThread>();
+        services.AddSingleton<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor, Database.DatabaseOffTheTick>(); // SQLite must not hold the tick
         services.AddSingleton<Features.GameEvents>();
         services.AddSingleton<Features.FeatureHost>();
         services.AddSingleton<IGameTimers, Features.GameTimers>();
