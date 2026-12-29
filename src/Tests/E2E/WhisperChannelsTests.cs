@@ -206,6 +206,29 @@ public sealed class WhisperChannelsTests : IAsyncLifetime
         All(hidden).Should().HaveCount(4);
     }
 
+    // docs/design/guild-war-maps.md section 6: only the people on the war's map are closed to him, and nobody there is on another process
+    [Fact]
+    public async Task WhoWatchesAWar_IsWrittenToAndWritesAcrossChannelsAsync()
+    {
+        var (a, _) = await EnterAsync(_one, "Ana");
+        var (watcher, pw) = await EnterAsync(_two, "Vigia");
+        await _two.OnTheTickAsync(() =>
+        {
+            pw.ArriveToWatchWar(); // as his arrival on a war's copy marks him
+            pw.WarWatching.Should().BeTrue();
+        });
+
+        await WhisperAsync(a, "Vigia", "como vai");
+        Is(await NextAsync(watcher), WhisperType.CHAT, "Ana", "como vai");
+        await WhisperAsync(watcher, "Ana", "renhido");
+        Is(await NextAsync(a), WhisperType.CHAT, "Vigia", "renhido");
+
+        await a.SyncAsync(TestContext.Current.CancellationToken);
+        await watcher.SyncAsync(TestContext.Current.CancellationToken);
+        All(a).Should().ContainSingle("no answer beside the line");
+        All(watcher).Should().ContainSingle();
+    }
+
     [Fact]
     public async Task AnItemInTheText_TakesAPrism_OnlyWhenItGoesAsync()
     {

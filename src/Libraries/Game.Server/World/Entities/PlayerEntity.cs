@@ -1015,6 +1015,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (Connection is not GameConnection game) return;
         _arrivesMounted = ArrivedByWarp && game.WarpArrival!.Value.Riding;
+        _arrivesWithLoss = ArrivedByWarp ? game.WarpArrival!.Value.Loss : null;
         game.WarpArrival = null;
     }
 
@@ -1435,6 +1436,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>A monster killed this character and the experience it takes has not been settled yet: it is, when he restarts on the spot or leaves the game dead</summary>
     private bool _lossDue;
 
+    /// <summary>What the death settled at a warp has to say where he arrives (<see cref="TellLoss"/>)</summary>
+    private long? _lossOnTheWay;
+
+    /// <summary>The same, brought by the warp that ends at this entry</summary>
+    private long? _arrivesWithLoss;
+
+    /// <summary>The words of a settled death: the experience it took, 0 for none, -1 for a loss the affect spared</summary>
+    private void TellLoss(long lost)
+    {
+        if (lost > 0) this.SendText(Texts.Combat.DeathLost, lost);
+        else this.SendText(lost == 0 ? Texts.Combat.DeathNothingLost : Texts.Combat.DeathProtected);
+    }
+
     /// <summary>A death now could take experience: the rule is on, the level is one that loses, there is a next level and the share is not 0 (the draw is not asked)</summary>
     private bool DeathMayCost()
     {
@@ -1471,21 +1485,28 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (lost > 0 && settings.Halves(HasUniqueItemEquipped, _special.ClassicItems)) lost /= 2; // after the cap; the text and the loss are this number
         if (lost == 0)
         {
-            if (tell) this.SendText(Texts.Combat.DeathNothingLost);
+            if (tell) TellLoss(0);
+            else _lossOnTheWay = 0;
             return;
         }
 
         // the effect is used up only by a loss it spares
         if (RemoveAffects(NoDeathLossAffect))
         {
-            if (tell) this.SendText(Texts.Combat.DeathProtected);
+            if (tell) TellLoss(-1);
+            else _lossOnTheWay = -1;
             return;
         }
 
         AddPoint(EPoint.EXPERIENCE, -(int)Math.Min(lost, int.MaxValue));
-        if (!tell) return;
+        if (!tell)
+        {
+            _lossOnTheWay = lost;
+            return;
+        }
+
         this.SendPointChange(EPoint.EXPERIENCE, (long)GetPoint(EPoint.EXPERIENCE) - before);
-        this.SendText(Texts.Combat.DeathLost, lost);
+        TellLoss(lost);
     }
 
     /// <summary>
@@ -1883,7 +1904,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
             if (!ConnectionClosed)
             {
-                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, StaffWatching);
+                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, StaffWatching, _lossOnTheWay);
                 if (!ConnectionClosed)
                 {
                     Connection.Send(packet);
@@ -5698,6 +5719,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             _arrivesMounted = false;
             GetOnHorse(anywhere: true); // every refusal of a mount still holds: refused, he stands on foot
+        }
+
+        if (_arrivesWithLoss is { } taken)
+        {
+            _arrivesWithLoss = null;
+            TellLoss(taken);
         }
 
         // after a load only, with or without affects: the maximum is final now (the passives came with the skills)
