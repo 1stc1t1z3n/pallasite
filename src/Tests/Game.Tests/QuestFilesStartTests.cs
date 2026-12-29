@@ -52,6 +52,24 @@ public sealed class QuestFilesStartTests : IDisposable
         log.Messages.Where(l => l.Contains("Game:Quests:Off", StringComparison.Ordinal)).Should().ContainSingle().Which.Should().Contain("'q_onne'");
     }
 
+    [Fact]
+    public async Task MoreThanAHundredWarnings_DoNotStopTheStart()
+    {
+        // each begins on a person who has a shop: one warning a quest
+        for (var i = 0; i <= Pallasite.Game.Content.ContentReport.MaxFaults; i++)
+            await WriteAsync($"q_{i}.quest", Script.Replace("q_one", $"q_{i}", StringComparison.Ordinal).Replace("npc boss = 20355", "npc boss = 20001", StringComparison.Ordinal));
+        using var files = new PhysicalFileProvider(_root);
+        var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.INpcShopProvider>(new Shops()).BuildServiceProvider();
+        var log = new ListLogger<QuestManager>();
+        var manager = new QuestManager(services, log);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+
+        manager.ValidateDefinitions();
+
+        manager.FileQuestCount.Should().Be(Pallasite.Game.Content.ContentReport.MaxFaults + 1);
+        log.Messages.Should().Contain(l => l.Contains("more than 100 warnings", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]
