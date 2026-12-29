@@ -280,6 +280,17 @@ public abstract class RedisStoreContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TimeToLiveAsync_IsWhatIsLeft_AndNullWithoutOneAsync()
+    {
+        await Store.SetAsync("ttl:one", "v", TimeSpan.FromSeconds(30));
+        await Store.SetAsync("ttl:none", "v");
+
+        (await Store.TimeToLiveAsync("ttl:one")).Should().BeGreaterThan(TimeSpan.FromSeconds(20)).And.BeLessThanOrEqualTo(TimeSpan.FromSeconds(30));
+        (await Store.TimeToLiveAsync("ttl:none")).Should().BeNull();
+        (await Store.TimeToLiveAsync("ttl:absent")).Should().BeNull();
+    }
+
+    [Fact]
     public async Task ExpiredKey_IsGoneAsync()
     {
         await Store.SetAsync("k", "v");

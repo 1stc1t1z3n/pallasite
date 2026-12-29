@@ -133,7 +133,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
             {
                 await x.LoadAsync(stoppingToken);
             }
-            catch (Exception e) when (e is not FatalLoadException)
+            catch (Exception e) when (e is not FatalLoadException && !stoppingToken.IsCancellationRequested) // a stop ends a load that waits
             {
                 _logger.LogError(e,
                     "Loadable {Name} failed to load. This may or may not be an error. Please review it's error message",

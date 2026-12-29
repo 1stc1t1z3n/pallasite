@@ -113,14 +113,79 @@ public sealed class ChannelTests
 #pragma warning disable CA2012 // NSubstitute: the value to give back, not a call to consume
         cache.SetIfAbsentAsync("ch2:owner:a1", Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(new ValueTask<bool>(true), new ValueTask<bool>(false));
 #pragma warning restore CA2012
-        using var first = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance);
-        using var second = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance);
+        using var first = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance, TimeSpan.FromMilliseconds(400));
+        using var second = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance, TimeSpan.FromMilliseconds(400));
 
         await first.ClaimAsync(channel, "a1");
         var act = () => second.ClaimAsync(channel, "a1");
 
         (await act.Should().ThrowAsync<FatalLoadException>()).WithMessage("*channel 2 holds the map a1*");
         channel.OwnerKey("a1").Should().Be("ch2:owner:a1");
+    }
+
+    /// <summary>A cache that keeps: what the claims ask of it goes to the in-memory store</summary>
+    private static Pallasite.API.ICacheManager Cache(Pallasite.Caching.InMemory.InMemoryRedisStore store)
+    {
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+#pragma warning disable CA2012 // NSubstitute: the value to give back, not a call to consume
+        cache.SetIfAbsentAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(c => store.SetIfAbsentAsync(c.ArgAt<string>(0), c.ArgAt<object>(1), c.ArgAt<TimeSpan>(2)));
+        cache.TimeToLiveAsync(Arg.Any<string>()).Returns(c => store.TimeToLiveAsync(c.ArgAt<string>(0)));
+#pragma warning restore CA2012
+        return cache;
+    }
+
+    [Fact]
+    public async Task TheClaimOfADeadProcess_IsWaitedOut_WithOneLineAtTheStartAndOneAtTheEndAsync()
+    {
+        var store = new Pallasite.Caching.InMemory.InMemoryRedisStore();
+        var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), null);
+        await store.SetAsync(channel.OwnerKey("a1"), "dead", TimeSpan.FromSeconds(1));
+        var log = new ListLogger<MapClaims>();
+        using var claims = new MapClaims(Cache(store), log, TimeSpan.FromSeconds(2));
+
+        await claims.ClaimAsync(channel, "a1");
+
+        (await store.GetAsync<string>(channel.OwnerKey("a1"))).Should().NotBe("dead");
+        log.Messages.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task TheClaimOfALivingProcess_IsRefusedAsSoonAsItIsRenewedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = new Pallasite.Caching.InMemory.InMemoryRedisStore();
+        var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), null);
+        var ttl = TimeSpan.FromSeconds(30);
+        await store.SetAsync(channel.OwnerKey("a1"), "alive", ttl);
+        using var claims = new MapClaims(Cache(store), new ListLogger<MapClaims>(), ttl);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+
+        var claim = claims.ClaimAsync(channel, "a1");
+        await Task.Delay(1_500, ct);
+        claim.IsCompleted.Should().BeFalse();
+        await store.ExpireAsync(channel.OwnerKey("a1"), ttl);
+
+#pragma warning disable VSTHRD003 // started above, to act while it waits
+        (await FluentActions.Awaiting(() => claim).Should().ThrowAsync<FatalLoadException>()).WithMessage("*channel 2 holds the map a1*");
+#pragma warning restore VSTHRD003
+        waited.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task AStopWhileAClaimIsWaitedFor_EndsTheWaitAsync()
+    {
+        var store = new Pallasite.Caching.InMemory.InMemoryRedisStore();
+        var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), null);
+        await store.SetAsync(channel.OwnerKey("a1"), "dead", TimeSpan.FromSeconds(30));
+        using var stopping = new CancellationTokenSource(500);
+        var host = Substitute.For<Microsoft.Extensions.Hosting.IHostApplicationLifetime>();
+        host.ApplicationStopping.Returns(stopping.Token);
+        using var claims = new MapClaims(Cache(store), new ListLogger<MapClaims>(), null, host);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+
+        await FluentActions.Awaiting(() => claims.ClaimAsync(channel, "a1")).Should().ThrowAsync<OperationCanceledException>();
+
+        waited.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
