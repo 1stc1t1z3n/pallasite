@@ -402,7 +402,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
             await TalkAsync(bot, npc, ct, 0, 0);
             await bot.WaitForAsync<GuildCreateRequest>(null, HeadlessClient.DefaultTimeout, ct);
             await NameAsync(bot, "Recusada", ct);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(Server.World.GetPlayer("Recusado") is null), "the refused session ended", ct);
+            await Server.WaitOnTheTickAsync(() => Server.World.GetPlayer("Recusado") is null, "the refused session ended", ct);
         }
         finally
         {

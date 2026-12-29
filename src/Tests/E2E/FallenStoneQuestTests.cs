@@ -173,7 +173,7 @@ public sealed class FallenStoneQuestTests
         if (mate == Mate.Offline)
         {
             await bBot.DisposeAsync();
-            await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Beta") is null), "Beta left", ct);
+            await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Beta") is null, "Beta left", ct);
         }
 
         await server.OnTheTickAsync(() =>

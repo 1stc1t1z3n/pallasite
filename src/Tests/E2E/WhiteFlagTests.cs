@@ -47,14 +47,14 @@ public sealed class WhiteFlagTests
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 300, player.PositionY); // it does not attack first
         await a.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
         await server.OnTheTickAsync(() => dog.Damage(player, EDamageType.NORMAL, 1));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == player), "the dog goes after him", ct);
+        await server.WaitOnTheTickAsync(() => dog.Target == player, "the dog goes after him", ct);
         var use = await FlagAsync(server, a, player, ct);
         await server.GiveItemAsync(player, TestServer.WhiteFlag);
 
         await a.SendAsync(use, ct);
 
         await b.WaitForAsync<RemoveCharacter>(r => r.Vid == player.Vid, Timeout, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != player), "the dog lets him go", ct);
+        await server.WaitOnTheTickAsync(() => dog.Target != player, "the dog lets him go", ct);
         await TestServer.WaitUntilAsync(async () => await StateAsync(server, player) == (true, 1), "one of the two flags is spent", ct); // after its write
 
         // his own hit shows him; the dog, which he has not hit again, is left out of it
@@ -92,7 +92,7 @@ public sealed class WhiteFlagTests
         await first.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Items.EffectAlreadyActive.Format(player.Language), Timeout, ct);
         await TestServer.WaitUntilAsync(async () => (await StateAsync(server, player)).Flags == 1, "one is spent", ct);
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Duas") is null), "saved and gone", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Duas") is null, "saved and gone", ct);
         var (bot, again) = await EnterAsync(server, "Duas", ct);
         await using var _bot = bot;
 

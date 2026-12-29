@@ -49,6 +49,6 @@ public sealed class ReviveProtectionTests
 
         await bot.AttackAsync(dog.Vid, ct);
         await server.WaitOnTheTickAsync(() => !player.ReviveProtected, "his hit ends it", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == player), "the dog takes him", ct);
+        await server.WaitOnTheTickAsync(() => dog.Target == player, "the dog takes him", ct);
     }
 }

@@ -80,8 +80,8 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         // what the database has: both log out and back in
         await seller.DisposeAsync();
         await buyer.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Vendedor1") is null &&
-                                                              server.World.GetPlayer("Comprador1") is null),
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Vendedor1") is null &&
+                                                              server.World.GetPlayer("Comprador1") is null,
             "both left the world", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (s2, ps2) = await EnterAsync("Vendedor1", ct);
@@ -114,7 +114,7 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await seller.DisposeAsync();
 
         await buyer.WaitForAsync<ShopEnd>(null, Timeout, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Vendedor2") is null), "left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Vendedor2") is null, "left", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (again, back) = await EnterAsync("Vendedor2", ct);
         await using var _ = again;

@@ -177,7 +177,7 @@ public sealed class CampfireRulesTests
 
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWORD_SPIN, TargetVid = 0 }, ct); // the area covers the fire and the dog
         await bot.SendAsync(new Attack { Vid = dog.Vid, SkillMotion = ESkill.SWORD_SPIN }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Health < (int)dog.Proto.Hp), "the area hurt the dog: the hits work", ct);
+        await server.WaitOnTheTickAsync(() => dog.Health < (int)dog.Proto.Hp, "the area hurt the dog: the hits work", ct);
         await bot.SyncAsync(ct);
         fire.Health.Should().Be(health, "the area");
         await Task.Delay(1500, ct);

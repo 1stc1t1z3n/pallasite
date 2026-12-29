@@ -186,7 +186,7 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
         await bot.SyncAsync(ct);
         dog.Health.Should().Be((int)dog.Proto.Hp);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Dead || dog.Health < (int)dog.Proto.Hp),
+        await server.WaitOnTheTickAsync(() => dog.Dead || dog.Health < (int)dog.Proto.Hp,
             "the Muyeong struck", ct);
         await server.OnTheTickAsync(() => player.AffectsToSave().Should().NotContain(a => a.Type == (uint)ESkill.FLAME_SPIRIT));
 

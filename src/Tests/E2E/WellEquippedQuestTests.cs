@@ -202,7 +202,7 @@ public sealed class WellEquippedQuestTests
         });
         if (holds) await server.GiveItemAsync(before.Player, Helmet);
         await before.Bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Gravado") is null), "the logout", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Gravado") is null, "the logout", ct);
         var s = await EnterAsync(server, "Gravado", finishedM1: true, ct);
         await using var _ = s.Bot;
         s.Quest.Should().NotBeSameAs(before.Quest);
@@ -274,7 +274,7 @@ public sealed class WellEquippedQuestTests
     private static async Task<Scene> AgainAsync(TestServer server, Scene before, string name, CancellationToken ct)
     {
         await before.Bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer(name) is null), "the logout", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer(name) is null, "the logout", ct);
         return await EnterAsync(server, name, finishedM1: true, ct);
     }
 

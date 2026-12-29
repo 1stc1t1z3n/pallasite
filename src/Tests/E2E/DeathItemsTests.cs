@@ -137,7 +137,7 @@ public sealed class DeathItemsTests
 
         await DieAsync(server, player, dog);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Recusa") is null), "the session ends", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Recusa") is null, "the session ends", ct);
         bot.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().BeEmpty();
         await bot.DisposeAsync();
         var (back, _) = await server.EnterGameAsync("recusa", "Recusa", ct);

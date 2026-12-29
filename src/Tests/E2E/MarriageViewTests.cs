@@ -45,7 +45,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
 
         // the view is read when a character enters: Ana comes in again
         await ana.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Noiva1") is null), "Noiva1 left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Noiva1") is null, "Noiva1 left", ct);
         var (again, _) = await server.EnterGameAsync("noiva1", "Noiva1", ct);
         await using var ___ = again;
         var marriages = server.Services.GetRequiredService<MarriageService>();
@@ -63,7 +63,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
 
         // the partner leaves: nobody is found, and nothing of him is held
         await rui.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Noivo1") is null), "Noivo1 left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Noivo1") is null, "Noivo1 left", ct);
         await server.OnTheTickAsync(() => marriages.OnlinePartnerOf(Pl("Noiva1")).Should().BeNull());
     }
 
@@ -81,7 +81,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         var (rui, _) = await server.EnterGameAsync("viuvo2", "Viuvo2", ct);
         await PairAsync(gone.Character.Id, Pl("Viuvo2").Player.Id);
         await rui.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Viuvo2") is null), "Viuvo2 left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Viuvo2") is null, "Viuvo2 left", ct);
         var (back, _) = await server.EnterGameAsync("viuvo2", "Viuvo2", ct);
         await using var _ = back;
         await server.WaitOnTheTickAsync(() => Pl("Viuvo2").Marriage is not null, "the view is set", ct);
@@ -138,13 +138,13 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         var player = Pl("Sozinho1");
         await PairAsync(Pl("Sozinha1").Player.Id, player.Player.Id);
         await rui.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Sozinho1") is null), "Sozinho1 left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Sozinho1") is null, "Sozinho1 left", ct);
         var (back, _) = await server.EnterGameAsync("sozinho1", "Sozinho1", ct);
         await using var ___ = back;
         await server.WaitOnTheTickAsync(() => Pl("Sozinho1").Marriage is not null, "the view is set", ct);
         var current = Pl("Sozinho1");
         await back.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Sozinho1") is null), "Sozinho1 left again", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Sozinho1") is null, "Sozinho1 left again", ct);
         await server.WaitOnTheTickAsync(() => current.Marriage is null, "the character who left lost his view", ct);
         player.Marriage.Should().BeNull("and the one before him never had it");
     }
@@ -169,7 +169,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
 
         (await marriages.AccountIsPairedAsync(account, ct)).Should().BeFalse("the pair went with its character");
         await ana.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Viuva1") is null), "Viuva1 left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Viuva1") is null, "Viuva1 left", ct);
         var (again, _) = await server.EnterGameAsync("viuva1", "Viuva1", ct);
         await using var ___ = again;
         await Task.Delay(300, ct);

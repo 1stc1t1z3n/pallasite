@@ -260,7 +260,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Map is not null), "the dog is on the map", ct);
+        await server.WaitOnTheTickAsync(() => dog.Map is not null, "the dog is on the map", ct);
         var before = dog.Health;
         for (var i = 0; i < 3; i++) await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
         await bot.SyncAsync(ct);

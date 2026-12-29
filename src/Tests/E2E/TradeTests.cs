@@ -102,8 +102,8 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         // what the database has: both log out and back in
         await a.DisposeAsync();
         await b.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Troca1") is null &&
-                                                              server.World.GetPlayer("Troca2") is null),
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Troca1") is null &&
+                                                              server.World.GetPlayer("Troca2") is null,
             "both left the world", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (a2, pa2) = await EnterAsync("Troca1", ct);

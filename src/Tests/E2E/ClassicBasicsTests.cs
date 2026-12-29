@@ -169,7 +169,7 @@ public sealed class ClassicBasicsTests
         await server.OnTheTickAsync(() => server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20));
 
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("PotionsCl") is null), "left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("PotionsCl") is null, "left", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (again, _) = await server.EnterGameAsync("potionscl", "PotionsCl", ct);
         await using var _ = again;
@@ -190,7 +190,7 @@ public sealed class ClassicBasicsTests
         var (first, _) = await server.EnterGameAsync("ligadocl", "LigadoCl", ct);
         await server.GiveItemAsync(server.Player("LigadoCl"), TestServer.NewcomerPotion);
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("LigadoCl") is null), "left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("LigadoCl") is null, "left", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (bot, _) = await server.EnterGameAsync("ligadocl", "LigadoCl", ct);
         await using var _ = bot;

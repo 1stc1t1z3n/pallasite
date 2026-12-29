@@ -200,7 +200,7 @@ public sealed class ArenaPointsTests
         }, "the first round", TimeSpan.FromSeconds(30), ct);
 
         await a.ChatAsync("/arena leave", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State is Pallasite.Game.Matches.MatchState.Ended or Pallasite.Game.Matches.MatchState.Closed), "the result", TimeSpan.FromSeconds(30), ct);
+        await server.WaitOnTheTickAsync(() => match.State is Pallasite.Game.Matches.MatchState.Ended or Pallasite.Game.Matches.MatchState.Closed, "the result", TimeSpan.FromSeconds(30), ct);
 
         // the write leaves the tick: read until it is there. The winner has the points of a win between equals (16), the other lost them
         var winner = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("1.016", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
@@ -238,7 +238,7 @@ public sealed class ArenaPointsTests
             return match.State == Pallasite.Game.Matches.MatchState.Round;
         }, "the first round", TimeSpan.FromSeconds(30), ct);
         await a.ChatAsync("/arena leave", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State is Pallasite.Game.Matches.MatchState.Ended or Pallasite.Game.Matches.MatchState.Closed), "the result", TimeSpan.FromSeconds(30), ct);
+        await server.WaitOnTheTickAsync(() => match.State is Pallasite.Game.Matches.MatchState.Ended or Pallasite.Game.Matches.MatchState.Closed, "the result", TimeSpan.FromSeconds(30), ct);
         await server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct);
         await a.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
         await b.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);

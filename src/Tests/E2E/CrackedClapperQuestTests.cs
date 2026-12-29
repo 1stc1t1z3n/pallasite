@@ -369,7 +369,7 @@ public sealed class CrackedClapperQuestTests
             before.Quest.State.SetFlag("claws", 3);
         });
         await before.Bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Badalo") is null), "the logout", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Badalo") is null, "the logout", ct);
 
         var s = await EnterAsync(server, ct);
         await using var bot = s.Bot;

@@ -46,7 +46,7 @@ public sealed class FriendsTests(TestServer server) : IClassFixture<TestServer>
         await ana.WaitForAsync<MessengerLogout>(m => m.Name == "Amigo2", Timeout, ct);
 
         // back: told again, and the list is the saved one, with who is online
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Amigo2") is null),
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Amigo2") is null,
             "the session of Amigo2 ended", ct);
         var (again, _) = await server.EnterGameAsync("amigo2", "Amigo2", ct);
         await using var ___ = again;
@@ -249,7 +249,7 @@ public sealed class FriendsFailedReadTests
         var (away, _) = await server.EnterGameAsync("amigo6", "Amigo6", ct);
         var awayId = server.Player("Amigo6").Player.Id;
         await away.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Amigo6") is null), "Amigo6 left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Amigo6") is null, "Amigo6 left", ct);
         var (first, _) = await server.EnterGameAsync("amiga5", "Amiga5", ct);
         var id = server.Player("Amiga5").Player.Id;
         await first.DisposeAsync();

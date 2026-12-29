@@ -256,7 +256,7 @@ public sealed class ArenaCopyTests
         });
         result.Started.Should().BeTrue($"{result.Why}");
         await Task.WhenAll(server.FollowWarpAsync("arena9", a, "Arena9", ct), server.FollowWarpAsync("arena10", b, "Arena10", ct));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the first round", TimeSpan.FromSeconds(30), ct);
+        await server.WaitOnTheTickAsync(() => match.State == MatchState.Round, "the first round", TimeSpan.FromSeconds(30), ct);
 
         // he walks away from the start point, then wins the round standing
         var vidA = server.Player("Arena9").Vid;
@@ -273,7 +273,7 @@ public sealed class ArenaCopyTests
         await server.WaitOnTheTickAsync(() => match.Round == 2, "the second round", TimeSpan.FromSeconds(30), ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(OwnSpawns() > spawnsBefore), "he is told where he stands", TimeSpan.FromSeconds(15), ct);
         a.Position.Should().Be((409600 + 80_000, 896000 + 80_000));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the second round begins", TimeSpan.FromSeconds(30), ct);
+        await server.WaitOnTheTickAsync(() => match.State == MatchState.Round, "the second round begins", TimeSpan.FromSeconds(30), ct);
         (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue("his first steps of the round are accepted: the client and the server agree on where he is");
         await a.SyncAsync(ct); // still connected
 
@@ -312,7 +312,7 @@ public sealed class ArenaCopyTests
         });
         result.Started.Should().BeTrue($"{result.Why}");
         await Task.WhenAll(server.FollowWarpAsync("arena11", a, "Arena11", ct), server.FollowWarpAsync("arena12", b, "Arena12", ct));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the first round", TimeSpan.FromSeconds(30), ct);
+        await server.WaitOnTheTickAsync(() => match.State == MatchState.Round, "the first round", TimeSpan.FromSeconds(30), ct);
         await server.OnTheTickAsync(() =>
         {
             var dead = (PlayerEntity)server.Player("Arena12");
@@ -370,23 +370,23 @@ public sealed class ArenaCopyTests
 
         if (when is "round" or "between rounds")
         {
-            await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the first round", TimeSpan.FromSeconds(30), ct);
+            await server.WaitOnTheTickAsync(() => match.State == MatchState.Round, "the first round", TimeSpan.FromSeconds(30), ct);
         }
 
         if (when == "between rounds")
         {
             var pb = (PlayerEntity)server.Player(nameB);
             await server.OnTheTickAsync(() => pb.Damage((PlayerEntity)server.Player(nameA), EDamageType.NORMAL, int.MaxValue));
-            await TestServer.WaitUntilAsync(() => Task.FromResult(match.Round == 2 && match.State == MatchState.Countdown), "between the rounds", TimeSpan.FromSeconds(40), ct);
+            await server.WaitOnTheTickAsync(() => match.Round == 2 && match.State == MatchState.Countdown, "between the rounds", TimeSpan.FromSeconds(40), ct);
         }
 
         await a.ChatAsync("/arena leave", ct);
 
         // the result is known at once (Ended); the copy closes a little later
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State is MatchState.Ended or MatchState.Closed), "the result", TimeSpan.FromSeconds(30), ct);
+        await server.WaitOnTheTickAsync(() => match.State is MatchState.Ended or MatchState.Closed, "the result", TimeSpan.FromSeconds(30), ct);
         await server.OnTheTickAsync(() => match.Left.Should().Contain(idA, "he gave it up"));
         match.Winner.Should().Be(1, "the one who gave up lost, the other won");
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Closed), "the match closed", TimeSpan.FromSeconds(60), ct);
+        await server.WaitOnTheTickAsync(() => match.State == MatchState.Closed, "the match closed", TimeSpan.FromSeconds(60), ct);
         // the exit: each who was in the copy follows his warp out
         await server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct);
         if (when != "waiting") await server.FollowWarpAsync(nameB.ToLowerInvariant(), b, nameB, ct);

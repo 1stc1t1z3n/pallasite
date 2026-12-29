@@ -612,7 +612,7 @@ public sealed class QuestScriptTests
         s.Of(Id).State.Name.Should().Be("look", "the same place does not count twice");
 
         await s.Bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Guioes") is null), "he left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Guioes") is null, "he left", ct);
         s = await EnterAsync(server, ct);
         await using var _ = s.Bot;
         s.Of(Id).State.Name.Should().Be("look");
@@ -1091,7 +1091,7 @@ public sealed class QuestScriptTests
         public async Task KillAsync(uint kind, int count)
         {
             var monsters = Enumerable.Range(0, count).Select(_ => Server.SpawnMonster(kind, Player.PositionX, Player.PositionY + 80)).ToList();
-            await TestServer.WaitUntilAsync(() => Task.FromResult(monsters.All(m => m.Map is not null)), "the monsters are on the map", Ct);
+            await Server.WaitOnTheTickAsync(() => monsters.All(m => m.Map is not null), "the monsters are on the map", Ct);
             await Server.OnTheTickAsync(() =>
             {
                 foreach (var monster in monsters) monster.Damage(Player, EDamageType.NORMAL, int.MaxValue);
@@ -1169,7 +1169,7 @@ public sealed class QuestScriptTests
         (await LettersAsync()).Should().Be(1, "it is refused and kept");
 
         await s.Bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Guioes") is null), "he is out", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Guioes") is null, "he is out", ct);
         s = await EnterAsync(server, ct);
         await using var _ = s.Bot;
         (s.Of(Id).State.Name, await LettersAsync()).Should().Be(("hunt", 1));

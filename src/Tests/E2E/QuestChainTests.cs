@@ -105,7 +105,7 @@ public sealed class QuestChainTests
 
         var oldWoman = server.SpawnGuard(TestServer.WildDog, player.PositionX + 9800, player.PositionY, OldWoman);
         var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX - 9800, player.PositionY, Smith);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(oldWoman.Map is not null && smith.Map is not null), "the far people are on the map", ct);
+        await server.WaitOnTheTickAsync(() => oldWoman.Map is not null && smith.Map is not null, "the far people are on the map", ct);
 
         var chain = new Chain(server, bot, mateBot, player, mate, who, friend, ct);
         await chain.StartAsync();
@@ -448,7 +448,7 @@ public sealed class QuestChainTests
         public async Task KillAsync(uint kind, int count)
         {
             var monsters = Enumerable.Range(0, count).Select(_ => server.SpawnMonster(kind, player.PositionX, player.PositionY + 80)).ToList();
-            await TestServer.WaitUntilAsync(() => Task.FromResult(monsters.All(m => m.Map is not null)), "the monsters are on the map", ct);
+            await server.WaitOnTheTickAsync(() => monsters.All(m => m.Map is not null), "the monsters are on the map", ct);
             await server.OnTheTickAsync(() =>
             {
                 foreach (var monster in monsters) monster.Damage(player, EDamageType.NORMAL, int.MaxValue);
@@ -494,7 +494,7 @@ public sealed class QuestChainTests
         public async Task FellTheStoneAsync()
         {
             var stone = server.SpawnMonster(Stone, player.PositionX + 100, player.PositionY);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(stone.Map is not null), "the stone is on the map", ct);
+            await server.WaitOnTheTickAsync(() => stone.Map is not null, "the stone is on the map", ct);
             await server.OnTheTickAsync(() =>
             {
                 stone.Damage(mate, EDamageType.NORMAL, (int)(stone.Health / 4)); // the mate takes part by hitting

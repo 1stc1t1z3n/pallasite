@@ -127,7 +127,7 @@ public sealed class PartyMatesTests
         var old = s.Guest;
 
         await s.GuestBot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(old.LeftTheGame), "the logout", ct);
+        await s.Server.WaitOnTheTickAsync(() => old.LeftTheGame, "the logout", ct);
         (await KillAsync(s, ct)).Should().Be(1, "he is away: the entity that left gets nothing");
 
         var (bot, _) = await s.Server.EnterGameAsync("mateguest", "MateGuest", ct);

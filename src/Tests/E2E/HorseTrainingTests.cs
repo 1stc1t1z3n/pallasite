@@ -567,7 +567,7 @@ public sealed class HorseTrainingTests
                 s.Quest.State.SetName(state);
             });
             await s.DisposeAsync();
-            await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Train11") is null), "he left", ct);
+            await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Train11") is null, "he left", ct);
             s = await EnterAsync(server, "Train11", horse, ct);
         }
 

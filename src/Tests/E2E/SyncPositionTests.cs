@@ -90,7 +90,7 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
         // more than 2500 units from where the server has the victim
         await cheater.SendAsync(new SyncPosition { Data = Element(victim.Vid, x + 2700, y) }, ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Batoteiro") is null),
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Batoteiro") is null,
             "the cheater was disconnected", ct);
         await server.OnTheTickAsync(() => (victim.PositionX, victim.PositionY).Should().Be((x, y)));
     }

@@ -98,7 +98,7 @@ public sealed class HairDyeTests
                 "CREATE TRIGGER refuse_hair BEFORE UPDATE ON Items BEGIN SELECT RAISE(ABORT, 'refused'); END;", ct);
 
         await UseAsync(bot, puttingOnAStyle ? style : bleach, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Recusa") is null), "the session ends", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Recusa") is null, "the session ends", ct);
 
         await bot.DisposeAsync();
         var (back, _) = await server.EnterGameAsync("recusa", "Recusa", ct);

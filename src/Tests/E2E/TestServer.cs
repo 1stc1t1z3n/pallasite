@@ -1122,7 +1122,7 @@ public sealed class TestServer : IAsyncLifetime
     {
         ArgumentNullException.ThrowIfNull(bot);
         var warp = await bot.FollowWarpAsync(timeout ?? HeadlessClient.DefaultTimeout, cancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(World.GetPlayer(characterName) is not null), "the character back in the world", cancellationToken);
+        await WaitOnTheTickAsync(() => World.GetPlayer(characterName) is not null, "the character back in the world", cancellationToken);
         _sessions[username] = (bot, (Connection)Player(characterName).Connection);
         return warp;
     }
