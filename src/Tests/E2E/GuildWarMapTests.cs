@@ -59,6 +59,7 @@ public sealed class GuildWarMapServer : IAsyncLifetime
                 o.Guild.WarMapsEnabled = true;
                 o.Guild.WarArenaMap = Arena;
                 o.Guild.WarFlagMap = FlagGround;
+                o.Guild.WarMapMaxCopies = 100; // the tests of the class leave their wars running on one server: never out of war grounds
                 o.Guild.WarMapReadySeconds = 1;
                 o.Guild.WarStartSeconds = 2;
                 (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (1, 1, 3); // every death by a monster would cost, off the war
@@ -201,17 +202,18 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         Options.WarMapsEnabled = true;
 
         // no copy to be had: the war is cancelled and both are told
+        var cap = Options.WarMapMaxCopies;
         Options.WarMapMaxCopies = 0;
         await ana.ChatAsync("/war ArenaB 1", ct);
         await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare && s.Type == 1, Timeout, ct);
         await cris.ChatAsync("/war ArenaA", ct);
-        var cancelled = Texts.War.MapCancelled.Format(Language.Pt, "ArenaA", "ArenaB");
+        var cancelled = Texts.War.NoGround.Format(Language.Pt, "ArenaA", "ArenaB");
         await SaysAsync(ana, cancelled, ct);
         await SaysAsync(cris, cancelled, ct);
         await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.End, Timeout, ct);
 
         // the same two may declare again at once, and this time there is a copy
-        Options.WarMapMaxCopies = 16;
+        Options.WarMapMaxCopies = cap;
         // the other tests of the class share the server, and their wars may still hold copies: only this war's are counted
         var others = new List<Map>();
         await Server.OnTheTickAsync(() => others = [.. World.Copies.Where(c => c.ForGuildWar)]);
@@ -354,11 +356,20 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         var (b, _) = await Server.EnterGameAsync(cris, cris, ct);
         await FoundAsync(Server.Player(ana), guildA);
         await FoundAsync(Server.Player(cris), guildB);
-        await a.ChatAsync($"/war {guildB} {type}", ct);
-        await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
-        await b.ChatAsync($"/war {guildA}", ct);
-        await a.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
-        await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        try
+        {
+            await a.ChatAsync($"/war {guildB} {type}", ct);
+            await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
+            await b.ChatAsync($"/war {guildA}", ct);
+            await a.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+            await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        }
+        catch (TimeoutException e)
+        {
+            // a refused or cancelled war only says so in a line of chat
+            throw new TimeoutException($"{e.Message}. {guildA} heard: {Said(a)}. {guildB} heard: {Said(b)}", e);
+        }
+
         var wars = Server.Services.GetRequiredService<GuildWarManager>();
         await Server.OnTheTickAsync(() => wars.Join(Server.Player(ana)));
         await Server.FollowWarpAsync(ana, a, ana, ct);
@@ -368,6 +379,9 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         await Server.OnTheTickAsync(() => war = wars.Wars.Single(w => w.NameA == guildA));
         return (a, b, war);
     }
+
+    private static string Said(HeadlessClient bot) =>
+        string.Join(" | ", bot.PacketLog.Select(x => x.Packet).OfType<ChatOutcoming>().Select(m => m.Message).TakeLast(6));
 
     private async Task KillAsync(HeadlessClient killer, string killerName, string victimName, CancellationToken ct)
     {

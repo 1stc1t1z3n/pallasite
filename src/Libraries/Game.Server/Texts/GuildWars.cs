@@ -115,6 +115,10 @@ public static partial class Texts
             "A guerra entre {0} e {1} foi cancelada.",
             "The war between {0} and {1} was cancelled.");
 
+        public static readonly Text NoGround = new("war.no-ground",
+            "A guerra entre {0} e {1} foi cancelada: não há campo de guerra livre.",
+            "The war between {0} and {1} was cancelled: no war ground is free.");
+
         public static readonly Text LetterTitle = new("war.letter-title", "Guerra de Guild", "Guild War");
 
         public static readonly Text JoinQuestion = new("war.join-question",

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Pallasite.API;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
@@ -142,15 +143,18 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         if (war.Orphan) Run(war, () => CancelAsync(war));
         else if (war.Copy is null)
         {
-            if (now >= war.StartsAt.AddSeconds(-book.Options.WarStartSeconds) && !book.OpenCopy(war)) Run(war, () => CancelAsync(war));
+            if (now < war.StartsAt.AddSeconds(-book.Options.WarStartSeconds) || book.OpenCopy(war)) return;
+            logger.LogWarning("Guild war {WarId} cancelled: no war ground (no map, or the {Max} of Game:Guild:WarMapMaxCopies are taken)", war.Id, book.Options.WarMapMaxCopies);
+            Run(war, () => CancelAsync(war, Texts.War.NoGround));
         }
         else if (now >= war.StartsAt) Run(war, () => StartAsync(war));
     }
 
-    private async Task CancelAsync(War war)
+    // ponytail: the other processes of the realm still tell their members only that it was cancelled
+    private async Task CancelAsync(War war, Text? why = null)
     {
         await book.Store.DropAsync(war.Id, book.Now, book.Stop);
-        book.ApplyDropped(war, Texts.War.Cancelled, true);
+        book.ApplyDropped(war, why ?? Texts.War.Cancelled, true);
         await book.AnnounceAsync(book.Of(MessageKind.Cancelled, war));
     }
 
