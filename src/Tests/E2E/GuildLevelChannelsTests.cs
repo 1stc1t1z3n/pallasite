@@ -156,16 +156,20 @@ public sealed class GuildLevelChannelsTests
 
         // hidden as staff: nothing is said of him, until he shows himself
         await grows.ChatAsync("/invisible", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(grower.StaffWatching), "he watches", ct);
+        await TestServer.WaitUntilAsync(() => one.ReadAsync(() => grower.StaffWatching), "he watches", ct);
         published.Clear();
         await told.SyncAsync(ct);
         var before = told.PacketLog.Count;
         await grows.ChatAsync("/level 4", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(grower.Player.Level == 4), "level 4", ct);
-        published.Should().BeEmpty();
+        await TestServer.WaitUntilAsync(() => one.ReadAsync(() => grower.Player.Level == 4), "level 4", ct);
         (await ToldOfHimAsync(before)).Should().Be(0);
         await grows.ChatAsync("/invisible", ct);
         await LineAsync(4);
+        // a later level marks the place in the order of publishing: since he hid, one message of the 4 (his showing himself) and then it
+        await grows.ChatAsync("/level 2", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(published.Any(m => m.Level == 2)), "level 2 published", ct);
+        published.Select(m => (int?)m.Level).Should().Equal(4, 2);
+        await LineAsync(2);
 
         // no longer of the guild where the message arrives: nothing to say of him there
         using (var scope = two.Services.CreateScope())
