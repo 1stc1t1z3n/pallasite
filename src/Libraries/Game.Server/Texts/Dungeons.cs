@@ -266,6 +266,10 @@ public static partial class Texts
         public static readonly Text NeedsQuestNamed = new("dungeon.needs-quest-named",
             "{0} ainda não terminou a missão «{1}», necessária para entrar.", "{0} has not finished the quest \"{1}\", needed to go in.");
 
+        public static readonly Text NeedsQuestNotTaken = new("dungeon.needs-quest-not-taken",
+            "{0} ainda não aceitou a missão «{1}», necessária para entrar: tem de a aceitar primeiro, pela carta dela ou com quem a dá.",
+            "{0} has not taken the quest \"{1}\", needed to go in: accept it first, from its letter or from who gives it.");
+
         public static readonly Text NotYet = new("dungeon.not-yet",
             "{0} só pode voltar a entrar daqui a {1} h e {2} min.", "{0} can only go in again in {1} h {2} min.");
 
