@@ -1523,6 +1523,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         (war.Status, war.StartsAt) = (status, startsAt);
         wars.ReadWars = _ => Task.FromResult(Array.Empty<StoredWar>());
         wars.LoadWarsAsync(ct).IsCompletedSuccessfully.Should().BeTrue();
+        wars.ReadWars = null; // the server is shared: a later test loads the wars from the database
     }
 
     private async Task MoveToAsync(uint player, uint? from, uint to, CancellationToken ct)
