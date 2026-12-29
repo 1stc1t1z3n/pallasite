@@ -11,7 +11,7 @@
 | a plain close-range hit, given or taken, cancels for both and says so. Arrows, spells and skills do not | the classic behaviour; no public source |
 | with a trade, a shop, a storage or an upgrade open, or one of them being written, the wait does not start and says why; one that is open or being written when the count ends cancels it, with the same line | the classic behaviour; no public source |
 | a lost connection or a closed program leaves at once | the classic behaviour; no public source |
-| a poison or a fire comes back with the time it had left and bites no more. The poison still stops the natural recovery of life and SP, and an antidote ends it; the fire is only seen. Either can be set anew at once | no public source |
+| a poison or a fire comes back with the time it had left and bites no more. The poison still stops the natural recovery of life and SP, and an antidote ends it; the fire is only seen. Either can be set anew at once. A saved one of these, a stun or a slow with no time is dropped, and one longer than it can be is cut (our choice) | no public source |
 | a finished `/logout` ends with the phase packet, number 0 ("close"), and then the connection closes, so a client can tell it from a lost connection; a kick does not send it. `/quit` sends the word "quit" before it closes | ours |
 | "in a fight" is a hit, an arrow or a skill given to or taken from a player or a monster in the last 10 seconds, by one clock | ours |
 

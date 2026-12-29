@@ -1,5 +1,8 @@
 using AwesomeAssertions;
 using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -49,5 +52,36 @@ public sealed class ReturnedEffectsTests(TestServer server) : IClassFixture<Test
             back.StartDamageOverTime(EDamageType.POISON, near, 5, 3, TimeSpan.FromMilliseconds(200)).Should().BeTrue();
         });
         await server.WaitOnTheTickAsync(() => back.Health < life, "the new poison bites", ct);
+    }
+
+    [Fact]
+    public async Task ARowWithNoTime_IsDropped_AndOneTooLongIsCutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("volrow", "Volrow", ct);
+        var player = (PlayerEntity)server.Player("Volrow");
+        await using (bot)
+        {
+            // saved as they are: a time of 0 would hold for good
+            await server.OnTheTickAsync(() =>
+            {
+                player.AddAffect(209, EApplyType.NONE, 0, (uint)EAffectFlags.POISON, 0, 0, evenIfZero: true);
+                player.AddAffect(216, EApplyType.NONE, 0, (uint)EAffectFlags.FIRE, -5, 0, evenIfZero: true);
+                player.AddAffect(PlayerEntity.StunAffect, EApplyType.NONE, 0, (uint)EAffectFlags.STUN, 100_000, 0, evenIfZero: true);
+                player.AddAffect(211, EApplyType.MOV_SPEED, -30, (uint)EAffectFlags.SLOW, 100_000, 0);
+            });
+        }
+
+        await server.WaitForTheSessionToEndAsync("volrow", ct);
+        var (again, _) = await server.EnterGameAsync("volrow", "Volrow", ct);
+        await using var _again = again;
+        var back = (PlayerEntity)server.Player("Volrow");
+        await server.OnTheTickAsync(() =>
+        {
+            var left = back.AffectsToSave().ToDictionary(a => a.Type, a => a.Duration);
+            left.Should().NotContainKeys(209, 216);
+            left[PlayerEntity.StunAffect].Should().BeInRange(1, 30);
+            left[211].Should().BeInRange(1, 60);
+        });
     }
 }
