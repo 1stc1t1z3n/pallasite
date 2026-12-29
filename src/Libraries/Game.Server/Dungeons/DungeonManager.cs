@@ -1297,8 +1297,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// <summary>For tests: who is owed a prize now</summary>
     internal IReadOnlyList<uint> OwedCharacters => [.. _owed.Where(o => !o.Done).Select(o => o.Character)];
 
-    /// <summary>The prize of who is away at the win waits at least as long as his place would have</summary>
-    private int PrizeWaitOf(DungeonFile file) => Math.Max(options.Value.Dungeons.PrizeWaitSeconds, file.AbsentSeconds ?? options.Value.Dungeons.AbsentSeconds);
+    /// <summary>The prize of who is away at the win waits at least as long as his place would have, never above 30 minutes</summary>
+    private int PrizeWaitOf(DungeonFile file) => Math.Min(1800, Math.Max(options.Value.Dungeons.PrizeWaitSeconds, file.AbsentSeconds ?? options.Value.Dungeons.AbsentSeconds));
 
     internal void Won(DungeonRun run)
     {

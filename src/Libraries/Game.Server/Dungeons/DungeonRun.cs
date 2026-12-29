@@ -29,7 +29,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     private int _helpPercent = PhaseWaves.DefaultExperiencePercent; // what the monsters of the waves and the calls of this phase give, in percent
     private int _waveSize; // what a wave puts, groups counted: worked out when the phase begins
     private ServerTimestamp _since = start;
-    private ServerTimestamp _lastAct = start; // the last act of a character while a phase was under way (or the start of the phase)
+    private ServerTimestamp _noActLook = start; // when the time of nobody acting was last looked at
+    private TimeSpan _quiet; // nobody acted for this long in the phase under way, with somebody in the copy
     private bool _acted, _noActWarned;
     private long _life; // the life of the monsters put in the phase that runs
     private readonly List<(MonsterEntity Monster, int Place)> _places = []; // trueOne: what was put, and at which place of the file
@@ -318,23 +319,26 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     /// <summary>A phase is under way and nobody acts: told 2 minutes before, and the copy closes at the limit. Any act starts the count again</summary>
     private bool NoAct(TickContext ctx, TimeSpan limit)
     {
-        if (_acted || Copy.PlayerCount == 0) // nobody inside is not nobody acting: the places hold the copy, each for its time
+        var step = ctx.ElapsedSince(_noActLook);
+        _noActLook = ctx.Timestamp;
+        if (_acted)
         {
-            (_acted, _noActWarned, _lastAct) = (false, false, ctx.Timestamp);
+            (_acted, _noActWarned, _quiet) = (false, false, TimeSpan.Zero);
             return false;
         }
 
-        var quiet = ctx.ElapsedSince(_lastAct);
-        if (quiet >= limit)
+        if (Copy.PlayerCount == 0) return false; // the time stands still: the places hold the copy, each for its time
+        _quiet += step;
+        if (_quiet >= limit)
         {
             Tell(Texts.Dungeons.IdleClosed);
             return End();
         }
 
-        if (!_noActWarned && limit - quiet <= NoActWarning)
+        if (!_noActWarned && limit - _quiet <= NoActWarning)
         {
             _noActWarned = true;
-            Tell(Texts.Dungeons.IdleCloses, (int)Math.Ceiling((limit - quiet).TotalSeconds));
+            Tell(Texts.Dungeons.IdleCloses, (int)Math.Ceiling((limit - _quiet).TotalSeconds));
         }
 
         return false;
@@ -592,7 +596,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         var newFloor = floor != _floor;
         if (newFloor) GoTo(floor, DungeonManager.LookOf(Copy, phase, floor), announce: index > 0); // the same floor: nobody is moved, nobody stands up
         if (index == 0 || newFloor) _party = PartyByPlaces(); // the places when the floor begins: it does not change when somebody leaves
-        (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
+        (_noActLook, _quiet, _acted, _noActWarned) = (ctx.Timestamp, TimeSpan.Zero, false, false);
         Announce(phase.Say);
         BeginDoors(phase);
         if (phase.GoOn is { } rest)

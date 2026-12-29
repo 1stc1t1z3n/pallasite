@@ -1,6 +1,8 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.Options;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
 
 namespace Game.Tests;
 
@@ -49,15 +51,31 @@ public sealed partial class DungeonPhaseTests
     }
 
     [Fact]
-    public void AFightWithNobodyInTheCopy_IsNotCountedAsNobodyActing()
+    public void APrizeNeverWaitsMoreThanThirtyMinutes_WhateverTheServersTime()
+    {
+        _tick.Get<IOptions<GameOptions>>().Value.Dungeons.AbsentSeconds = 86_400;
+        var (manager, _, _, away) = WonWithAnAbsent();
+
+        _tick.Tick(1_790_000, ctx => manager.Update(ctx));
+        manager.OwedCharacters.Should().Contain(away.Player.Id);
+        _tick.Tick(20_000, ctx => manager.Update(ctx));
+        manager.OwedCharacters.Should().NotContain(away.Player.Id);
+    }
+
+    [Fact]
+    public void TheTimeOfNobodyActing_StandsStillWhileNobodyIsInTheCopy()
     {
         var (run, copy) = Make(File("\"absentSeconds\": 1800, " + LongFight), noAct: TimeSpan.FromSeconds(600));
         var alone = Player(copy);
         Step(run);
+        Step(run, 400_000).Should().BeFalse();
         copy.DespawnEntity(alone); // lost the connection: the place holds the copy open for him
         _tick.Tick();
 
         Step(run, 900_000).Should().BeFalse();
-        copy.Closing.Should().BeFalse();
+        Player(copy); // in again
+        Step(run, 150_000).Should().BeFalse("550 s counted");
+        Step(run, 60_000).Should().BeTrue("the 400 s before he left still count");
+        copy.Closing.Should().BeTrue();
     }
 }

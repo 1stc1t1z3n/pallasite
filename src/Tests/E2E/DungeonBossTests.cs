@@ -1025,7 +1025,7 @@ public sealed class DungeonBossTests
     }
 
     /// <summary>
-    /// The server is killed with two inside: both log in at the exit, what the entry took stays taken (as the original, nothing is given back),
+    /// The server is killed with two inside: both log in at the exit, what the entry took stays taken,
     /// no copy or place is left, and the wait runs out as usual
     /// </summary>
     [Theory]
