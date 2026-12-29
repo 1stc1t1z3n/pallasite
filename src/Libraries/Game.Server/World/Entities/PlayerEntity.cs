@@ -5853,6 +5853,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private protected override bool SlowsTheSpeed => false;
 
+    internal void CurePoison()
+    {
+        ClearPoison();
+        RemoveAffects(PoisonAffect);
+    }
+
     private protected override void OnBadStatusRemoved()
     {
         foreach (var type in (ReadOnlySpan<uint>)[PoisonAffect, BurningAffect, StunAffect, SlowAffect]) RemoveAffects(type);

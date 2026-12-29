@@ -12,9 +12,12 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | USE subtype 1, value 1: scroll of the city | 2 | the town of the kingdom on the map, through `WhyNotTravel` (`afterFight`) and the price lock; refused inside a copy |
 | USE subtype 1, value 2: scroll of return (and of teleport) | part of 6 | the first use marks the place in the item's sockets, the second brings him back and uses it up (see below) |
 | USE subtype 7 (food, drinks): strength, dexterity, attack grade, defence grade, resistance to magic | part of 30 | affect `300 + apply`; counts in the stats; saved with the time left |
-| USE subtype 8, first value 510 (lasting shop potions): attack speed, critical, piercing, the shop bonuses of attack, defence, experience, items and yang, the share of max life and SP | part of 59 | one affect (510) per apply; saved with the time left |
+| USE subtype 8, first value 510 (lasting shop potions): attack speed, casting speed, critical, piercing, the shop bonuses of attack, defence, experience, items and yang, the share of max life and SP | part of 59 | one affect (510) per apply; saved with the time left |
 | USE subtype 8, first value 511 (spares one loss of experience at a death) | 2 | `Game:Death` |
 | USE subtype 8, first values 512 and 513 (skill book affects) | part of 59 | `PlayerSkills` |
+| USE subtype 12 (Grilled Perch) | | ends a poison and nothing else; kept when there is none ([Fishing](https://en-wiki.metin2.gameforge.com/index.php/Fishing)) |
+| USE subtype 17 (Stone Handbook): dragged onto a weapon or an armour | | takes one broken stone out and the socket is open again ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)); one socket each: **our choice** |
+| Grilled Smelt, Shiri and Mirror Carp, told by their numbers | 3 | 5 % against monsters and 3 % of melee and magic attack for 10 minutes; 1000 HP at once ([Fishing](https://en-wiki.metin2.gameforge.com/index.php/Fishing)). The two bonuses are kept as the other foods are |
 | Skill books, polymorph, metin stones, and the other types in `ItemUseHandler` | see the handler | each has its own tests |
 
 ## Does nothing yet (the item stays in the bag)
@@ -22,7 +25,8 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | Use | Kinds | Why |
 |---|---|---|
 | USE subtype 1, values 3 and 4: scrolls of life and of incarnation | few | no rule has been written |
-| USE subtype 7, cast speed | few | no cast speed point in the combat yet |
+| Sun and Moon elixirs (automatic potions) | | the next item of this list ([Potions](https://en-wiki.metin2.gameforge.com/index.php/Potions)) |
+| Stone extraction scroll, Scroll of Correction | | what comes back is not yet settled |
 | USE subtype 8 for the shop bonuses of PC cafes (values 75 and 76) | few | there is no PC cafe |
 | USE subtype 10 | 116 | no rule has been written for it |
 | USE subtypes 3, 9, 13, 15 and the other single ones | about 10 | no rule has been written |
@@ -37,7 +41,7 @@ Order: how many players meet it, against how big it is.
 | Order | Item | Where from | What the public pages say | Size |
 |---|---|---|---|---|
 | done | Experience Ring 70005 and 72001 to 72003, Thief's Gloves 72004 to 72006, Leader's Book 70003, Goddess Tear 70012, Lucy's Ring 70049 | the boxes of the Demon Tower and of the Biologist, the gold chest, fishing | [special-slots.md](special-slots.md) | small: the rules were built, the items were not listed |
-| 1 | Fireworks 50100 to 50105 | a merchant sells them | they light up the sky | medium: how the client is told to show them is to be found out |
+| done | Fireworks | a merchant sells them | [fireworks.md](fireworks.md) | |
 | done | White Flag 70008 | the gold chest | [visibility.md](visibility.md) | medium |
 | done | Book of Forgetfulness 70037 | the boxes of the data may now list it | below | medium |
 | 2 | Fugitive's Cape 70048 | left out of the boxes until it works | the shown rank becomes 0 | large: every rule of a fight that reads the rank |
@@ -47,11 +51,6 @@ Order: how many players meet it, against how big it is.
 
 The clam 27987 and the live fish open once the realm has their groups in `special_item_group.txt`: that is data, not code. Refine scrolls, the bonus items, baits,
 potions, brews and boxes with a group work.
-
-### Fireworks: what is known
-
-The public wikis say that a firework sends a rocket into the sky (German wiki, "Feuerwerk": one rocket). None of them, and none of these documents, says how the client is told
-to show it: of the effects a `SpecialEffect` packet can carry, only those this server already sends are written down here, and none is a firework. Nothing is built until that is known.
 
 ### The Book of Forgetfulness (built)
 

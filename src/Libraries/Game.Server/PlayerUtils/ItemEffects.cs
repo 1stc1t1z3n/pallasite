@@ -29,6 +29,17 @@ internal static class ItemEffects
         _ => 0,
     };
 
+    /// <summary>The bonus a grilled fish with no values of its own gives for a time, kept as the food of the same apply is; null for any other item</summary>
+    public static (EApplyType Apply, int Seconds, int Value)? GrilledBuff(uint item) => item switch
+    {
+        27880 => (EApplyType.ATTACK_BONUS_MONSTER, 10 * 60, 5), // Grilled Smelt
+        27881 => (EApplyType.MAGIC_ATTACK_BONUS_PER, 10 * 60, 3), // Grilled Shiri: the one bonus that melee and magic hits both read
+        _ => null,
+    };
+
+    /// <summary>The life a grilled fish with no values of its own gives back at once; 0 for any other item</summary>
+    public static int GrilledHeal(uint item) => item == 27882 ? 1000 : 0; // Grilled Mirror Carp
+
     /// <summary>What a food or a drink can give: strength, dexterity, the two grades, the resistance to magic (and the two speeds, which have their own affects)</summary>
     public static bool AbilityUpIsBuilt(EApplyType apply) =>
         apply is EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.DEF_GRADE_BONUS or EApplyType.RESIST_MAGIC;
@@ -37,9 +48,9 @@ internal static class ItemEffects
     public static bool DrinkIsBuilt(EApplyType apply) =>
         AbilityUpIsBuilt(apply) || apply is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT;
 
-    /// <summary>What a lasting potion of the shop can give: the speed of the attacks, critical and piercing hits, the shop bonuses, a share of the maximum life and SP</summary>
+    /// <summary>What a lasting potion of the shop can give: the speed of the attacks and of the casting, critical and piercing hits, the shop bonuses, a share of the maximum life and SP</summary>
     public static bool MallIsBuilt(EApplyType apply) =>
-        apply is EApplyType.ATTACK_SPEED or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT or EApplyType.MALL_ATTACK_BONUS
+        apply is EApplyType.ATTACK_SPEED or EApplyType.CAST_SPEED or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT or EApplyType.MALL_ATTACK_BONUS
             or EApplyType.MALL_DEF_BONUS or EApplyType.MALL_EXP_BONUS or EApplyType.MALL_ITEM_BONUS or EApplyType.MALL_GOLD_BONUS
             or EApplyType.MAX_HP_PCT or EApplyType.MAX_SP_PCT;
 
@@ -62,6 +73,8 @@ internal static class ItemEffects
         EApplyType.CRITICAL_PCT => (byte)EPoint.CRITICAL_PERCENTAGE,
         EApplyType.PENETRATE_PCT => (byte)EPoint.PENETRATE_PERCENTAGE,
         EApplyType.RESIST_MAGIC => (byte)EPoint.RESIST_MAGIC,
+        EApplyType.ATTACK_BONUS_MONSTER => (byte)EPoint.ATTACK_BONUS_MONSTER,
+        EApplyType.MAGIC_ATTACK_BONUS_PER => (byte)EPoint.MAGIC_ATTACK_BONUS,
         EApplyType.MALL_ATTACK_BONUS => (byte)EPoint.MALL_ATT_BONUS,
         EApplyType.MALL_DEF_BONUS => (byte)EPoint.MALL_DEF_BONUS,
         EApplyType.MALL_EXP_BONUS => (byte)EPoint.MALL_EXP_BONUS,

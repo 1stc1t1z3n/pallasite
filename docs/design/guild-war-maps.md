@@ -80,7 +80,7 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
 
 - From the Battle Bailiff: 11001 (Shinsoo), 11003 (Chunjo) and 11005 (Jinno), the same number in the first and the second town of a kingdom (numbers:
   no public source). His places are the realm's data (public source: the Battle Bailiff page). He offers a list of the arena and flag wars that have
-  started. No level, price or limit in the classic rule; an option caps the watchers of one copy, 100 by default.
+  started, 8 a page with a "More" line (our choice, no public source). No level, price or limit in the classic rule; an option caps the watchers of one copy, 100 by default.
   Members of the two guilds may watch too.
 - A watcher walks and sees. Nobody sees him, and watchers do not see each other. No attack, skill, item, drop, trade, storage or friend request.
 - His ordinary lines and shouts are read only by watchers of the same war (our choice: he sees both sides). Whispers to the people inside are

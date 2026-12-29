@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
@@ -72,7 +73,7 @@ public sealed class ItemEffectsTests
     }
 
     [Theory]
-    [InlineData(TestServer.CastSpeedDrink)] // an apply nobody counts yet
+    [InlineData(TestServer.CastSpeedDrink)] // an apply no food counts
     [InlineData(TestServer.UselessItem)] // no rule at all
     public async Task WhatStillDoesNothing_SaysSo_AndIsNotUsedUpAsync(uint item)
     {
@@ -90,6 +91,104 @@ public sealed class ItemEffectsTests
         var kept = false;
         await server.OnTheTickAsync(() => kept = player.Inventory.Items.Any(i => i.ItemId == item) && !player.HasAffect(300 + (uint)EApplyType.CAST_SPEED));
         kept.Should().BeTrue("not used up, and no affect");
+    }
+
+    [Theory]
+    [InlineData(TestServer.HastePotion, EApplyType.CAST_SPEED, 20)]
+    [InlineData(TestServer.GrilledSmelt, EApplyType.ATTACK_BONUS_MONSTER, 5)]
+    [InlineData(TestServer.GrilledShiri, EApplyType.MAGIC_ATTACK_BONUS_PER, 3)]
+    public async Task ABonusForATime_Counts_AndTheItemIsUsedUpAsync(uint item, EApplyType apply, int value)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("bonus" + item, "Bonus" + item, ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Bonus" + item);
+        var set = await GiveAsync(server, bot, player, item, ct);
+
+        await bot.SendAsync(new ItemUse { Window = set.Window, Position = set.Position }, ct);
+
+        await bot.WaitForAsync<AffectAdd>(a => a.ApplyValue == value, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.GetAffectBonus(apply).Should().Be(value);
+            player.Inventory.Items.Should().NotContain(i => i.ItemId == item);
+        });
+    }
+
+    [Fact]
+    public async Task TheGrilledPerch_EndsThePoisonAndNotTheFire_AndIsKeptWithoutPoisonAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("perca", "Perca", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Perca");
+        var perch = await GiveAsync(server, bot, player, TestServer.AntidotePerch, ct);
+        var use = new ItemUse { Window = perch.Window, Position = perch.Position };
+
+        await bot.SendAsync(use, ct); // nothing to cure: kept
+        await bot.SyncAsync(ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.AntidotePerch);
+            player.StartDamageOverTime(EDamageType.POISON, player, 1, 60, TimeSpan.FromSeconds(1)).Should().BeTrue();
+            player.StartDamageOverTime(EDamageType.FIRE, player, 1, 60, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        });
+
+        await bot.SendAsync(use, ct);
+
+        await server.WaitOnTheTickAsync(() => !player.IsPoisoned, "cured", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.IsBurning.Should().BeTrue("only the poison ends");
+            player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.AntidotePerch);
+        });
+    }
+
+    [Fact]
+    public async Task TheGrilledMirrorCarp_GivesLifeAtOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("carpa", "Carpa", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Carpa");
+        var carp = await GiveAsync(server, bot, player, TestServer.GrilledMirrorCarp, ct);
+        await server.OnTheTickAsync(() => player.Health = 1);
+
+        await bot.SendAsync(new ItemUse { Window = carp.Window, Position = carp.Position }, ct);
+
+        await server.WaitOnTheTickAsync(() => player.Inventory.Items.All(i => i.ItemId != TestServer.GrilledMirrorCarp), "eaten", ct);
+        await server.OnTheTickAsync(() => player.Health.Should().BeGreaterThan(1));
+    }
+
+    [Fact]
+    public async Task TheStoneHandbook_OpensABrokenSocket_AndIsKeptWithNoBrokenStoneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("manual", "Manual", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Manual");
+        var sword = await server.GiveItemAsync(player, TestServer.Sword, i => i.Sockets = [1, 28960, 0]);
+        var book = await GiveAsync(server, bot, player, TestServer.StoneHandbook, ct);
+        var drag = new ItemUseToItem
+        {
+            SourceWindow = book.Window, SourcePosition = (ushort)book.Position, TargetWindow = WindowType.INVENTORY, TargetPosition = (ushort)sword.Position
+        };
+
+        await bot.SendAsync(drag, ct);
+
+        await server.WaitOnTheTickAsync(() => sword.Sockets[1] == 1, "cleaned", ct);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.StoneHandbook));
+        await GiveAsync(server, bot, player, TestServer.StoneHandbook, ct);
+        await bot.SendAsync(drag, ct);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Não há nenhuma pedra partida", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
     }
 
     [Fact]

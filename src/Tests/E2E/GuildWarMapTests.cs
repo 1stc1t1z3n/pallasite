@@ -89,6 +89,64 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         return id;
     }
 
+    /// <summary>Out of memory and their copies closed, as at the end of a war, with nothing written. On the tick</summary>
+    private void FreeWarsBut(War keep)
+    {
+        var wars = (List<War>)Server.Services.GetRequiredService<GuildWarManager>().Wars;
+        foreach (var other in wars.Where(w => w.Id != keep.Id).ToList())
+        {
+            wars.Remove(other);
+            other.Copy?.Closing = true;
+        }
+    }
+
+    // more wars than one page of the bailiff's menu, on a server of its own
+    [Fact]
+    public async Task TheNinthWar_IsReachedByTheBailiffsMoreLineAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var own = GuildWarMapServer.Make();
+        await own.InitializeAsync();
+        _own = own;
+        List<HeadlessClient> leaders = [];
+        War ninth = null!;
+        try
+        {
+            for (var i = 1; i <= 9; i++)
+            {
+                var (a, b, war) = await FightAsync($"Nine{i}a", $"Nine{i}b", $"NineA{i}", $"NineB{i}", ct);
+                leaders.AddRange([a, b]);
+                ninth = war;
+            }
+
+            var (ben, _) = await Server.EnterGameAsync("NineW", "NineW", ct);
+            await using var __ = ben;
+            var (x, y) = (0, 0);
+            await Server.OnTheTickAsync(() => (x, y) = At((PlayerEntity)Server.Player("NineW")));
+            var bailiff = Server.SpawnMonster(11001, x + 300, y);
+            await Server.WaitOnTheTickAsync(() => Server.Player("NineW").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
+            await ben.SendAsync(new ClickNpc { Vid = bailiff.Vid }, ct);
+            Task<QuestScript> AskedAsync(string war) => ben.WaitForAsync<QuestScript>(s => s.Source.Contains(war, StringComparison.Ordinal), Timeout, ct);
+            var first = await AskedAsync("NineA1 - NineB1");
+            first.Source.Should().Contain("NineA8 - NineB8").And.NotContain("NineA9");
+            await ben.AnswerQuestAsync(8, ct); // "more", after the eight
+            await AskedAsync("NineA9 - NineB9");
+            await ben.AnswerQuestAsync(0, ct);
+            await Server.FollowWarpAsync("NineW", ben, "NineW", ct);
+            await Server.OnTheTickAsync(() =>
+            {
+                var watcher = (PlayerEntity)Server.Player("NineW");
+                watcher.WarWatching.Should().BeTrue();
+                At(watcher).Should().Be(((int)ninth.Copy!.Position.X + 14100, (int)ninth.Copy.Position.Y + 11700));
+            });
+        }
+        finally
+        {
+            foreach (var leader in leaders) await leader.DisposeAsync();
+            _own = null;
+        }
+    }
+
     private static Task<ChatOutcoming> SaysAsync(HeadlessClient bot, string text, CancellationToken ct) =>
         bot.WaitForAsync<ChatOutcoming>(m => m.Message == text, Timeout, ct);
 
@@ -803,11 +861,11 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         var (ben, _) = await Server.EnterGameAsync("Watch3", "Watch3", ct);
         await using var ___ = ben;
         var wars = Server.Services.GetRequiredService<GuildWarManager>();
-        var (x, y, index) = (0, 0, 0);
+        var (x, y) = (0, 0);
         await Server.OnTheTickAsync(() =>
         {
             (x, y) = At((PlayerEntity)Server.Player("Watch3"));
-            index = wars.Watchable().FindIndex(w => w.Id == war.Id);
+            FreeWarsBut(war); // the tests before this one leave theirs open: only this one is listed
         });
         var bailiff = Server.SpawnMonster(11001, x + 300, y);
         await Server.WaitOnTheTickAsync(() => Server.Player("Watch3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
@@ -815,7 +873,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         async Task AnswerAsync()
         {
             await ben.WaitForAsync<QuestScript>(s => s.Source.Contains(Texts.War.WatchQuestion.Format(Language.Pt), StringComparison.Ordinal), Timeout, ct);
-            await ben.AnswerQuestAsync((byte)index, ct);
+            await ben.AnswerQuestAsync(0, ct); // the only war listed
         }
 
         // no room: said, and he stays

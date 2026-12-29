@@ -242,6 +242,14 @@ public abstract partial class Entity
         OnBadStatusRemoved();
     }
 
+    /// <summary>The poison ends; a fire, a stun or a slow goes on</summary>
+    private protected void ClearPoison()
+    {
+        _poison = default;
+        StatusActive = HasStatus;
+        ShowStatus();
+    }
+
     private protected virtual void OnBadStatusRemoved()
     {
     }
