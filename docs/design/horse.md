@@ -94,7 +94,7 @@ Quest `horse_training` at the Stable Boy (a script, `content/quests/horse_traini
 
 **Kept through a relog**: the state and the flags are the quest's own (one write unit for each step: the medal and the start, the medal and the level, the yang, the seal and the level). A logout fails a ride or a hunt; one left open by a crash or an interrupted warp fails at the next login. A big test in its 30 minutes is armed again at the login from its saved end.
 
-**Not built, and why**: the riding skills 137 to 140 (learning with manuals, points up to M1): their strength, SP and waits are not known; the Stable Boy's offer to take him to the second point of a long route; arrows to the places; levels 22 to 30.
+**Not built, and why**: the riding skills 137 to 140 (learning with manuals, points up to M1): their strength, SP and waits are not known; the Stable Boy's offer to take him to the second point of a long route; arrows to the places; levels 22 to 30. The classic game stops at 21; 22 to 30 stay unbuilt (no public source).
 
 **Proposal for 22 to 30 (marked as a proposal: the owner decides).** Nothing here is the classic rule. A. *Medal and a hunt*: for each level 1 medal and a hunt of 20 to 40 of a strong monster of the military maps, a wait of 20 to 40 hours; 9 levels cost 9 medals and 9 to 15 days. B. *Medal and fodder*: for each level 1 medal and 10 herbs of the military kind (50059) handed in, a wait of 24 hours; 9 medals, 90 herbs, 9 days, and the herbs are a sink that the cave bosses fill. C. *Medal and yang*: for each level 1 medal and a price that rises from 100,000 to 900,000 yang, one a day, no test; 9 medals, 4.5 million yang, 9 days. A is closest to what 12 to 20 do; C is the cheapest to build and to tune.
 

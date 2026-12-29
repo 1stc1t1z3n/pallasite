@@ -355,7 +355,6 @@ The short name in the Source column is a link to the page.
 | Mining: the Mining Guide | the book teaches the skill, one book for every level (another page counts 41 books) | [mining] | one level a success, 0 to 40, 50 % (75 % with the reading scroll), 18 to 30 h wait, 20,000 experience asked and not taken: our numbers; `E2E/SupportBookTests` | TESTED |
 | Ore in jewellery: places, ores, bonus, time | a diamond opens one of 3 places and can fail; an ore of the piece's material raises its fixed bonuses; 24, 12 and 6 h, only while worn | [mining] | `docs/design/ore-in-jewellery.md`; 10, 20 and 40 % in all, the chances 50 and 90, 80, 70 % are our choice; `ItemDropPersistenceTests.Jewellery`, `E2E/JewelleryTests`; the client's tooltip is not checked | TESTED |
 | Mining: the smelter on guild land | the guild's alchemist smelts its own ore at 60 % and another at 30 %; the guild keeps a cut of what a stranger pays; its owner changes the ore | [mining] | `S/Lands/LandService.Alchemist.cs`, `Quest/GuildAlchemistQuest.cs`; `E2E/GuildLandTests`; the client's item pick in the dialogue is not checked | TESTED |
-| Mining: the change of the kind of a vein | | [mining] | none | MISSING |
 | Biologist: the steps | long quests from level 30: pieces from monsters, a wait between hand-ins, a chance that a piece is accepted, a lasting bonus | [biologist] | the realm's `quests/biologist.quest`, from the page `docs/docs/Guides/biologist.md` (none by default, no table ships); all in the quest's state | `E2E/BiologistTests` | TESTED |
 | Biologist: our numbers | one hand-in a day, a failed one too; the chances are not public | [biologistde] | a wait of 24 hours; 60 % accepted, 90 % with the raising item, drops 5 % and 1 %: suggestions in the script of `docs/docs/Guides/biologist.md` | `E2E/BiologistTests` | not public |
 | Biologist: where the bonus is given | not settled by a public page | no public source | at the Biologist, when the soul stone of the step is handed in (no second NPC); the bonus is kept in a transformation and counts as its own; the realm allows each bonus with a highest value | `E2E/BiologistTests` | DIFFERENT ON PURPOSE |
@@ -383,7 +382,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 |---:|---|---|---|---|
 | 1 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | a realm's script with the numbers of the game |
 | 2 | Fishing: the Fisherman's quests | MISSING | S | E2E: a quest of the Fisherman is taken and finished |
-| 3 | Mining's change of the kind of a vein, the special items of features we lack | MISSING | M | A table or E2E each |
+| 3 | The special items of features we lack | MISSING | M | A table or E2E each |
 | 4 | Belt, guild land, Lycan, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 5 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
