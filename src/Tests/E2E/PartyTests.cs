@@ -71,6 +71,38 @@ public sealed class PartyTests(TestServer server) : IClassFixture<TestServer>
         lead.Party.Should().BeNull("the invite had expired");
     }
 
+    [Fact]
+    public async Task ANewParty_ShowsEachMemberOnceToEachSideAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, _) = await server.EnterGameAsync("grupo6", "Grupo6", ct);
+        await using var _ = leader;
+        var (guest, _) = await server.EnterGameAsync("grupo7", "Grupo7", ct);
+        await using var __ = guest;
+        IPlayerEntity lead = server.Player("Grupo6"), other = server.Player("Grupo7");
+
+        await leader.SendAsync(new PartyInviteRequest { Vid = other.Vid }, ct);
+        await guest.WaitForAsync<PartyInvite>(p => p.LeaderVid == lead.Vid, Timeout, ct);
+        await guest.SendAsync(new PartyInviteAnswer { LeaderVid = lead.Vid, Accept = 1 }, ct);
+        await guest.SyncAsync(ct);
+        await leader.SyncAsync(ct);
+
+        foreach (var (client, peer) in new[] { (leader, other), (guest, lead) })
+        {
+            Count<PartyAdd>(client, p => p.Pid == lead.Player.Id).Should().Be(1);
+            Count<PartyAdd>(client, p => p.Pid == other.Player.Id).Should().Be(1);
+            Count<PartyLink>(client, p => p.Pid == peer.Player.Id && p.Vid == peer.Vid).Should().Be(1);
+            Count<PartyParameterOut>(client, _ => true).Should().Be(1);
+        }
+
+        static int Count<T>(HeadlessClient client, Func<T, bool> which)
+        {
+            var count = 0;
+            while (client.TryTake(which, out var taken)) count += taken is null ? 0 : 1;
+            return count;
+        }
+    }
+
     private static async Task JoinAsync(HeadlessClient leader, IPlayerEntity lead, HeadlessClient guest,
         IPlayerEntity guestPlayer, CancellationToken ct)
     {
