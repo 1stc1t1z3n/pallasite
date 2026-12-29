@@ -12,7 +12,7 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | What is in review: PR 677 and 678. Being built: S2-146, then the load figures of WM-8, both before the next package | server-core-engineer, qa-performance, gameplay-engineer | Built or started |
+| 1 | What is in review: PR 685 (S2-142). Being finished: the load measurement of WM-8, before the next package | gameplay-engineer, qa-performance | Built or started |
 | 2 | S2-119 (the load of the tower and the respawn ceiling) | qa-performance | The respawn ceiling is owed before the next release |
 | 3 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
 | 4 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
@@ -81,7 +81,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-69 | Crash reports without the user's name: paths and messages in a report are cleaned of the user name and the machine name before they are stored. Depends on S2-31 | devops-sre | S | A test with a report that has a home folder path stores none of it; nothing else in the report changes | to do |
 | S2-36 | Layout of Attack CG 0x02 (48 bytes in the fork, 8 in the upstream project) and AttackBroadcast GC 0xDC: decide with the real client traffic capture of S0-02, as in ADR-002 (already noted in `docs/qa/reference-client-validation.md`). Depends on S0-02 | protocol-engineer | S | Decision in the PR and in `reference-client-validation.md`; byte-by-byte test of the chosen layout (rule 4) | in progress: the table of the packets of newer clients and the option `Game:Battle:AttackBroadcast` (`All`, `NewerClients`, `Off`) are done (PR 166); the capture of S0-02 decides the default |
 | S2-116 | **Priority P3.** Client text for upgrade window type 5 (the magic stone: a failure leaves the item as it was). The server sends type 5 and the client has no text of its own for it | client-engineer | S | The window of a real client says that the item stays as it is on a failure; the other types read as before | to do |
-| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 676](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
+| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 684](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
 
 ## Player texts and languages
 
@@ -113,12 +113,11 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | F2-22 | **Low priority.** Costumes: `TIMER_BASED_ON_WEAR` (DS items only) and a test of the `ItemManager`'s `FrozenDictionary` | gameplay-engineer | S | Tests: an item with `TIMER_BASED_ON_WEAR` only spends time while equipped; the `FrozenDictionary` gives the same protos as before | to do |
 | F2-25 | **Medium priority.** Refuse trades and shops with the glasses (shop search) when those systems exist. Depends on trades, private shops and F2-11 | gameplay-engineer | S | Tests per rule when the systems exist | to do |
 | S2-136 | **Low priority.** Change the name of a character | gameplay-engineer | M | A headless scenario; a taken or refused name is rejected | to do |
-| WM-8 | Guild wars on their own maps: load measurement (`docs/design/guild-war-maps.md`) | qa-performance | S | the load figures are on the design page | in progress: the load tool is built; the figures wait for S2-146 |
+| WM-8 | Guild wars on their own maps: load measurement (`docs/design/guild-war-maps.md`) | qa-performance | S | the load figures are on the design page | in progress: the load tool is built; the measurement is being finished |
 | S2-141 | **Low priority.** The first logins of a Single server with many players at once are measured, only if the warning for a slow login (PR 660) shows them | qa-performance | S | The figures in `docs/perf/` | to do |
-| S2-142 | **Low priority.** Staff can see who watches a guild war, for moderation | gameplay-engineer | S | A headless scenario | to do |
-| S2-143 | **Low priority.** A player warped away while dead is told of his loss on arrival | gameplay-engineer | XS | A headless scenario | to do |
-| S2-144 | **Low priority.** A test of the whisper to a war watcher that comes from another process | qa-automation | S | The test is in the suite | to do |
-| S2-146 | Performance: no database call on the tick (found with the load tool of WM-8: a write of the war clock could hold one tick for about 150 ms on SQLite). Before the next package | server-core-engineer | M | A test fails with a database call on the tick; the load tool no longer shows the long tick | in progress |
+| S2-142 | **Low priority.** Staff can see who watches a guild war, for moderation | gameplay-engineer | S | A headless scenario | in review (PR 685) |
+| S2-147 | **Low priority.** A friend request from another game process to a player whose friends list could not be read is dropped, and the asker only sees that it was sent | gameplay-engineer | S | The request waits, or the asker is told to try again; a test fails without the change | to do |
+| S2-148 | **Low priority.** Members on other game processes are not told of a member's level change (found in PR 677) | gameplay-engineer | S | A member on another process sees the new level; a test with two processes | to do |
 
 ## Create content
 
@@ -170,13 +169,11 @@ What a player of the classic game meets and the server does not have yet, in the
 | CG-02 | **Priority P1.** Items whose use does nothing: potions for attributes, scrolls of return and travel, the item that protects against the loss at death, and the other use subtypes that the count will show. Changing and adding bonuses, the rare bonuses and the refine scrolls work already (`ItemUseToItemHandler`) and are not part of this row. An item with no effect is not spent | gameplay-engineer | L | A table of every use subtype with its effect, made from the count; a used item does its effect and is spent in one write unit, and one that cannot do it is not spent; a test per subtype; a count of how many shop and drop items have a working use | in progress: the potions for a time, the two scrolls (PR 260, 271, 269), worn special items at a death (PR 395, 396, 398), the Zen Bean and the smith's scrolls (PR 436, 439), a use that does nothing says why, the bait, the shop bundle and the Bravery Cape (PR 473, 482, 486, 490), the hair dyes, the Skill Reset Document, the experience fish and the chest keys (PR 495, 501, 507, 510), the classic items of the two special places with no settings, the White Flag, the Book of Forgetfulness and the fireworks (PR 543, 547, 556) are done, and the table of the use subtypes is in `docs/design/items-use.md`; left: the Fugitive's Cape and what that page still lists without a rule |
 | CG-09 | **Priority P3, after the classic items.** A later addition to the game (2013), not classic. Belts and the later equipment slots. Today a belt cannot be worn. The classic belt also opens slots of its own in the inventory: if the design keeps that it is closer to L | gameplay-engineer | M, L if the belt has its own bag | The slot and its bonuses exist; a belt is worn, checked by level and type, and its bonuses count; a test per refusal; the slot count is in the character packets only for connections that know it | to do |
 | CG-13 | **Priority P3.** Kingdom war: the wars between the kingdoms. Part of the events of the ROADMAP. The quiz event is done in its classic form (PR 481, 485, 494, 497); what comes later for it is CG-24 | gameplay-engineer (with quest-designer) | L | A design page first; then E2E with bots: the war has its rules and its limits tested | in progress: KW-1 to KW-8 are written (PR 512, 516, 519, 522, 523, 530, 531, 534); the war stays off by default, with 66 places a kingdom, until the run with 300 players of section 3 of `docs/design/kingdom-war.md` is done on a quiet machine; not tried with a real client. The quiz event is done in its classic form (PR 481, 485, 494, 497, 502, 503) |
-| CG-14 | **Priority P3.** Guild land and buildings: the land, the buildings and what they give. Map objects with their own tables and packets. Needs CG-12. Every piece after the design gets its own row | gameplay-engineer (with persistence-engineer for the tables and protocol-engineer for the packets) | L | A design page first, split in pieces of one pull request each; byte tests of the new packets (rule 4); a migration on the three databases; an E2E where a guild takes land and puts up a building | in progress: parts 1 to 9 of `docs/design/guild-land.md` are built (PR 580, 585, 588, 589, 590, 595, 596, 599, 602, 603); left: a look with a real client |
 | CG-16 | **Priority P3.** The fifth class of today's game (Lycan) (`docs/qa/classic-parity.md`) | game-designer (with gameplay-engineer) | L | A design page first, with the owner's yes or no; then an E2E | to do |
 | CG-20 | **Priority P3.** The classic dungeons (tower, caves, dragon): the engine exists, not these | quest-designer (with gameplay-engineer) | L | A design page per dungeon; each gets its own row, for the gameplay-engineer; an E2E from the entry to the prize | in progress: the tower is designed (PR 425, 429, 430), its steps are DG-15 to DG-21, of which DG-15 to DG-20 are done and the load of DG-21 is left; the pieces of the two group bosses (DG-22) and of the Devil's Catacomb (DG-24) are done, and their whole runs on test files are built (DG-26); the caves and the dragon are to do |
 | CG-21 | **Priority P3.** The ruler's blessing of a kingdom (+10 % for the attacker's side, -10 % for the victim's). It needs a ruler of a kingdom, which is not built | game-designer (with gameplay-engineer) | M | A design page of the ruler first; then a table test of the +10 % and -10 % after the 90 % rule | to do |
 | CG-24 | **Later.** The quiz event: an automatic run by a calendar, and its two options (a level range, one player for each address), off by default (`docs/design/quiz-event.md`) | gameplay-engineer | S | With the options off nothing changes; an E2E of a run started by the calendar, and one for each option | postponed |
 | CG-25 | **Priority P2.** The seasonal events of the classic game: for some days the monsters also drop an event item, with what each feast has around it (`docs/design/event-periods.md`) | game-designer (with quest-designer and gameplay-engineer) | L | A design page per feast with its drops, its quest and what the operator writes; each feast played by a headless E2E before, during and after its period; off until the operator names dates | in progress: named periods, their drops, the daily event tied to one, the fireworks and the quests of a period are done (PR 551, 553, 556, 559); left: the feasts themselves |
-| CG-26 | **Priority P3.** Guild marks: the small 16x12 picture beside the name, with the connection the client opens for marks, the list, the sheets and the upload. The emblem of CG-14 (part 8) needs it | protocol-engineer (with gameplay-engineer) | M | Byte tests of the packets (rule 4); an E2E where the owner uploads a mark and another player receives it; size and kind of the upload are checked | in progress: the marks, their upload and the emblem are built (PR 600, 601, 602); left: a look with a real client |
 
 ## Quests
 
@@ -823,13 +820,22 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (guilds) | A war's watcher is told that he watches, and the client's exit button takes him back | 675 |
 | S2-145 | A guild member is no longer sent his guild again at each view of him | 676 |
 | F2-21 | The weapon under a weapon costume says why it cannot be moved, dropped or destroyed | 645 |
+| (guilds) | The guild window learns of a member's new level and new share | 677 |
+| (server) | A mark connection's place is given back before its socket closes | 678 |
+| (marriage) | Nobody is taken for unmarried before his pair is read | 681 |
+| (guilds) | What is checked before a database read is looked at again after it | 682 |
+| S2-146 | No database call holds the tick on SQLite | 680 |
+| S2-143 | A player warped away while dead is told of his loss on arrival | 683 |
+| S2-144 | A test of the whispers across processes to and from a war watcher | 684 |
+| CG-14 | Guild land and buildings, parts 1 to 9; the look with a real client is part of S0-13 | 575, 580, 585, 588, 589, 590, 595, 596, 599, 602, 603 |
+| CG-26 | Guild marks, their upload and the emblem; the look with a real client is part of S0-13 | 600, 601, 602 |
 | S2-138 | A guild skill's effect stays over a warp or a login while the guild's war runs | 668 |
 | S2-139 | A death during a warp settles its loss | 671 |
 | S2-140 | Closed: looked at, kept as it is (poison and fire after a warp) | none |
 | (tests) | A dungeon room test no longer waits for a state that lasts one tick | 672 |
 | (guilds) | The design of guild wars on maps of their own | 644 |
 
-Open pull requests on 29 December 2026: PR 677 (a member's new level and share in the guild window) and 678 (a mark connection's place).
+Open pull requests on 29 December 2026: PR 685 (S2-142).
 
 ## Done before the move
 
