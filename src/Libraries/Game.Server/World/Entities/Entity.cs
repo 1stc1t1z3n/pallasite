@@ -5,6 +5,7 @@ using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
@@ -845,6 +846,10 @@ public abstract partial class Entity : IEntity
         }
     }
 
+    // signed, unlike a point: the average and the skill damage of a weapon may be negative
+    private static long DamageBonus(IEntity attacker, EPoint point, EApplyType apply) =>
+        attacker is PlayerEntity player ? player.GetBonus(apply) : attacker.GetPoint(point);
+
     /// <summary>A plain hit on a player after Berserk (more) and Fear (less), in percent; whole numbers, never wrapping, and a hit of 1 or more stays one</summary>
     internal static int StanceDamage(int damage, int berserkPercent, int fearPercent) =>
         (int)Math.Clamp(damage * (100L + berserkPercent) / 100 * (100 - fearPercent) / 100, Math.Min(damage, 1), int.MaxValue);
@@ -1008,8 +1013,8 @@ public abstract partial class Entity : IEntity
         if (normal)
         {
             // the bonuses of the plain hit and the shot, as the skills' (below): the attacker's after the critical and the piercing, the victim's cap at 99
-            var plain = attacker!.GetPoint(EPoint.NORMAL_HIT_DAMAGE_BONUS);
-            if (plain != 0) damage = (int)Math.Min(int.MaxValue, damage * (100 + (long)plain) / 100); // no caps on bonuses: a large sum is real, and must not wrap
+            long plain = DamageBonus(attacker!, EPoint.NORMAL_HIT_DAMAGE_BONUS, EApplyType.NORMAL_HIT_DAMAGE_BONUS);
+            if (plain != 0) damage = (int)Math.Clamp(damage * (100 + plain) / 100, 0, int.MaxValue); // no caps on bonuses: a large sum is real, and must not wrap
             var defend = GetPoint(EPoint.NORMAL_HIT_DEFEND_BONUS);
             if (defend != 0) damage = (int)(damage * (100 - Math.Min(99, (long)defend)) / 100);
         }
@@ -1017,8 +1022,8 @@ public abstract partial class Entity : IEntity
         if (skill)
         {
             // the bonus of the attacker's skills and the victim's defence against them
-            var bonus = attacker!.GetPoint(EPoint.SKILL_DAMAGE_BONUS);
-            if (bonus != 0) damage = (int)Math.Min(int.MaxValue, damage * (100 + (long)bonus) / 100);
+            long bonus = DamageBonus(attacker!, EPoint.SKILL_DAMAGE_BONUS, EApplyType.SKILL_DAMAGE_BONUS);
+            if (bonus != 0) damage = (int)Math.Clamp(damage * (100 + bonus) / 100, 0, int.MaxValue);
             damage = (int)(damage * (100 - Math.Min(99, (long)GetPoint(EPoint.SKILL_DEFEND_BONUS))) / 100);
         }
 

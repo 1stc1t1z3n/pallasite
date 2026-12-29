@@ -25,5 +25,6 @@ Options: `Game:Logout:Seconds` and `Game:Logout:FightSeconds` (0 is no wait; the
 | a warp that loads the character anew | the count is gone with it; one that ends while the warp is under way is dropped without a line |
 | a move within the map, a wedding hall, a duel, a match, a war, a dungeon | the count goes on, and at its end leaving does what it always did there |
 | a second login of the account | the old session ends at once, and the count with it |
+| the return after any leaving | life, SP and the time left of the effects are what they were: an effect's time stands still while away; in a dungeon the deaths and kills counted stay counted (no public source) |
 
 A character that stays standing in the world after a lost connection is a later idea: nothing of it is built.

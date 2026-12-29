@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using CommandLine;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -23,8 +24,11 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
     private static readonly uint[] SuraItems = [12529, 189, 11699, HAIR_BASE_ID + 500];
     private static readonly uint[] ShamanItems = [12669, 5129, 11899, HAIR_BASE_ID + 750];
 
-    public FullSetCommand(IItemRepository itemRepository, IWorld world)
+    private readonly IItemManager _items;
+
+    public FullSetCommand(IItemRepository itemRepository, IWorld world, IItemManager items)
     {
+        _items = items;
         _itemRepository = itemRepository;
         _world = world;
     }
@@ -53,11 +57,18 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
         }
     }
 
+    private ItemInstance New(uint id, IPlayerEntity target)
+    {
+        var instance = ItemBonuses.New(_items, id);
+        instance.PlayerId = target.Player.Id;
+        return instance;
+    }
+
     private async Task GiveSetAsync(CommandContext<FullSetCommandOptions> context, IPlayerEntity target, List<uint> given)
     {
         foreach (var item in SharedItems)
         {
-            var instance = new ItemInstance { ItemId = item, Count = 1, PlayerId = target.Player.Id };
+            var instance = New(item, target);
             if (!await target.Inventory.PlaceItemAsync(instance))
             {
                 context.Player.SendText(Texts.Gm.NoRoom);
@@ -80,7 +91,7 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
         };
         foreach (var item in jobItems)
         {
-            var instance = new ItemInstance { ItemId = item, Count = 1, PlayerId = target.Player.Id };
+            var instance = New(item, target);
             if (!await target.Inventory.PlaceItemAsync(instance))
             {
                 context.Player.SendText(Texts.Gm.NoRoom);

@@ -23,10 +23,7 @@ public abstract partial class Entity
         public IEntity? Source; // a monster, or the entity itself
         public uint? Giver; // another player, by his id: asked for at each bite, so a change of map keeps him and a gone entity is not held
         public bool Marking; // the gift was a hit of his mode that marks him
-        public TimeSpan Waited; // for a giver who is loading a map
     }
-
-    private static readonly TimeSpan LoadingWait = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// A bite whose giver is on another map and was allowed by his mode when he gave it: a mode is not kept over a change of map, and
@@ -213,8 +210,7 @@ public abstract partial class Entity
         if (dot.Left <= 0) return;
 
         // he is loading another map and is still the giver: the bites wait for him
-        if (dot.Giver is { } loading && Map is Pallasite.Game.World.Map { World: Pallasite.Game.World.World world } && world.IsOnTheWay(loading) &&
-            (dot.Waited += delta) < LoadingWait) return;
+        if (dot.Giver is { } loading && Map is Pallasite.Game.World.Map { World: Pallasite.Game.World.World world } && world.IsOnTheWay(loading)) return;
 
         dot.Wait -= delta;
         // a long tick may owe more than one: they all come, in order

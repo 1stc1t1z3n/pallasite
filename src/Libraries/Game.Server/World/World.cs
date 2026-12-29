@@ -36,7 +36,9 @@ public partial class World : IWorld
     // lock and the VID is an Interlocked counter; S1-60 moves the handlers into the tick and the lock can go
     private readonly Dictionary<string, IPlayerEntity> _players = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<uint, IPlayerEntity> _byPid = new(); // the same players by character id, under the same lock
-    private readonly HashSet<uint> _onTheWay = []; // the tick's: who left to load another map and has not arrived
+    private readonly Dictionary<uint, TimeSpan> _onTheWay = []; // the tick's: who left to load another map, and until when he is waited for
+    private static readonly TimeSpan LoadingWait = TimeSpan.FromSeconds(60);
+    private TimeSpan _elapsed;
     private readonly Lock _playersLock = new();
     private readonly SimulationThread? _simulation;
 
@@ -357,6 +359,7 @@ public partial class World : IWorld
         _finder?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         _tickAt = ctx.Timestamp;
+        _elapsed = ctx.TotalElapsed;
         if (_places.Count > 0 || _placeLost.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
         // the keys of a dungeon: with nobody holding one this is the whole of it
@@ -871,7 +874,7 @@ public partial class World : IWorld
         }
         // not in the world: still loading, or a refused second entry. It has nothing newer than the database to save
         if (!TryRemovePlayer(player)) return;
-        if (player is PlayerEntity { WarpTo: not null }) _onTheWay.Add(player.Player.Id);
+        if (player is PlayerEntity { WarpTo: not null }) SetOnTheWay(player.Player.Id);
         (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Logout)); // before the save; the callback does not wait
 
         try
@@ -1062,8 +1065,19 @@ public partial class World : IWorld
         lock (_playersLock) return _players.Values.FirstOrDefault(x => x.Vid == playerId);
     }
 
-    /// <summary>On the tick: the character left to load another map and has not arrived</summary>
-    internal bool IsOnTheWay(uint pid) => _onTheWay.Contains(pid);
+    /// <summary>On the tick: the character left to load another map less than a minute ago and has not arrived</summary>
+    internal bool IsOnTheWay(uint pid) => _onTheWay.TryGetValue(pid, out var until) && _elapsed < until;
+
+    private void SetOnTheWay(uint pid)
+    {
+        // one who never arrives (he closed the game, or the map is elsewhere) falls here, at a later warp of anyone
+        foreach (var (other, until) in _onTheWay)
+        {
+            if (_elapsed >= until) _onTheWay.Remove(other);
+        }
+
+        _onTheWay[pid] = _elapsed + LoadingWait;
+    }
 
     public IPlayerEntity? GetPlayerByPid(uint pid)
     {

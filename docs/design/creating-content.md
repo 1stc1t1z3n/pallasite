@@ -514,7 +514,7 @@ Headless tests:
 - [ ] Refusals: level, daily limit, no ticket, member far away, member in a trade; nothing is charged
 - [ ] Disconnect and come back in under 3 minutes; and after 3 minutes
 - [ ] Time out in the middle of the boss
-- [ ] Kill the server midway: everyone wakes up at the exit, with the entry returned
+- [ ] Kill the server midway: everyone wakes up at the exit, with nothing charged and nothing to give back
 - [ ] Full bag: the reward stays to be collected and is only collected once
 - [ ] After closing: zero entities, zero pending events, zero slots
 

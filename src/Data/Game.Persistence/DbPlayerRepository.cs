@@ -102,7 +102,10 @@ public class DbPlayerRepository : IDbPlayerRepository
             _db.Add(new Item
             {
                 Id = Guid.NewGuid(), PlayerId = 0, Player = entity, ItemId = item.ItemId, Window = item.Window, Position = item.Position,
-                Count = item.Count, Bound = item.Bound, CreatedAt = now, UpdatedAt = now
+                Count = item.Count, Bound = item.Bound, CreatedAt = now, UpdatedAt = now,
+                // only the average and skill damage a new weapon is made with: the first two places
+                AttrType0 = item.Attributes?[0].Type ?? 0, AttrValue0 = item.Attributes?[0].Value ?? 0,
+                AttrType1 = item.Attributes?[1].Type ?? 0, AttrValue1 = item.Attributes?[1].Value ?? 0
             });
         }
 

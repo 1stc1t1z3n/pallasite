@@ -81,7 +81,7 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
             return;
         }
 
-        GmCommandChange.Note($"{context.Player.Name}: given item {item.Id} x{context.Arguments.Count}");
+        GmCommandChange.Note($"{context.Player.Name}: given item {item.Id} x{context.Arguments.Count}{CreationBonuses.ForTheLog(instance)}");
     }
 }
 

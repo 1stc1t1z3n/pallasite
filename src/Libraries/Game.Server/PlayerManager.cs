@@ -239,6 +239,12 @@ public class PlayerManager : IPlayerManager
             items.Add(new StartingItem(item.Vnum, count, (byte)WindowType.INVENTORY, (uint)place, item.Bound));
         }
 
+        // a weapon that is made with average and skill damage has them in a kit too
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (ItemBonuses.HasDamagePair(items[i].ItemId)) items[i] = items[i] with { Attributes = ItemBonuses.New(_itemManager, items[i].ItemId).Attributes };
+        }
+
         return items;
     }
 
