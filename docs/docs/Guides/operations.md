@@ -107,6 +107,71 @@ The server did not start: the port <port> on <address> cannot be used (<what the
 server ends with `Write-behind stopped: <n> changes written while stopping, 0 not written`. Your supervisor must allow it the time to do so, more
 than the 10 s that Docker gives by default: see [Write-behind and shutdown](../Configuration/write-behind.md).
 
+## A server that dies
+
+Nothing in Pallasite starts a dead server again: the program that runs it must. A game server started after a crash
+waits by itself for what the dead process still held, so it can be started again at once.
+
+**Docker Compose.** Give every service, the database and the cache too, a restart policy. This is only the part about
+restarts, to add to your own services:
+
+```yaml
+services:
+  auth:
+    restart: unless-stopped
+  game:
+    restart: unless-stopped
+    stop_grace_period: 60s # the stop writes what is waiting
+```
+
+A container that you stop by hand stays stopped. Docker does not tell exit code 78 apart: a server with wrong data or
+a taken port is started again and again, with the pause between short runs doubling up to a minute. Read its log.
+
+**systemd.** One unit for each process; this one is for `Pallasite.Single` unpacked in `/opt/pallasite`:
+
+```ini
+[Unit]
+Description=Pallasite
+# add here the services of your database and cache, if they are on this machine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pallasite
+UMask=0077
+WorkingDirectory=/opt/pallasite
+Environment=DOTNET_ENVIRONMENT=Production
+ExecStart=/opt/pallasite/Pallasite.Single
+Restart=always
+RestartSec=10
+# wrong configuration or data: starting again changes nothing
+RestartPreventExitStatus=78
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
+```
+
+With 10 s between starts, systemd keeps trying for as long as it takes, for example while the database is still coming
+up after a reboot.
+
+**Windows.** `start-server.cmd` does not start the server again. This script does, and ends on a clean stop or on wrong
+configuration or data. Save it beside the server, for example as `keep-running.cmd`:
+
+```bat
+@echo off
+cd /d "%~dp0"
+set DOTNET_ENVIRONMENT=Production
+:run
+"%~dp0Pallasite.Single.exe"
+if %errorlevel%==0 goto :eof
+if %errorlevel%==78 goto :eof
+timeout /t 10 /nobreak >nul
+goto run
+```
+
+A restart policy does not see a server that hangs without ending. Watch its log and its metrics.
+
 ## Backup and restore
 
 The server makes no backups. Keep:
