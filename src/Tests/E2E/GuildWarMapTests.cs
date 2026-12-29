@@ -11,7 +11,6 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Friends;
 using Pallasite.API.Packets.Guild;
-using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets.Party;
 using Pallasite.API.Packets.PrivateShop;
@@ -1064,6 +1063,7 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         });
         await HearsAsync(dan, Texts.War.WatchWait.Format(Language.Pt), ct);
         await Task.Delay(TimeSpan.FromSeconds(10), ct);
+        await Server.WaitOnTheTickAsync(() => wars.WatchWaits == 0, "the waits that are over are dropped", ct);
         await WatchAsync(dan, "Kin4", war, ct);
     }
 

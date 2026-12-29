@@ -236,7 +236,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
             var sinceTry = 0;
             while (await timer.WaitForNextTickAsync(token))
             {
-                OnTheTick(_clock.Advance);
+                OnTheTick(Advance);
                 if (_book.Loaded || ++sinceTry < LoadRetrySeconds) continue;
                 sinceTry = 0;
                 try
@@ -536,5 +536,15 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     internal bool IsAtWar(uint guild) => _book.IsAtWar(guild);
 
     /// <inheritdoc cref="GuildWarClock.Advance"/>
-    internal void Advance() => _clock.Advance();
+    internal void Advance()
+    {
+        _clock.Advance();
+        foreach (var (player, until) in _watchAgainAt)
+        {
+            if (until <= _book.Now) _watchAgainAt.Remove(player); // a wait that is over is not kept
+        }
+    }
+
+    /// <summary>The waits between two watches that are kept (tests)</summary>
+    internal int WatchWaits => _watchAgainAt.Count;
 }
