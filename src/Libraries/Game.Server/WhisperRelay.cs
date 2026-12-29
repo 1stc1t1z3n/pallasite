@@ -303,7 +303,7 @@ internal sealed class WhisperRelay : ILoadable
         if (!(message.Step == WhisperStep.Line && WasCounted(message)) && !_limit.Take())
         {
             // over the limit nobody reads his rank: who watches stays nobody
-            if (to.Invisible) AnswerAsNobody(message);
+            if (to.StaffWatching) AnswerAsNobody(message);
             else if (message.Step != WhisperStep.Unseen) Reply(message, WhisperReply.HeldBack);
             return;
         }

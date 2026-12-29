@@ -9,6 +9,7 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Friends;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets.Party;
@@ -16,9 +17,11 @@ using Pallasite.API.Packets.PrivateShop;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.GuildWars;
+using Pallasite.Game.Marriages;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -833,6 +836,184 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
             (back.WarWatching, back.Invisible, back.CopyPlace).Should().Be((false, false, null));
             At(back).Should().Be((x, y));
         });
+    }
+
+    /// <summary>Asks to watch (the Bailiff's click has its own test) and follows the warp; where he asked</summary>
+    private async Task<(int X, int Y)> WatchAsync(HeadlessClient bot, string name, War war, CancellationToken ct)
+    {
+        var from = (0, 0);
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player(name);
+            from = At(player);
+            wars.Watch(player, war.Id);
+        });
+        await Server.FollowWarpAsync(name, bot, name, ct);
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player(name)).WarWatching.Should().BeTrue());
+        return from;
+    }
+
+    /// <summary>Out of the war's map as he asked: seen again, and no part of the watching left on him. On the tick</summary>
+    private void IsBack(string name, (int X, int Y) from, string seenBy)
+    {
+        var back = (PlayerEntity)Server.Player(name);
+        (back.WarWatching, back.Invisible, back.Hidden, back.CopyPlace).Should().Be((false, false, false, null));
+        At(back).Should().Be(from);
+        back.IsHiddenFrom(Server.Player(seenBy)).Should().BeFalse();
+        back.WhyNot(Activity.Trade).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TwoWatchers_HearEachOther_AndTheEndOfTheWarSendsThemBackAsTheyWereAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Pair1", "Pair2", "PairA", "PairB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Pair3", "Pair3", ct);
+        await using var ___ = ben;
+        var (dan, _) = await Server.EnterGameAsync("Pair4", "Pair4", ct);
+        await using var ____ = dan;
+        var had = (0L, 0u);
+        await Server.OnTheTickAsync(() => had = (Server.Player("Pair3").Health, Server.Player("Pair3").Player.Experience));
+        var bens = await WatchAsync(ben, "Pair3", war, ct);
+        var dans = await WatchAsync(dan, "Pair4", war, ct);
+        await HearsAsync(ben, "ObserverCount 2", ct);
+
+        // a line and a shout are for those who watch, and nobody else
+        await ben.ChatAsync("ola", ct);
+        await dan.WaitForAsync<ChatOutcoming>(m => m.MessageType == Pallasite.API.Game.Types.ChatMessageType.NORMAL && m.Message == "Pair3 : ola", Timeout, ct);
+        await dan.SendAsync(new ChatIncoming { MessageType = Pallasite.API.Game.Types.ChatMessageType.SHOUT, Message = "viva" }, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.MessageType == Pallasite.API.Game.Types.ChatMessageType.SHOUT && m.Message == "Pair4 : viva", Timeout, ct);
+        var leaked = () => ana.WaitForAsync<ChatOutcoming>(m => m.Message is "Pair3 : ola" or "Pair4 : viva", TimeSpan.FromSeconds(1), ct);
+        await leaked.Should().ThrowAsync<TimeoutException>();
+
+        await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow);
+        await ben.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.End, Timeout, ct);
+        await Server.FollowWarpAsync("Pair3", ben, "Pair3", ct, TimeSpan.FromSeconds(30));
+        await Server.FollowWarpAsync("Pair4", dan, "Pair4", ct, TimeSpan.FromSeconds(30));
+        await Server.OnTheTickAsync(() =>
+        {
+            IsBack("Pair3", bens, "Pair4");
+            IsBack("Pair4", dans, "Pair3");
+            (Server.Player("Pair3").Health, Server.Player("Pair3").Player.Experience).Should().Be(had);
+            (war.ScoreA, war.ScoreB).Should().Be((0, 0));
+        });
+    }
+
+    [Fact]
+    public async Task OneWhoLogsOutWatching_LogsInWhereHeAsked_SeenAndFreeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Quit1", "Quit2", "QuitA", "QuitB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Quit3", "Quit3", ct);
+        var from = await WatchAsync(ben, "Quit3", war, ct);
+        await HearsAsync(ana, "ObserverCount 1", ct);
+
+        await ben.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync("Quit3", ct);
+        await HearsAsync(ana, "ObserverCount 0", ct);
+
+        var (back, _) = await Server.EnterGameAsync("Quit3", "Quit3", ct);
+        await using var ___ = back;
+        await Server.OnTheTickAsync(() => IsBack("Quit3", from, "Quit1"));
+        await back.ChatAsync("voltei", ct);
+        await back.WaitForAsync<ChatOutcoming>(m => m.Message == "Quit3 : voltei", Timeout, ct);
+    }
+
+    [Fact]
+    public async Task AMemberOfASide_MayWatch_AndKeepsNoEmptySideAliveAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Side1", "Side2", "SideA", "SideB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Side2")).LeaveToExit());
+        await Server.FollowWarpAsync("Side2", cris, "Side2", ct);
+        var from = await WatchAsync(cris, "Side2", war, ct);
+        // still the one of his side who took part, and now a watcher besides
+        await HearsAsync(cris, $"WarUC {war.A} 1 {war.B} 1 1", ct);
+
+        await Server.OnTheTickAsync(() => war.StartsAt = DateTime.UtcNow.AddMinutes(-10));
+        await HearsAsync(cris, Texts.War.NobodyThere.Format(Language.Pt), ct);
+        await Server.OnTheTickAsync(() => war.NobodyB = DateTime.UtcNow);
+        await HearsAsync(cris, Texts.War.Lost.Format(Language.Pt, "SideA", 0, 0), ct);
+        await Server.FollowWarpAsync("Side2", cris, "Side2", ct, TimeSpan.FromSeconds(30));
+        await Server.FollowWarpAsync("Side1", ana, "Side1", ct, TimeSpan.FromSeconds(30));
+        await Server.OnTheTickAsync(() => IsBack("Side2", from, "Side1"));
+    }
+
+    [Fact]
+    public async Task OneWhoWatches_IsStillOnlineToHisOwn_ButNoRingJoinsThem_AndHeWaitsToWatchAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Kin1", "Kin2", "KinA", "KinB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Kin3", "Kin3", ct);
+        await using var ___ = ben;
+        var (dan, _) = await Server.EnterGameAsync("Kin4", "Kin4", ct);
+        await using var ____ = dan;
+        var (pb, pd) = ((PlayerEntity)Server.Player("Kin3"), (PlayerEntity)Server.Player("Kin4"));
+
+        // friends, both ways, and married
+        await ben.SendAsync(new MessengerAddByName { Name = "Kin4" }, ct);
+        await dan.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("messenger_auth "), Timeout, ct);
+        await dan.ChatAsync("/messenger_auth y Kin3", ct);
+        await ben.WaitForAsync<MessengerLogin>(m => m.Name == "Kin4", Timeout, ct);
+        var marriages = Server.Services.GetRequiredService<MarriageService>();
+        await using (var scope = Server.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            var row = Marriage.Engage(pb.Player.Id, pd.Player.Id, DateTime.UtcNow.AddDays(-10));
+            row.State = MarriageState.Married;
+            db.Marriages.Add(row);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await Server.OnTheTickAsync(() => marriages.EnterAsync(pb));
+        await Server.OnTheTickAsync(() => marriages.EnterAsync(pd));
+        await Server.WaitOnTheTickAsync(() => pb.Marriage is not null && pd.Marriage is not null, "both read the pair", ct);
+
+        var from = await WatchAsync(dan, "Kin4", war, ct);
+        var watcher = () => (PlayerEntity)Server.Player("Kin4");
+        await ben.SyncAsync(ct);
+        var before = ben.PacketLog.Count;
+        await ben.SendAsync(new MessengerAddByName { Name = "Kin4" }, ct); // no news: already friends
+        await ben.SyncAsync(ct);
+        ben.PacketLog.Skip(before).Should().NotContain(e => e.Packet is MessengerLogout);
+        await Server.OnTheTickAsync(() =>
+        {
+            marriages.OnlinePartnerOf(pb).Should().BeSameAs(watcher());
+            marriages.Find("Kin4").Should().BeSameAs(watcher());
+            var at = At(pb);
+            pb.UseWeddingRing();
+            watcher().UseWeddingRing();
+            (pb.CopyPlace, At(pb), watcher().WarWatching).Should().Be((null, at, true));
+        });
+        await HearsAsync(ben, Texts.Marriage.RingAway.Format(Language.Pt, "Kin4"), ct);
+        await HearsAsync(dan, Texts.Marriage.RingHere.Format(Language.Pt), ct);
+
+        // the staff may look at what he wears
+        await Server.OnTheTickAsync(() => Server.Player("Kin1").Groups.Add(PermGroup.OperatorGroup));
+        await ana.ChatAsync("/view_equip Kin4", ct);
+        await ana.WaitForAsync<ViewEquip>(null, Timeout, ct);
+
+        // out, and not straight back in
+        await Server.OnTheTickAsync(() => watcher().LeaveToExit());
+        await Server.FollowWarpAsync("Kin4", dan, "Kin4", ct);
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.OnTheTickAsync(() =>
+        {
+            wars.Watch(watcher(), war.Id);
+            (watcher().CopyPlace, watcher().WarpTo, At(watcher())).Should().Be((null, null, from));
+        });
+        await HearsAsync(dan, Texts.War.WatchWait.Format(Language.Pt), ct);
+        await Task.Delay(TimeSpan.FromSeconds(10), ct);
+        await WatchAsync(dan, "Kin4", war, ct);
     }
 
     private static (long Life, int? Left) Blessed(PlayerEntity player) =>

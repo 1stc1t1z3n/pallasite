@@ -192,7 +192,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     }
 
     private static bool Unseen(IPlayerEntity player, IPlayerEntity by) =>
-        player is Pallasite.Game.World.Entities.PlayerEntity { Invisible: true } unseen && unseen.IsHiddenFrom(by);
+        player is Pallasite.Game.World.Entities.PlayerEntity { StaffWatching: true } unseen && unseen.IsHiddenFrom(by);
 
     private async Task PresentAsync(Member member, uint id, string name)
     {

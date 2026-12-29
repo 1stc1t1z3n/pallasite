@@ -84,9 +84,14 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
   Members of the two guilds may watch too.
 - A watcher walks and sees. Nobody sees him, and watchers do not see each other. No attack, skill, item, drop, trade, storage or friend request.
 - His ordinary lines and shouts are read only by watchers of the same war (our choice: he sees both sides). Whispers to the people inside are
-  refused for as long as he watches, and so are party and guild lines.
+  refused for as long as he watches, and so are party and guild lines. His whispers to people who are not on the war's map go out
+  as usual. Decided on 2026-12-28 (our choice, no public source).
 - `/war_leave` takes him back to where he asked.
-- He leaves his party when he goes in, and his guild skill effects end (our choice, no public source). A logout on the map puts him where he asked.
+- He leaves his party when he goes in, and his guild skill effects end. Decided on 2026-12-28 (our choice, no public source).
+- A logout on the map puts him where he asked.
+- One character waits 10 seconds between two entries at the Battle Bailiff. Decided on 2026-12-28 (our choice, no public source).
+- To his friends and to his spouse he is online, and the staff may look at what he wears. The Wedding Ring is refused both ways, and no answer says
+  where he is.
 
 ## 7. The numbers of members
 

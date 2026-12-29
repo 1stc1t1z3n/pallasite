@@ -175,6 +175,10 @@ public static partial class Texts
             "As guerras ainda não estão disponíveis. Tenta outra vez dentro de instantes.",
             "The wars are not available yet. Try again in a moment.");
 
+        public static readonly Text WatchWait = new("war.watch-wait",
+            "Aguarda um momento antes de voltares a assistir a uma guerra.",
+            "Wait a moment before you watch a war again.");
+
         public static readonly Text TooFast = new("war.too-fast",
             "Aguarda um momento antes do próximo comando de guerra.",
             "Wait a moment before the next war command.");

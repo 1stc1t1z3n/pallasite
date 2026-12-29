@@ -451,6 +451,10 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         }
     }
 
+    // a short wait between two entries of one character (docs/design/guild-war-maps.md, section 6)
+    private static readonly TimeSpan WatchAgain = TimeSpan.FromSeconds(10);
+    private readonly Dictionary<uint, DateTime> _watchAgainAt = [];
+
     /// <summary>The arena and flag wars that have started and can be watched here: their copy is on this process</summary>
     internal List<War> Watchable() => _book.Wars.Where(w => w is { Status: GuildWarStatus.OnWar, Over: false, Copy.Closing: false }).ToList();
 
@@ -487,6 +491,12 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
             return;
         }
 
+        if (_watchAgainAt.TryGetValue(player.Player.Id, out var again) && again > _book.Now)
+        {
+            player.SendText(Texts.War.WatchWait);
+            return;
+        }
+
         // the watchers' place, in metres of the map (docs/design/guild-war-maps.md)
         var entry = ((int)copy.Position.X + 14100, (int)copy.Position.Y + 11700);
         if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is not { } place)
@@ -500,6 +510,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         player.EndGuildEffects(); // he takes no part
         player.EnterCopy(entry.Item1, entry.Item2);
         if (player.WarpTo is null) world.RemovePlace(player.Player.Id); // the warp was refused: he stays
+        else _watchAgainAt[player.Player.Id] = _book.Now + WatchAgain;
     }
 
     // ---- what the parts do ------------------------------------------------------------------------------------
