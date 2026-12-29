@@ -36,7 +36,7 @@ public partial class PlayerEntity
     private bool _onPortal;
 
     private bool _putHere; // since the map last looked: placed, not walked (Place)
-    private TimeSpan? _lastFight, _enteredAt, _lastGoto, _doorToldAt; // on HitClock
+    private TimeSpan? _lastFight, _lastBlow, _enteredAt, _lastGoto, _doorToldAt; // on HitClock
 
     /// <summary>Seconds between two lines of the old door of a dungeon map for one player (he steps in and out of the circle)</summary>
     private const int DoorLineSeconds = 5;
@@ -62,8 +62,21 @@ public partial class PlayerEntity
         public void Dispose() => player.TravelPaying = false;
     }
 
-    /// <summary>A hit given or taken, of a player or a monster, also one that was blocked</summary>
-    internal void NoteFight() => _lastFight = HitClock;
+    /// <summary>
+    /// A hit given or taken, of a player or a monster, also one that was blocked. A tick of poison or fire is no <paramref name="blow"/>:
+    /// it is a fight for the ways out of a map, not for the wait to leave the game
+    /// </summary>
+    internal void NoteFight() => NoteFight(blow: true);
+
+    /// <inheritdoc cref="NoteFight()"/>
+    internal void NoteFight(bool blow)
+    {
+        _lastFight = HitClock;
+        if (blow) _lastBlow = HitClock;
+    }
+
+    /// <summary>A blow was given or taken in the last <paramref name="seconds"/> seconds (0 turns it off)</summary>
+    private bool HadABlow(int seconds) => seconds > 0 && _lastBlow is { } at && HitClock - at < TimeSpan.FromSeconds(seconds);
 
     private TimeSpan? _lastPlayerFight;
 

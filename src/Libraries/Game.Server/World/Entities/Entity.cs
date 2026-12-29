@@ -874,16 +874,16 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
-        // a tick whose giver is on another map renews nothing of his: not the fight that holds him at a way out, nor the end of his protection.
-        // A blow always counts, also on one spawned just now that is on no map yet
-        var tick = damageType is EDamageType.POISON or EDamageType.FIRE;
-        if (attacker is PlayerEntity striker && (!tick || striker.Map == Map))
+        // a tick of poison or fire is no blow. One whose giver is on another map renews nothing of his: not the fight that holds him at a way out, nor
+        // the end of his protection. A blow always counts, also on one spawned just now that is on no map yet
+        var blow = damageType is not (EDamageType.POISON or EDamageType.FIRE);
+        if (attacker is PlayerEntity striker && (blow || striker.Map == Map))
         {
-            striker.NoteFight();
+            striker.NoteFight(blow);
             striker.EndReviveProtection(); // his own hit, also one that was blocked
         }
 
-        (this as PlayerEntity)?.NoteFight();
+        (this as PlayerEntity)?.NoteFight(blow);
         if (damageType == EDamageType.NORMAL)
         {
             // a plain close-range hit ends the wait to leave of who gives it and of who takes it; arrows and skills do not
@@ -895,7 +895,7 @@ public abstract partial class Entity : IEntity
         var clock = attacker is PlayerEntity clockOf ? clockOf.HitClock : (this as PlayerEntity)?.HitClock ?? default;
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
         {
-            var there = !tick || pvpHitter.Map == Map; // as above
+            var there = blow || pvpHitter.Map == Map; // as above
             if (there) pvpHitter.NotePlayerFight();
             pvpStruck.NotePlayerFight();
             if (there) pvpHitter.NotePvpHit(clock);

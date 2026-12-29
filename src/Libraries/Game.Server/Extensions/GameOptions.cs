@@ -2156,5 +2156,8 @@ public class LogoutOptions
     /// <summary>The wait of who gave or took a hit, an arrow or a skill in the last <see cref="FightSeconds"/> seconds, and for that long</summary>
     public int FightSeconds { get; set; } = 10;
 
-    internal bool IsValid => Seconds is >= 0 and <= 600 && FightSeconds is >= 0 and <= 600;
+    /// <summary>For this long after a trade, a shop, a storage, a craft or an upgrade has closed, no wait to leave starts</summary>
+    public int AfterWindowSeconds { get; set; } = 10;
+
+    internal bool IsValid => Seconds is >= 0 and <= 600 && FightSeconds is >= 0 and <= 600 && AfterWindowSeconds is >= 0 and <= 600;
 }

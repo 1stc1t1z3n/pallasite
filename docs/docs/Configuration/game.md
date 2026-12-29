@@ -384,6 +384,7 @@ Section: `Game:Logout`. The wait before a log out, a change of character or a qu
 |---|---|---|---|---|---|
 |`Seconds`|`int`|`3`|`false`|`0`, `3`|seconds counted before the player leaves. 0 is no wait. 0 to 600|
 |`FightSeconds`|`int`|`10`|`false`|`10`|the wait of who gave or took a hit, an arrow or a skill in that many seconds before he asks. 0 to 600|
+|`AfterWindowSeconds`|`int`|`10`|`false`|`10`, `0`|seconds after a trade, shop, storage, craft or upgrade window has closed in which the wait does not start. 0 to 600|
 
 ### Maps
 
