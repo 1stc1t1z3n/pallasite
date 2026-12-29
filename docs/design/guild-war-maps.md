@@ -86,9 +86,9 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
 - His ordinary lines and shouts are read only by watchers of the same war (our choice: he sees both sides). Whispers to the people inside are
   refused for as long as he watches, and so are party and guild lines. His whispers to people who are not on the war's map go out
   as usual. Decided on 2026-12-28 (our choice, no public source).
-- `/war_leave` takes him back to where he asked, and so does `/observer_exit`, which the client's own exit button sends.
+- `/war_leave` takes him back to where he asked, and so does `/observer_exit`, which the client's own exit button sends. Decided on 2026-12-29 (our choice, no public source).
 - His client is told once, at his entry and before the state and the numbers, that it watches: the command line `ObserverMode 1` of `TPacketGCChat`.
-  No line at leaving: the way out is a warp. Nothing for staff who watch with `/invisible`.
+  No line at leaving: the way out is a warp. Nothing for staff who watch with `/invisible`. Decided on 2026-12-29 (our choice, no public source).
 - He leaves his party when he goes in, and his guild skill effects end. Decided on 2026-12-28 (our choice, no public source).
 - A logout on the map puts him where he asked.
 - One character waits 10 seconds between two entries at the Battle Bailiff. Decided on 2026-12-28 (our choice, no public source).
@@ -187,5 +187,21 @@ dotnet run -c Release --project Tools/Pallasite.LoadTest -- guildwar --watchers 
 
 Two guilds of 100 fight an arena war on a map the tool makes, all on one spot (heavier than a real war), and the watchers come in through a
 monster that stands for the Battle Bailiff. A guild takes at most 70 members, 88 with its altar, so the tool writes the members straight
-into the database. It prints one row for each step, as the kingdom war does. The figures are not here yet: they wait for a run on a quiet
-machine.
+into the database. It prints one row for each step, as the kingdom war does.
+
+Measured on 2026-12-29 on a PC with 20 logical processors, the server (SQLite) and all the bots on it, 200 fighters and 60 s of fight. Without
+watchers another program's unit tests ran at the same time (about 1.7 cores, total load up to 49 %); with watchers the machine did nothing else
+(total load 4 to 8 %).
+
+| | 0 watchers | 100 watchers |
+|---|---|---|
+| Fight: tick p50 / p99 / max | 0.30 / 1.17 / 155 ms | 0.31 / 1.28 / 168 ms |
+| Fight: sent | 1.86 MB/s | 2.55 MB/s |
+| Fight: allocated | 8.0 MB/s | 9.0 MB/s |
+| Meeting on one spot: sent in all | 7.7 MB | 9.8 MB |
+| Meeting on one spot: tick p99 / max | 0.95 / 1.69 ms | 1.35 / 3.63 ms |
+| The watchers' entry: sent in all | - | 2.7 MB |
+
+No fighter or watcher was disconnected. The longest tick of a fight is one of the war's own writes, of the score or of the sign of life of the
+process (each every 10 s): they start on the tick, SQLite runs them there, and when the database is locked the driver waits 150 ms before it
+tries again. In a fight of 3 minutes this happened to 3 writes of 34. Not measured on MySQL.
