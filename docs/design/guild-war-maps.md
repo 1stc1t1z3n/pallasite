@@ -205,20 +205,22 @@ Two guilds of 100 fight an arena war on a map the tool makes, all on one spot (h
 monster that stands for the Battle Bailiff. A guild takes at most 70 members, 88 with its altar, so the tool writes the members straight
 into the database. It prints one row for each step, as the kingdom war does.
 
-One run on 2026-12-29 on a PC with 20 logical processors, the server (SQLite) and all the bots on it: 200 fighters, 100 watchers, 180 s of
-fight. The machine was not quiet: other programs ran beside it (one look in the middle of the run: total load 54 %, another program using about
-1 core). Take the tick's times as a sign, not as a limit.
+Two runs on 2026-12-29 on a PC with 20 logical processors, the server (SQLite) and all the bots on it: 200 fighters, 100 watchers, 180 s of
+fight, one run after the other. The first has the code where the war's database calls first left the tick, the second the main branch of that
+day. **The machine was not quiet:** other programs used 1 to 15 cores while they ran. The bytes sent and allocated are the same in both and can
+be relied on; take the tick's times as a sign, not as a limit.
 
-| | 200 fighters, 100 watchers |
-|---|---|
-| Fight: tick p50 / p95 / p99 / max | 0.50 / 1.73 / 5.49 / 182 ms |
-| Fight: sent | 2.61 MB/s |
-| Fight: allocated | 8.7 MB/s |
-| Fight: CPU of the process, of one core | 67 % |
-| Fight: GC pauses in all | 398 ms |
-| Meeting on one spot: sent in all | 9.8 MB |
-| Meeting on one spot: tick p99 / max | 2.39 / 20.41 ms |
-| The watchers' entry (`watch`): sent in all | 2.7 MB |
+| | first | second |
+|---|---|---|
+| Fight: sent | 2.61 MB/s | 2.62 MB/s |
+| Fight: allocated, by the server and the bots together | 9.2 MB/s | 9.0 MB/s |
+| Fight: tick p50 / p95 / p99 | 0.66 / 1.98 / 5.29 ms | 0.57 / 1.92 / 6.35 ms |
+| Fight: longest tick | 98 ms | 36 ms |
+| Fight: CPU of the process, of one core | 89 % | 77 % |
+| Fight: GC pauses in all | 941 ms | 671 ms |
+| Meeting on one spot: sent in all | 9.8 MB | 9.8 MB |
 
-No fighter or watcher was disconnected, and the server logged no error and no slow tick. The cause of the longest tick was not measured. Not
-measured on MySQL.
+No fighter or watcher was disconnected. The longest tick of the first run fell 0.6 s into the fight, when 200 fighters strike at once: no GC
+pause and no database call beside it, and the tick's thread used 63 ms of processor. In most of the other ticks over 20 ms the thread used
+almost none, so it was waiting; the load of the other programs is the likely reason, which these runs do not prove. A run before these two had
+one tick of 182 ms, not seen again and not explained. Not measured on MySQL.
