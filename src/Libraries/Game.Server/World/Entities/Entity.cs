@@ -874,8 +874,10 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
-        // a tick whose giver is on another map renews nothing of his: not the fight that holds him at a way out, nor the end of his protection
-        if (attacker is PlayerEntity striker && striker.Map == Map)
+        // a tick whose giver is on another map renews nothing of his: not the fight that holds him at a way out, nor the end of his protection.
+        // A blow always counts, also on one spawned just now that is on no map yet
+        var tick = damageType is EDamageType.POISON or EDamageType.FIRE;
+        if (attacker is PlayerEntity striker && (!tick || striker.Map == Map))
         {
             striker.NoteFight();
             striker.EndReviveProtection(); // his own hit, also one that was blocked
@@ -893,7 +895,7 @@ public abstract partial class Entity : IEntity
         var clock = attacker is PlayerEntity clockOf ? clockOf.HitClock : (this as PlayerEntity)?.HitClock ?? default;
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
         {
-            var there = pvpHitter.Map == Map; // as above
+            var there = !tick || pvpHitter.Map == Map; // as above
             if (there) pvpHitter.NotePlayerFight();
             pvpStruck.NotePlayerFight();
             if (there) pvpHitter.NotePvpHit(clock);
