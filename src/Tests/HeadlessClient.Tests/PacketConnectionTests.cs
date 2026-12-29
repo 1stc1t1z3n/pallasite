@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using AwesomeAssertions;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
@@ -119,6 +120,23 @@ public sealed class PacketConnectionTests : IAsyncLifetime
 
         var act = () => wait.WaitAsync(Timeout, TestContext.Current.CancellationToken);
         await act.Should().ThrowAsync<IOException>();
+    }
+
+    [Fact]
+    public async Task EnterGame_KeepsTheClock_WhenMoreFollowsItThanTheInboxKeepsAsync()
+    {
+        // in a crowded place everybody in view follows the clock, and a busy bot is late to ask for it
+        await using var client = new Pallasite.HeadlessClient.HeadlessClient("crowd", Timeout);
+        typeof(Pallasite.HeadlessClient.HeadlessClient).GetField("_game", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(client, _bot);
+        var entered = client.EnterGameAsync(TestContext.Current.CancellationToken);
+        await ServerReadsAsync(2);
+
+        var crowd = Enumerable.Repeat(Serialize(new Empire { EmpireId = EEmpire.JINNO }), 2_000).SelectMany(x => x);
+        // the phase comes last here, so that the client is certainly late: the crowd has passed before it looks for the clock
+        await _server.WriteAsync(Serialize(new GameTime { Time = 1 }).Concat(crowd).Concat(Serialize(new GcPhase { Phase = EPhase.GAME })).ToArray(),
+            TestContext.Current.CancellationToken);
+
+        await entered;
     }
 
     private static byte[] Serialize<T>(T packet) where T : Pallasite.Networking.IPacketSerializable

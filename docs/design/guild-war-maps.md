@@ -175,3 +175,15 @@ A leader counts as online on any process of the realm.
 | WM-8 | S | Load measurement | 2 x 100 fighters and 100 watchers, figures on this page |
 
 All of it off while the realm's data has no map 110 or 111.
+
+### Measuring the load (WM-8)
+
+```bash
+dotnet run -c Release --project Tools/Pallasite.LoadTest -- guildwar --watchers 0
+dotnet run -c Release --project Tools/Pallasite.LoadTest -- guildwar --watchers 100
+```
+
+Two guilds of 100 fight an arena war on a map the tool makes, all on one spot (heavier than a real war), and the watchers come in through a
+monster that stands for the Battle Bailiff. A guild takes at most 70 members, 88 with its altar, so the tool writes the members straight
+into the database. It prints one row for each step, as the kingdom war does. The figures are not here yet: they wait for a run on a quiet
+machine.
