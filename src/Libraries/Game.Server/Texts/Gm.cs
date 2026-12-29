@@ -199,6 +199,10 @@ public static partial class Texts
             "O efeito não pegou em {0}.",
             "The effect did not take on {0}.");
 
+        public static readonly Text NoAffects = new("gm.no-affects",
+            "{0} não tem efeitos.",
+            "{0} has no affects.");
+
         public static readonly Text AffectsRemoved = new("gm.affects-removed",
             "Efeitos tirados a {0}.",
             "Affects taken off {0}.");

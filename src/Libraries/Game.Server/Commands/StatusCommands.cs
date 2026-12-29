@@ -9,7 +9,7 @@ namespace Pallasite.Game.Commands;
 // Staff: put a stun or a slow on a player, and take affects off him. The lengths and the slow's strength are our choice
 internal static class StatusCommandHelper
 {
-    public const int StunSeconds = 5, SlowSeconds = 10, MaxSeconds = 60, SlowPercent = 30;
+    public const int StunSeconds = 30, SlowSeconds = 30, MaxSeconds = 60, SlowPercent = 30;
 
     public static Task ApplyAsync(CommandContext<StatusOptions> context, IWorld world, bool stun)
     {
@@ -43,23 +43,23 @@ internal static class StatusCommandHelper
     }
 }
 
-[Command("stun", "Stuns a player: /stun <player> [seconds, 5 by default]")]
+[Command("stun", "Stuns a player: /stun <player> [seconds, 30 by default]")]
 internal sealed class StunCommand(IWorld world) : ICommandHandler<StatusOptions>
 {
     public Task ExecuteAsync(CommandContext<StatusOptions> context) => StatusCommandHelper.ApplyAsync(context, world, stun: true);
 }
 
-[Command("slow", "Slows a player: /slow <player> [seconds, 10 by default]")]
+[Command("slow", "Slows a player: /slow <player> [seconds, 30 by default]")]
 internal sealed class SlowCommand(IWorld world) : ICommandHandler<StatusOptions>
 {
     public Task ExecuteAsync(CommandContext<StatusOptions> context) => StatusCommandHelper.ApplyAsync(context, world, stun: false);
 }
 
 /// <summary>
-/// Without a kind: the bad statuses, the good effects of skills and what /affect gave. What an item or the mall gave stays, and so does a
-/// chat block (its own command)
+/// With no kind it lists what is on the player. <c>all</c> takes off the bad statuses, the good effects of skills and what /affect gave; what
+/// an item or the mall gave stays, and so does a chat block (its own command). A kind takes off what /affect gave of it
 /// </summary>
-[Command("affect_remove", "Takes affects off a player: /affect_remove <player> [applyType of /affect]")]
+[Command("affect_remove", "Lists or takes off a player's affects: /affect_remove <player> [all or an applyType of /affect]")]
 internal sealed class AffectRemoveCommand(IWorld world) : ICommandHandler<AffectRemoveOptions>
 {
     public Task ExecuteAsync(CommandContext<AffectRemoveOptions> context)
@@ -71,8 +71,16 @@ internal sealed class AffectRemoveCommand(IWorld world) : ICommandHandler<Affect
             return Task.CompletedTask;
         }
 
+        if (args.ApplyType is null)
+        {
+            var on = target.AffectsNow();
+            if (on.Count == 0) context.Player.SendText(Texts.Gm.NoAffects, target.Name);
+            foreach (var line in on) context.Player.SendChatInfo(line);
+            return Task.CompletedTask;
+        }
+
         EApplyType? only = null;
-        if (args.ApplyType is not null)
+        if (!args.ApplyType.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             if (!Enum.TryParse<EApplyType>(args.ApplyType, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
             {

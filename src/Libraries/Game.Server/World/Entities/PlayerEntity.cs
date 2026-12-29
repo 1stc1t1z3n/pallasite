@@ -6109,6 +6109,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return _activeAffects.Exists(a => a.Type == type && (applyOn is null || a.ApplyOn == applyOn));
     }
 
+    /// <summary>For the staff: one line for each affect on him, as <c>type: apply value</c></summary>
+    internal List<string> AffectsNow() =>
+        _activeAffects.Where(a => !a.IsPassive).Select(a => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{a.Type}: {a.ApplyOn} {a.Value}")).ToList();
+
     /// <summary>Remove every non-passive affect of the given type (e.g. all buffs of one skill).</summary>
     /// <returns>True if at least one affect was removed.</returns>
     public bool RemoveAffects(uint type)
