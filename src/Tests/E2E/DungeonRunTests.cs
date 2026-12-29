@@ -57,6 +57,50 @@ public sealed class DungeonRunTests
     }
 
     [Fact]
+    public async Task WhoLosesTheConnectionOnAFloor_ComesBackWithTheSameLife_DeathsLeftAndKillsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("corte1", "Corte1", ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Corte1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("corte1", a, "Corte1", ct);
+        var p = (PlayerEntity)server.Player("Corte1");
+        var (copy, run) = await server.RunOfAsync(p);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 3 }), "the first phase", ct);
+
+        // one death of two, one kill of three
+        await server.OnTheTickAsync(() => p.Die());
+        await a.ChatAsync("/restart_here", ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => !p.Dead), "up again", ct);
+        var (life, spirit) = (0L, 0L);
+        await server.OnTheTickAsync(() =>
+        {
+            run.AliveMonsters.First().Damage(p, EDamageType.NORMAL, 1_000_000);
+            (p.Health, p.Mana) = (100, 7);
+            (life, spirit) = (p.Health, p.Mana);
+        });
+
+        await a.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("corte1", ct);
+        var (again, _) = await server.EnterGameAsync("corte1", "Corte1", ct);
+        await using var _again = again;
+        var back = (PlayerEntity)server.Player("Corte1");
+        await server.OnTheTickAsync(() =>
+        {
+            back.SpawnedOn.Should().BeSameAs(copy);
+            (back.Health, back.Mana).Should().Be((life, spirit));
+            (run.Phase, run.DeathsOf(back.Player.Id)).Should().Be((0, 1));
+            foreach (var m in run.AliveMonsters.Take(2).ToList()) m.Damage(back, EDamageType.NORMAL, 1_000_000);
+        });
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.Phase == 1), "the kill from before still counts", ct);
+        await server.OnTheTickAsync(() => back.Die());
+        await server.OnTheTickAsync(() => run.OutOfDeaths(back.Player.Id).Should().BeTrue("the death from before still counts"));
+    }
+
+    [Fact]
     public async Task TwoBots_AWave_ANewFloorWithoutReconnecting_DeathsRunOut_TheLastKill_AndBothAreOutAgainAsync()
     {
         var ct = TestContext.Current.CancellationToken;
