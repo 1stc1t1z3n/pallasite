@@ -864,7 +864,7 @@ public partial class World : IWorld
         {
             Quest.QuestTimers.CancelAll(entity); // a timer of his never fires for a player who is gone
 
-            entity.ShowMood(default); // the music, night and snow of a wedding hall do not go with him
+            entity.ShowMood(entity.WorldSky()); // the music, night and snow of a wedding hall do not go with him
             entity.DismissHorse();
             entity.RidesThroughWarp = entity.WarpTo is not null && entity.MountVnum != 0;
             entity.GetOffHorse(); // before the save: the bars are written as they are now; a warp gets him on again where he arrives

@@ -25,6 +25,14 @@ internal static class QuestStateCommands
         return state;
     }
 
+    /// <summary>A page of the quest is open before him: what it says and what its answer does would no longer match</summary>
+    public static bool PageOpen(IPlayerEntity staff, IPlayerEntity target, QuestState state)
+    {
+        if (target.CurrentQuest is not Quest.Quest open || open.State != state) return false;
+        staff.SendText(Texts.Gm.QuestPageOpen, target.Name);
+        return true;
+    }
+
     public static string Line(QuestState state) =>
         $"{state.QuestId}: @state={(state.Name.Length == 0 ? "-" : state.Name)} {string.Join(' ', state.Flags.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => $"{f.Key}={f.Value}"))}".TrimEnd();
 }
@@ -57,7 +65,7 @@ internal sealed class SetQuestFlagCommand(IWorld world) : ICommandHandler<SetQue
     {
         var args = context.Arguments;
         if (QuestStateCommands.Target(context.Player, world, args.Target) is not { } target) return Task.CompletedTask;
-        if (QuestStateCommands.Quest(context.Player, target, args.Quest) is not { } state) return Task.CompletedTask;
+        if (QuestStateCommands.Quest(context.Player, target, args.Quest) is not { } state || QuestStateCommands.PageOpen(context.Player, target, state)) return Task.CompletedTask;
 
         var before = QuestStateCommands.Line(state);
         if (args.Flag == QuestStateCommands.StateName)
@@ -100,7 +108,7 @@ internal sealed class DeleteQuestFlagCommand(IWorld world) : ICommandHandler<Del
     {
         var args = context.Arguments;
         if (QuestStateCommands.Target(context.Player, world, args.Target) is not { } target) return Task.CompletedTask;
-        if (QuestStateCommands.Quest(context.Player, target, args.Quest) is not { } state) return Task.CompletedTask;
+        if (QuestStateCommands.Quest(context.Player, target, args.Quest) is not { } state || QuestStateCommands.PageOpen(context.Player, target, state)) return Task.CompletedTask;
 
         var before = QuestStateCommands.Line(state);
         if (args.Flag is null) state.Reset();

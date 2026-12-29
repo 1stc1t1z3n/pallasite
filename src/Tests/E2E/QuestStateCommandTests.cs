@@ -53,6 +53,11 @@ public sealed class QuestStateCommandTests
         await RunAsync($"/setqf Alvo {quest} a muito", Texts.Gm.QuestValue.Format(Language.Pt));
         await RunAsync($"/setqf Alvo {quest} @state BAD", Texts.Gm.QuestValue.Format(Language.Pt));
         await RunAsync($"/delqf Alvo {quest} b", Texts.Gm.QuestNoFlag.Format(Language.Pt));
+        // while the target reads a page of that quest it is not changed under him
+        await server.OnTheTickAsync(() => server.Player("Alvo").CurrentQuest = server.Player("Alvo").Quests.Values.OfType<Pallasite.Game.Quest.Quest>().First(q => q.State.QuestId == quest));
+        await RunAsync($"/setqf Alvo {quest} a 3", Texts.Gm.QuestPageOpen.Format(Language.Pt, "Alvo"));
+        await RunAsync($"/delqf Alvo {quest}", Texts.Gm.QuestPageOpen.Format(Language.Pt, "Alvo"));
+        await server.OnTheTickAsync(() => server.Player("Alvo").CurrentQuest = null);
         await RunAsync($"/delqf Alvo {quest} a", $"{quest}: @state=hunting kills=-5");
         await RunAsync($"/delqf Alvo {quest}", $"{quest}: @state=-");
 

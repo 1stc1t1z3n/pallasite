@@ -222,7 +222,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     /// <summary>A running war ends as a draw, by the clock's usual way. On the tick</summary>
     internal bool StopByStaff(War war)
     {
-        if (war.Status != GuildWarStatus.OnWar || war.Over) return false;
+        if (war.Status != GuildWarStatus.OnWar || war.Over || war.Busy) return false;
         (war.Outcome, war.Over) = (0, true);
         _book.PublishRunning();
         return true;

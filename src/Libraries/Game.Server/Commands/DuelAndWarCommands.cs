@@ -50,7 +50,7 @@ internal sealed class EndDuelCommand(MatchManager matches, IWorld world) : IComm
     }
 }
 
-[Command("end_all_duel", "Ends every arena duel, with no winner")]
+[Command("end_all_duel", "Ends every arena duel, with no winner; the queue goes on")]
 internal sealed class EndAllDuelsCommand(MatchManager matches) : ICommandHandler
 {
     public Task ExecuteAsync(CommandContext context)
@@ -58,7 +58,7 @@ internal sealed class EndAllDuelsCommand(MatchManager matches) : ICommandHandler
         var count = matches.Running.Count;
         matches.Stop();
         GmCommandChange.Note($"{count} duel(s) ended");
-        context.Player.SendText(Texts.Gm.DuelsEnded, count);
+        context.Player.SendText(Texts.Gm.AllDuelsEnded, count);
         return Task.CompletedTask;
     }
 }

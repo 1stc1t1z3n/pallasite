@@ -11,7 +11,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Commands;
 
 // Staff: change the sockets and bonuses of an item in the staff member's own bag, by its cell (0 is the first). The bonuses are drawn by the
-// server's own tables, as the items that add and change them do. An equipped item is taken off first, so its effects are never counted wrong
+// server's own tables, as the items that add and change them do. Only a cell of the bag is edited, never an equipped item
 internal static class ItemEditHelper
 {
     /// <summary>The item of the cell, when it may be changed now; the refusal is said here</summary>
@@ -28,6 +28,12 @@ internal static class ItemEditHelper
         if (item is null || items.GetItem(item.ItemId) is not { } proto)
         {
             player.SendText(Texts.Gm.ItemCellEmpty, cell);
+            return null;
+        }
+
+        if (player.IsHeld(item)) // a write of it in flight, the sash window, a key, an ended item
+        {
+            player.SendText(Texts.Gm.ItemBusy);
             return null;
         }
 
@@ -58,6 +64,12 @@ internal sealed class SetSocketCommand(IItemManager items) : ICommandHandler<Set
         }
 
         if (ItemEditHelper.Find(context.Player, items, args.Cell) is not var (player, item, _)) return;
+        if (item.Count > 1) // a stack would give every one of it the socket
+        {
+            player.SendText(Texts.Gm.ItemNotChangeable);
+            return;
+        }
+
         var sockets = (int[])item.Sockets.Clone();
         sockets[args.Socket] = args.Value;
         await ItemEditHelper.SaveAsync(player, item, sockets, item.Attributes, $"socket {args.Socket}: {item.Sockets[args.Socket]} -> {args.Value}");

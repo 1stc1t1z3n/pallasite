@@ -67,7 +67,7 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
         if (player is PlayerEntity entity) entity.PlayTimeCountedTo = ctx.Connection.Server.Clock.Elapsed;
 
         player.SendInventory();
-        if (player is PlayerEntity under) Commands.WorldSky.Tell(under);
+        if (player is PlayerEntity under) under.TellTheMood();
         player.Skills.Send();
         (player as PlayerEntity)?.SendComboOff();
         (player as PlayerEntity)?.TakeWarpArrival(); // the quests have asked at the load (ArrivedByWarp); RestoreAffects mounts him

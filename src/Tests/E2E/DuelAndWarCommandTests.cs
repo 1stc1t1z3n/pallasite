@@ -77,7 +77,7 @@ public sealed class DuelAndWarCommandTests
         await WarpsAsync(); // sent back
         await DuelAsync();
         await WarpsAsync();
-        await RunAsync("/end_all_duel", Texts.Gm.DuelsEnded.Format(Language.Pt, 1));
+        await RunAsync("/end_all_duel", Texts.Gm.AllDuelsEnded.Format(Language.Pt, 1));
         await server.OnTheTickAsync(() => matches.Count.Should().Be(0));
         await WarpsAsync();
 
@@ -101,6 +101,9 @@ public sealed class DuelAndWarCommandTests
         await WarAsync();
         await staff.ChatAsync("/gwlist", ct);
         await staff.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("AlfaG x BetaG: OnWar", StringComparison.Ordinal), TestServer.ConditionTimeout, ct);
+        await server.OnTheTickAsync(() => wars.Wars.Single().Busy = true);
+        await RunAsync("/gwstop AlfaG BetaG", Texts.Gm.NoSuchWar.Format(Language.Pt, "AlfaG", "BetaG"));
+        await server.OnTheTickAsync(() => wars.Wars.Single().Busy = false);
         await RunAsync("/gwstop betag alfag", Texts.Gm.WarEnding.Format(Language.Pt, "AlfaG", "BetaG"));
         await SaysAsync(a, Texts.War.Draw.Format(Language.Pt, "BetaG", 0, 0), ct);
         await server.WaitOnTheTickAsync(() => wars.Wars.Count == 0, "the war gone", ct);

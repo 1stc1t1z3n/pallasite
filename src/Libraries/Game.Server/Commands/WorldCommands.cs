@@ -7,22 +7,9 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
-/// <summary>Night and snow over the whole world: a server flag, so it outlives a restart, told to who is in and to who comes in</summary>
+/// <summary>Night and snow over the whole world: a server flag, told to who is in (in a wedding hall the hall's mood stands)</summary>
 internal static class WorldSky
 {
-    public const string Night = "night", Snow = "xmas_snow";
-
-    public static string Command(string flag, bool on) => flag == Night ? on ? "DayMode dark" : "DayMode light" : on ? "xmas_snow 1" : "xmas_snow 0";
-
-    /// <summary>At the entry into the game: only what is on has to be told</summary>
-    public static void Tell(PlayerEntity player)
-    {
-        foreach (var flag in (ReadOnlySpan<string>)[Night, Snow])
-        {
-            if (player.ServerFlags?.Get(flag) == 1) player.SendChatCommand(Command(flag, true));
-        }
-    }
-
     public static void Set(CommandContext<OnOffOptions> context, ServerFlags flags, string flag)
     {
         var value = context.Arguments.Value;
@@ -34,7 +21,7 @@ internal static class WorldSky
 
         var before = flags.Get(flag);
         flags.Set(flag, value);
-        foreach (var player in context.Player.Map!.World.GetPlayers().OfType<PlayerEntity>()) player.SendChatCommand(Command(flag, value == 1));
+        foreach (var player in context.Player.Map!.World.GetPlayers().OfType<PlayerEntity>()) player.TellTheMood();
         GmCommandChange.Note($"flag {flag}: {before} -> {value}");
         context.Player.SendText(Texts.Gm.FlagValue, flag, (long)value);
     }
@@ -45,7 +32,7 @@ internal sealed class EclipseCommand(ServerFlags flags) : ICommandHandler<OnOffO
 {
     public Task ExecuteAsync(CommandContext<OnOffOptions> context)
     {
-        WorldSky.Set(context, flags, WorldSky.Night);
+        WorldSky.Set(context, flags, PlayerEntity.NightFlag);
         return Task.CompletedTask;
     }
 }
@@ -55,7 +42,7 @@ internal sealed class SnowCommand(ServerFlags flags) : ICommandHandler<OnOffOpti
 {
     public Task ExecuteAsync(CommandContext<OnOffOptions> context)
     {
-        WorldSky.Set(context, flags, WorldSky.Snow);
+        WorldSky.Set(context, flags, PlayerEntity.SnowFlag);
         return Task.CompletedTask;
     }
 }

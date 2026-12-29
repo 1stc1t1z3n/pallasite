@@ -237,6 +237,14 @@ public static partial class Texts
         public static readonly Text NoSkillWaits = new("gm.no-skill-waits",
             "As tuas skills já não esperam, até saíres.",
             "Your skills no longer wait, until you log out.");
+        public static readonly Text AllDuelsEnded = new("gm.all-duels-ended",
+            "Duelos terminados: {0:D}. A fila continua.",
+            "Duels ended: {0:D}. The queue goes on.");
+
+        public static readonly Text QuestPageOpen = new("gm.quest-page-open",
+            "{0} está a ler essa missão. Tenta quando fechar a janela.",
+            "{0} is reading that quest. Try again when the window is closed.");
+
         public static readonly Text NoDuels = new("gm.no-duels",
             "Não há duelos de arena.",
             "There are no arena duels.");

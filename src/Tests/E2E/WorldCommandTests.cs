@@ -61,6 +61,7 @@ public sealed class WorldCommandTests
         await TestServer.WaitUntilAsync(async () => (await GmCommandChangeTests.LinesAsync(server, ct)).Exists(l => l.Detail == "Chefe: no skill waits"), "the last line", ct);
         var lines = await GmCommandChangeTests.LinesAsync(server, ct);
         lines.Should().Contain(l => l.Detail == "flag night: 0 -> 1").And.Contain(l => l.Detail == "flag night: 1 -> 0").And.Contain(l => l.Detail == "flag xmas_snow: 0 -> 1");
+        lines.Should().Contain(l => l.Arguments.Contains("ola mapa"), "the text of the notice is on its line, as for the other notices");
         lines.Count(l => l.Result == GmCommandResult.REFUSED).Should().Be(4);
     }
 

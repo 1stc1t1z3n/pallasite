@@ -66,6 +66,13 @@ public sealed class ItemEditCommandTests
 
         await RunAsync($"/change_attr {cell}", refused); // no bonus to change
         await RunAsync($"/set_socket {cell} 3 1", Texts.Gm.ValueInvalid.Format(Language.Pt));
+        // a held item (a write of it in flight) is not touched, nor is a stack given sockets
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Chefe")).Bag.Mark(Item()));
+        await RunAsync($"/add_socket {cell}", Texts.Gm.ItemBusy.Format(Language.Pt));
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Chefe")).Bag.Unmark(Item()));
+        await server.OnTheTickAsync(() => Item().Count = 2);
+        await RunAsync($"/set_socket {cell} 1 28030", refused);
+        await server.OnTheTickAsync(() => Item().Count = 1);
         await RunAsync($"/add_socket {cell}", changed);
         await RunAsync($"/set_socket {cell} 1 28030", changed);
         await server.OnTheTickAsync(() => Item().Sockets.Should().Equal(1, 28030, 0));
