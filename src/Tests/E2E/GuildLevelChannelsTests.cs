@@ -12,6 +12,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.Caching;
 using Pallasite.Caching.InMemory;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -47,6 +48,47 @@ public sealed class GuildLevelChannelsTests
             services.AddSingleton<IGuildExperienceManager, SmallTable>();
         },
     };
+
+    // the database is behind the level of who plays: reading the guild again must not take it back
+    [Fact]
+    public async Task AGuildReadAgain_HasTheLiveLevelOfWhoPlaysHere_ButNotOfHiddenStaffAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = Channel(1, new InMemoryRedisStore());
+        await server.InitializeAsync();
+        var (reads, _) = await server.EnterGameAsync("lidoa", "Lidoa", ct);
+        await using var _ = reads;
+        var (grows, _) = await server.EnterGameAsync("lidob", "Lidob", ct);
+        await using var __ = grows;
+        var (reader, grower) = ((PlayerEntity)server.Player("Lidoa"), (PlayerEntity)server.Player("Lidob"));
+        using (var scope = server.Services.CreateScope())
+        {
+            var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+            var id = (await guilds.CreateGuildAsync("Lidos", reader.Player.Id, ct)).Id;
+            await guilds.AddMemberAsync(id, grower.Player.Id, 3, ct);
+        }
+
+        await server.OnTheTickAsync(grower.RefreshGuildAsync);
+        async Task<byte> ReadAgainAsync()
+        {
+            await reads.SyncAsync(ct);
+            var mark = reads.PacketLog.Count;
+            await server.OnTheTickAsync(reader.RefreshGuildAsync);
+            await reads.SyncAsync(ct);
+            return reads.PacketLog.Skip(mark).Select(e => e.Packet).OfType<GuildMemberPacket>().Single(p => p.Members.Length == 2)
+                .Members.Single(m => m.PlayerId == grower.Player.Id).Level;
+        }
+
+        var saved = await ReadAgainAsync();
+        await server.OnTheTickAsync(() => grower.SetPoint(EPoint.LEVEL, 4));
+        (await ReadAgainAsync()).Should().Be(4);
+
+        await server.OnTheTickAsync(() => grower.Groups.Add(PermGroup.OperatorGroup));
+        await grows.ChatAsync("/invisible", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(grower.StaffWatching), "he watches", ct);
+        await server.OnTheTickAsync(() => grower.SetPoint(EPoint.LEVEL, 5));
+        (await ReadAgainAsync()).Should().Be(saved, "nothing is told of who watches unseen");
+    }
 
     [Fact]
     public async Task ALevelAndAShare_ReachTheMembersOnAnotherProcessAsync()
