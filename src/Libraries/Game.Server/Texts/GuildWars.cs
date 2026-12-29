@@ -187,6 +187,10 @@ public static partial class Texts
             "Não há aqui nenhuma guerra para ver.",
             "There is no war here to look at.");
 
+        public static readonly Text NoMapWarOfGuild = new("war.no-map-war-of-guild",
+            "A Guild {0} não tem guerra com mapa neste canal.",
+            "The guild {0} has no war with a map on this channel.");
+
         public static readonly Text WatchersOf = new("war.watchers-of",
             "Guerra {0} contra {1}, a assistir: {2}.",
             "War {0} against {1}, watching: {2}.");

@@ -58,7 +58,9 @@ internal sealed class WarWatchersCommand(GuildWarManager wars) : ICommandHandler
         if (context.Player is not PlayerEntity staff) return Task.CompletedTask;
         if (wars.WarToLookAt(staff.SpawnedOn, context.Arguments.Guild) is not { Copy: { } copy } war)
         {
-            staff.SendText(Texts.War.NoWarToLookAt);
+            // a guild named may still have a field war, or its copy on another process
+            if (string.IsNullOrEmpty(context.Arguments.Guild)) staff.SendText(Texts.War.NoWarToLookAt);
+            else staff.SendText(Texts.War.NoMapWarOfGuild, context.Arguments.Guild);
             return Task.CompletedTask;
         }
 

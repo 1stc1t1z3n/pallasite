@@ -1042,6 +1042,10 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         await helper.SyncAsync(ct);
         helper.PacketLog.Should().NotContain(e => e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message.StartsWith("Gm4", StringComparison.Ordinal));
 
+        // a guild named and no war of it found here: a line of its own
+        await helper.ChatAsync("/war_watchers Nobody", ct);
+        await HearsAsync(helper, Texts.War.NoMapWarOfGuild.Format(Language.Pt, "Nobody"), ct);
+
         // no war where he stands
         await helper.ChatAsync("/war_watchers", ct);
         await HearsAsync(helper, Texts.War.NoWarToLookAt.Format(Language.Pt), ct);

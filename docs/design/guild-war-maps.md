@@ -96,7 +96,7 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
   where he is.
 - Staff may see who watches, for moderation: `/war_watchers` on the war's map, or `/war_watchers <guild>` from anywhere on the same process. It lists
   the names and levels; one whose staff rank is above who asks is counted and not named, and hidden staff are no watchers. It needs the permission
-  `war_watchers` and is in the command log. Our choice, no public source.
+  `war_watchers` and is in the command log. A guild named whose war with a map is not found on this process gets a line saying so. Our choice, no public source.
 
 ## 7. The numbers of members
 
