@@ -27,16 +27,16 @@ internal static class StatusCommandHelper
             return Task.CompletedTask;
         }
 
-        var had = stun ? target.IsStunned : target.IsSlowed;
-        if (stun) target.StartStun(TimeSpan.FromSeconds(seconds));
-        else target.StartSlow(TimeSpan.FromSeconds(seconds), SlowPercent);
-        // a dead one, one slowed already, or a longer stun already on
-        if (!(stun ? target.IsStunned : target.IsSlowed) || (had && !stun))
+        // nothing for the dead, for one who has it already or for one an item makes immune
+        var on = stun ? target.IsStunned : target.IsSlowed;
+        if (on || target.Dead || target.IsImmune(stun ? Entity.ImmuneStun : Entity.ImmuneSlow))
         {
             context.Player.SendText(Texts.Gm.StatusNotApplied, target.Name);
             return Task.CompletedTask;
         }
 
+        if (stun) target.StartStun(TimeSpan.FromSeconds(seconds));
+        else target.StartSlow(TimeSpan.FromSeconds(seconds), SlowPercent);
         GmCommandChange.Note($"{target.Name}: {(stun ? "stun" : "slow")} for {seconds} s");
         context.Player.SendText(Texts.Gm.StatusApplied, target.Name, seconds);
         return Task.CompletedTask;
