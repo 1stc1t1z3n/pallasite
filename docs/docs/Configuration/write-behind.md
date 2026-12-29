@@ -15,12 +15,12 @@ service to stop and drains what it still holds.
 
 ## What your supervisor must allow
 
-A supervisor that kills the process earlier than the drain ends loses saves. Allow at least `StopSeconds + 30` seconds
-(60 s with the defaults):
+A supervisor that kills the process earlier than the drain ends loses saves. Allow at least `StopSeconds + 40` seconds
+(70 s with the defaults): the `StopSeconds + 30` of the server, and a margin.
 
-- Docker kills 10 s after the stop signal by default: use `docker stop -t 60`, `stop_grace_period: 60s` in a compose file, or
-  `terminationGracePeriodSeconds: 60` in Kubernetes.
-- systemd: `TimeoutStopSec=60`.
+- Docker kills 10 s after the stop signal by default: use `docker stop -t 70`, `stop_grace_period: 70s` in a compose file, or
+  `terminationGracePeriodSeconds: 70` in Kubernetes.
+- systemd: `TimeoutStopSec=70`.
 
 ## Is the queue keeping up?
 
