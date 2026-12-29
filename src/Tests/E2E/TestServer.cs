@@ -17,6 +17,7 @@ using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.Caching;
+using Pallasite.Caching.InMemory;
 using Pallasite.Core.Networking;
 using Pallasite.Networking;
 using Pallasite.API.Core.Models;
@@ -446,15 +447,64 @@ public sealed class TestServer : IAsyncLifetime
         await StartHostAsync();
     }
 
+    /// <summary>
+    /// As <see cref="RestartAsync"/> after a killed process: the database is what was committed when this is called, and nothing that the stop
+    /// writes afterwards is in it. With <paramref name="keepCache"/> the new server finds the cache as the killed one left it, as a Valkey that
+    /// outlives the server: the stop's own releases are not in it. The expiries go on by the real clock
+    /// </summary>
+    public async Task KillAndRestartAsync(bool keepCache = false)
+    {
+        _keptCache = keepCache ? CacheStores.Select(type => CopyOf(StoreEntries(type))).ToArray() : null;
+        var database = Path.Combine(_dataDir, "database.db");
+        var kept = database + ".killed";
+        using (var from = new SqliteConnection($"Data Source={database};Pooling=False"))
+        using (var to = new SqliteConnection($"Data Source={kept};Pooling=False"))
+        {
+            await from.OpenAsync();
+            await to.OpenAsync();
+            from.BackupDatabase(to);
+        }
+
+        await StopHostAsync();
+        _host!.Dispose(); // first: it lets go of the connections that hold the files
+        _host = null;
+        SqliteConnection.ClearAllPools();
+        File.Delete(database + "-wal");
+        File.Delete(database + "-shm");
+        File.Move(kept, database, overwrite: true);
+        _sessions.Clear();
+        _stopped = false;
+        await StartHostAsync();
+    }
+
+    private static readonly CacheStoreType[] CacheStores = [CacheStoreType.SHARED, CacheStoreType.SERVER];
+    private Dictionary<string, (object Value, DateTime? Expiry)>[]? _keptCache;
+
+    /// <summary>The entries of the in-memory store, which has no way of its own to be copied</summary>
+    private Dictionary<string, (object Value, DateTime? Expiry)> StoreEntries(CacheStoreType type)
+    {
+        var store = (InMemoryRedisStore)Services.GetRequiredKeyedService<IRedisStore>(type);
+        return (Dictionary<string, (object Value, DateTime? Expiry)>)typeof(InMemoryRedisStore)
+            .GetField("_dict", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(store)!;
+    }
+
+    // ponytail: copied while the server runs, with no lock: the tests call it when nothing is being written. A list in it is shared with the
+    // killed server, not copied
+    private static Dictionary<string, (object Value, DateTime? Expiry)> CopyOf(Dictionary<string, (object Value, DateTime? Expiry)> entries) => new(entries);
+
     private async Task StartHostAsync()
     {
         using var cts = new CancellationTokenSource(StartTimeout);
         for (var attempt = 1; ; attempt++)
         {
-            var (authPort, gamePort) = FreePorts();
+            var (authPort, gamePort) = _keptCache is null ? FreePorts() : ((ushort)Auth.Port, (ushort)Game.Port); // the same core again, as a deployment
             Auth = new IPEndPoint(IPAddress.Loopback, authPort);
             Game = new IPEndPoint(IPAddress.Loopback, gamePort);
             _host = BuildHost(authPort, gamePort);
+            for (var i = 0; i < _keptCache?.Length; i++)
+            {
+                foreach (var (key, entry) in _keptCache[i]) StoreEntries(CacheStores[i])[key] = entry;
+            }
             await SingleHost.MigrateAsync(_host.Services, cts.Token);
             try
             {
@@ -470,6 +520,14 @@ public sealed class TestServer : IAsyncLifetime
                 // a free port was taken before the server bound it (by another server or a bot connection
                 // of another test class): try again with other ports
                 await DiscardFailedHostAsync(cts.Token);
+            }
+            catch (FatalLoadException e) when (_keptCache is not null && (e.Message.Contains("holds the map", StringComparison.Ordinal) || e.Message.Contains("runs the core", StringComparison.Ordinal)))
+            {
+                // the killed server's lease on its core id (15 s) and its claim on its maps (30 s) run out by themselves: as a supervisor that
+                // starts the process again until it stays up
+                await DiscardFailedHostAsync(cts.Token);
+                await Task.Delay(TimeSpan.FromSeconds(2), cts.Token);
+                attempt--;
             }
         }
 
@@ -493,7 +551,7 @@ public sealed class TestServer : IAsyncLifetime
         {
             await host.StopAsync(cancellationToken);
         }
-        catch (Exception e) when (IsAddressInUse(e) || e is SocketException ||
+        catch (Exception e) when (IsAddressInUse(e) || e is SocketException || e is FatalLoadException ||
                                   e is AggregateException { InnerExceptions: var inner } &&
                                   inner.All(x => x is SocketException))
         {
