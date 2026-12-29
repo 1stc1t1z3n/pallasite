@@ -834,12 +834,12 @@ public abstract class Quest : IQuest
 
     /// <summary>The experience of a reward for this player: the amount, the part of what he misses, or the part of what a level needs</summary>
     /// <param name="draw">Between its two numbers, where it has two; else it is the least</param>
-    private protected uint ExperienceOf(Files.RewardDef reward, bool draw = false)
+    private protected uint ExperienceOf(Files.RewardDef reward, bool draw = false, bool comesAgain = false)
     {
         var amount = Drawn(reward.ExperienceFrom, reward.PercentOfMissing > 0 ? (uint)reward.PercentOfMissing : reward.PercentOfLevel > 0 ? (uint)reward.PercentOfLevel : reward.Experience, draw);
         return Player is not PlayerEntity p ? reward.Experience
-            : reward.PercentOfMissing > 0 ? p.ExperiencePart((int)amount)
-            : reward.PercentOfLevel > 0 ? p.ExperiencePartOf(reward.OfLevel, (int)amount) : amount;
+            : reward.PercentOfMissing > 0 ? p.ExperiencePart((int)amount, comesAgain)
+            : reward.PercentOfLevel > 0 ? p.ExperiencePartOf(reward.OfLevel, (int)amount, comesAgain) : amount;
     }
 
     /// <param name="least">0 when nothing is drawn</param>
