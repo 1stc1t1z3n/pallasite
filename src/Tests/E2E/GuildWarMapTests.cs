@@ -933,14 +933,40 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await using var __ = cris;
         await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Side2")).LeaveToExit());
         await Server.FollowWarpAsync("Side2", cris, "Side2", ct);
+        // another of his side is there to be beaten, and leaves afterwards
+        var (ben, _) = await Server.EnterGameAsync("Side3", "Side3", ct);
+        await using var ___ = ben;
+        await MoveToAsync(Server.Player("Side3").Player.Id, from: null, war.B, ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            ((PlayerEntity)Server.Player("Side3")).Player.GuildId = war.B;
+            Server.Services.GetRequiredService<GuildWarManager>().Join(Server.Player("Side3"));
+        });
+        await Server.FollowWarpAsync("Side3", ben, "Side3", ct);
+
+        await cris.SyncAsync(ct);
+        var before = cris.PacketLog.Count;
+        IEnumerable<T> Got<T>() => cris.PacketLog.Skip(before).Where(e => !e.Sent).Select(e => e.Packet).OfType<T>();
         var from = await WatchAsync(cris, "Side2", war, ct);
-        // still the one of his side who took part, and now a watcher besides
-        await HearsAsync(cris, $"WarUC {war.A} 1 {war.B} 1 1", ct);
+        // still counted as one of his side who took part, and now a watcher besides
+        await HearsAsync(cris, $"WarUC {war.A} 1 {war.B} 2 1", ct);
+        await cris.SyncAsync(ct);
+        Got<GuildWarState>().Should().ContainSingle().Which.Guild.Should().Be(war.B);
+        Got<GuildWarPoint>().Select(p => p.Gaining).Should().BeEquivalentTo([war.A, war.B]);
+
+        before = cris.PacketLog.Count;
+        await KillAsync(ana, "Side1", "Side3", ct);
+        await cris.WaitForAsync<GuildWarPoint>(p => p.Gaining == war.A && p.Points > 0, Timeout, ct);
+        await cris.SyncAsync(ct);
+        Got<GuildWarPoint>().Should().ContainSingle();
+        await ben.DisposeAsync(); // nobody of his side is left but the watcher
+        await Server.WaitForTheSessionToEndAsync("Side3", ct);
 
         await Server.OnTheTickAsync(() => war.StartsAt = DateTime.UtcNow.AddMinutes(-10));
         await HearsAsync(cris, Texts.War.NobodyThere.Format(Language.Pt), ct);
         await Server.OnTheTickAsync(() => war.NobodyB = DateTime.UtcNow);
-        await HearsAsync(cris, Texts.War.Lost.Format(Language.Pt, "SideA", 0, 0), ct);
+        var lost = Texts.War.Lost.Format(Language.Pt, "SideA", 0, 0).Split('0')[0]; // the score is the kill's
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith(lost, StringComparison.Ordinal), Timeout, ct);
         await Server.FollowWarpAsync("Side2", cris, "Side2", ct, TimeSpan.FromSeconds(30));
         await Server.FollowWarpAsync("Side1", ana, "Side1", ct, TimeSpan.FromSeconds(30));
         await Server.OnTheTickAsync(() => IsBack("Side2", from, "Side1"));

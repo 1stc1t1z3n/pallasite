@@ -416,15 +416,20 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         SayNumbers(war, arrived, changed);
     }
 
-    // one who watches is told the war's state and both scores, and counts as a watcher, not as one of a side
+    // one who watches is told the war's state and both scores, and counts as a watcher, not as one of a side. A member of a side has both as a
+    // member (Enter): a second notice would be a second, mirrored war for his client
     private void CameToWatch(PlayerEntity watcher, World.Map copy)
     {
         if (_book.Wars.Find(w => w.Copy == copy) is not { Status: GuildWarStatus.OnWar } war) return;
         watcher.Connection.Send(new GuildName { Id = war.A, Name = war.NameA });
         watcher.Connection.Send(new GuildName { Id = war.B, Name = war.NameB });
-        watcher.Connection.Send(new GuildWarState { Guild = war.A, Enemy = war.B, Type = war.Type, Phase = GuildWarPhase.OnWar });
-        watcher.Connection.Send(new GuildWarPoint { Gaining = war.A, Other = war.B, Points = war.ScoreA });
-        watcher.Connection.Send(new GuildWarPoint { Gaining = war.B, Other = war.A, Points = war.ScoreB });
+        if (watcher.Player.GuildId is not { } mine || !war.Has(mine))
+        {
+            watcher.Connection.Send(new GuildWarState { Guild = war.A, Enemy = war.B, Type = war.Type, Phase = GuildWarPhase.OnWar });
+            watcher.Connection.Send(new GuildWarPoint { Gaining = war.A, Other = war.B, Points = war.ScoreA });
+            watcher.Connection.Send(new GuildWarPoint { Gaining = war.B, Other = war.A, Points = war.ScoreB });
+        }
+
         SayNumbers(war, watcher, changed: true);
     }
 
