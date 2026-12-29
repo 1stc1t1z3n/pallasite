@@ -849,7 +849,7 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (friends) | Failed reads of the friends list are spread out, and unseen staff stay unseen | 689 |
 | S2-138 | A guild skill's effect stays over a warp or a login while the guild's war runs | 668 |
 | S2-139 | A death during a warp settles its loss | 671 |
-| S2-140 | Closed: looked at, kept as it is (poison and fire after a warp); poison and fire of a giver who is elsewhere go on | 717 |
+| S2-140 | Closed: looked at, kept as it is (poison and fire after a warp); poison and fire of a giver who is elsewhere go on, except on a ground with rules of its own (match, kingdom war, guild war, wedding hall, quiz), where they need the giver there | 717 |
 | (tests) | A dungeon room test no longer waits for a state that lasts one tick | 672 |
 | (guilds) | The design of guild wars on maps of their own | 644 |
 
