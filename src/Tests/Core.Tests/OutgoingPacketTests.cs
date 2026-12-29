@@ -174,13 +174,19 @@ public class OutgoingPacketTests
         bytes[^1].Should().Be(0);
     }
 
-    [Theory] // the two lines of the numbers on a guild war's map, as the command lines of the chat packet
-    [InlineData(true, "ObserverCount 0")]
-    [InlineData(false, "WarUC 3 12 7 9 0")]
-    public void ChatOutcoming_OfAWarMapsNumbers(bool watchers, string text)
+    [Theory] // the lines of a guild war's map (the numbers, and who watches), as the command lines of the chat packet
+    [InlineData("ObserverCount 0")]
+    [InlineData("WarUC 3 12 7 9 0")]
+    [InlineData("ObserverMode 1")]
+    public void ChatOutcoming_OfAWarMapsLines(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var line = watchers ? Pallasite.Game.GuildWars.WarMapCounts.Watchers(0) : Pallasite.Game.GuildWars.WarMapCounts.Sides(3, 12, 7, 9, 0);
+        var line = text switch
+        {
+            "ObserverCount 0" => Pallasite.Game.GuildWars.WarMapCounts.Watchers(0),
+            "ObserverMode 1" => Pallasite.Game.GuildWars.WarMapCounts.Watching,
+            _ => Pallasite.Game.GuildWars.WarMapCounts.Sides(3, 12, 7, 9, 0)
+        };
         var obj = new Pallasite.API.Packets.ChatOutcoming { MessageType = ChatMessageType.COMMAND, Vid = 0, Empire = EEmpire.SHINSOO, Message = line };
 
         var bytes = _serializer.Serialize(obj);

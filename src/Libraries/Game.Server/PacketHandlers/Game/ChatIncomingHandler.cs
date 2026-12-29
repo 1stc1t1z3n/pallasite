@@ -51,7 +51,7 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         if (!watcher.AllowCommand()) return;
         if (watcher.WarWatching)
         {
-            if (_commandManager.CommandOfEveryPlayer(text) is "war_leave" or "logout" or "quit" or "phase_select" or "language")
+            if (_commandManager.CommandOfEveryPlayer(text) is "war_leave" or "observer_exit" or "logout" or "quit" or "phase_select" or "language")
                 await _commandManager.HandleAsync(ctx.Connection, text);
             else watcher.RefuseWatching();
             return;

@@ -86,7 +86,9 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
 - His ordinary lines and shouts are read only by watchers of the same war (our choice: he sees both sides). Whispers to the people inside are
   refused for as long as he watches, and so are party and guild lines. His whispers to people who are not on the war's map go out
   as usual. Decided on 2026-12-28 (our choice, no public source).
-- `/war_leave` takes him back to where he asked.
+- `/war_leave` takes him back to where he asked, and so does `/observer_exit`, which the client's own exit button sends.
+- His client is told once, at his entry and before the state and the numbers, that it watches: the command line `ObserverMode 1` of `TPacketGCChat`.
+  No line at leaving: the way out is a warp. Nothing for staff who watch with `/invisible`.
 - He leaves his party when he goes in, and his guild skill effects end. Decided on 2026-12-28 (our choice, no public source).
 - A logout on the map puts him where he asked.
 - One character waits 10 seconds between two entries at the Battle Bailiff. Decided on 2026-12-28 (our choice, no public source).
