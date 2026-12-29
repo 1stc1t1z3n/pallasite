@@ -42,7 +42,7 @@ The following points describe the current code (`ItemBonuses`). They are not new
 ## Bonuses at creation
 
 An item may come with bonuses when it is made. The [en wiki, Bonuses](https://en-wiki.metin2.gameforge.com/index.php/Bonuses) says
-dropped items sometimes have them; no public page gives the numbers below (no public source, our choice).
+dropped items sometimes have them; no public page gives the numbers below (no public source).
 
 - **Tried for:** what monsters and stones drop, what comes out of chests, quest reward items and the staff's `/item` command.
   An item shop will use it when there is one.

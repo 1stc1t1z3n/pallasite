@@ -138,10 +138,10 @@ internal static class ItemBonuses
     /// <summary>The same for the change item 76014</summary>
     public static readonly int[] ChangeLevels76014 = [0, 10, 50, 39, 1];
 
-    /// <summary>The chance (%) of each level of the first bonus a new item comes with (our choice)</summary>
+    /// <summary>The chance (%) of each level of the first bonus a new item comes with (no public source)</summary>
     public static readonly int[] CreationFirstLevels = [30, 40, 20, 8, 2];
 
-    /// <summary>The same for its second and third (our choice)</summary>
+    /// <summary>The same for its second and third (no public source)</summary>
     public static readonly int[] CreationOtherLevels = [50, 40, 10, 0, 0];
 
     // EArmorSubTypes: BODY, HEAD, SHIELD, WRIST, FOOTS, NECK, EAR -> ATTRIBUTE_SET_*: WEAPON, BODY, WRIST, FOOTS, NECK,
@@ -200,7 +200,7 @@ internal static class ItemBonuses
     /// <summary>
     /// The bonuses of a new item: with <paramref name="chance"/> percent one bonus, then a second and a third, each
     /// tried on its own (a weapon 20 and 5 %, a body armour 10 and 2 %, the rest 10 and 1 %). Drawn like an added
-    /// bonus, never a rare one; nothing for what takes no bonus or without the table. The numbers are our choice.
+    /// bonus, never a rare one; nothing for what takes no bonus or without the table. The numbers have no public source.
     /// </summary>
     public static void AtCreation(IReadOnlyList<ItemAttributeRow> table, ItemData proto, ItemAttribute[] bonuses,
         int chance, Func<int, int, int> roll)
