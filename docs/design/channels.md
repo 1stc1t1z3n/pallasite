@@ -7,7 +7,7 @@ A realm of people, and the channel is only where one stands. The realm opens wit
 |---|---|
 | C1a (done) | the list, the channel of a process, the real `ChannelNo`, the keys of the cache with the channel in them, one claim for each map |
 | C1b | true numbers and states (full, busy), the places kept for who lost the connection |
-| C2 | the manifest and the client's list written from the list; the operations guide |
+| C2 (done) | the realm list and the manifest written from the list (`pallasite-manifest channels`); the operations guide |
 | C3 (done) | the state of each channel in the cache; `/channel N`, an option that is off (below) |
 | C4 (done) | what is realm-wide and what is not (below) |
 
@@ -44,9 +44,7 @@ with a life of 15 s, and takes it away when it begins to stop. A channel is open
 state. The numbers are of the process that holds the map, as the limit at the door is. Nobody waits at the door after being let through, so a rush within
 the 2 s of one count can pass `MaxPlayers` by as many.
 
-## Before a second channel
-
-The server warns at the start when the list has more than one channel, until this section is closed by C2 to C4.
+## With more than one channel
 
 **Once for the realm**
 

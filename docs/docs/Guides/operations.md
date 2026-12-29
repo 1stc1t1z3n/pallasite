@@ -66,10 +66,21 @@ Hosting__ChannelId=2 Hosting__Port=13002 ./Pallasite.Game
 The keys of the list are in [Channels](../Configuration/game.md#channels). On one machine each process needs its own `Hosting:Port` (and its own
 `Management:Address`, if you use the management API). The list does not set the port a process listens on: `Hosting:Port` does.
 
-**Several channels are not finished.** Some limits are counted by each process alone. The
-server warns at the start when the list has more than one: read
-[Before a second channel](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/channels.md#before-a-second-channel) first. Once every process
-of the realm runs a version with channels, set `Hosting:LegacyMapKeys` to `false`.
+**To open a second channel:**
+
+1. Every process of the realm, the login server too, uses the same database and the same cache, and the cache has a password.
+2. Every process runs a version with channels: then set `Hosting:LegacyMapKeys` to `false` on all of them (the server warns while it is not).
+3. Put the list in the settings of every game server and start one process for each channel, each with its own `Hosting:ChannelId`.
+4. Write the list where the clients read it: `pallasite-manifest channels realms.json --realm <id> --settings appsettings.json`, and publish a new
+   [manifest](release-manifest.md#the-channels-of-a-realm). A client that has its own list needs the same names, hosts and ports.
+5. A guild war on a map is fought on the **first channel of the list** only: keep that one running, and do not change the order while a war waits.
+   Open a kingdom war or a quiz on one channel.
+
+A player picks the channel at the login. What counts once for the realm and what each channel has for itself is in
+[With more than one channel](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/channels.md#with-more-than-one-channel).
+
+**To close one:** stop its process and wait for its end, take it out of the list everywhere, write the manifest again. The characters are in the
+database: they enter on another channel where they left. A dungeon that was running there is lost, as with a restart.
 
 ## A second copy of a game server
 

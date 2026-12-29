@@ -147,9 +147,6 @@ public partial class World : IWorld
     {
         var channel = Channel;
         var port = _serviceProvider.GetRequiredService<IServerBase>().Port;
-        if (channel.All.Count > 1)
-            _logger.LogWarning("Game:Channels lists {Count} channels. Before a second channel is opened, read the section 'Before a second channel' of docs/design/channels.md: " +
-                               "some limits live in the memory of one process", channel.All.Count);
         if (channel.WarnsOfOldKeys)
             _logger.LogWarning("Game:Channels lists {Count} channels and the keys of the version before channels are still written (channel 1): turn them off with Hosting:LegacyMapKeys=false once every process of the realm runs this version", channel.All.Count);
         if (!channel.IsEntry(port))

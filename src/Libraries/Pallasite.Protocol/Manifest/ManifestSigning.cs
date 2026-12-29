@@ -53,6 +53,7 @@ public static class ManifestSigning
     public const int MaxManifestBytes = 16 * 1024 * 1024;
     public const int MaxFiles = 100_000;
     public const int MaxRealms = 64;
+    public const int MaxChannels = 99;
     public const int SignatureSize = CipherConstants.SignatureSize;
     public static readonly TimeSpan MaxValidity = TimeSpan.FromDays(14);
     public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(10);
@@ -185,10 +186,21 @@ public static class ManifestSigning
                     if (k is null || !ValidKey(k) || !seen.Add(k.Fingerprint)) return ManifestError.BadKey;
                 }
             }
+
+            if (r.Channels is { } channels && !ValidChannels(channels)) return ManifestError.BadRealm;
         }
 
         if (m.NextSigningKey is not null && !ValidKey(m.NextSigningKey)) return ManifestError.BadKey;
         return ManifestError.None;
+    }
+
+    /// <summary>Numbers from 1 to <see cref="MaxChannels"/> that are not repeated, names of 1 to 32 characters, addresses with a port</summary>
+    public static bool ValidChannels(IReadOnlyList<ManifestChannel> channels)
+    {
+        ArgumentNullException.ThrowIfNull(channels);
+        var numbers = new HashSet<int>();
+        return channels.Count is >= 1 and <= MaxChannels && channels.All(c => c is { Id: >= 1 and <= MaxChannels, Name.Length: >= 1 and <= 32 } &&
+            !c.Name.Any(char.IsControl) && ValidAddress(c.Address) && numbers.Add(c.Id));
     }
 
     private static bool ValidAddress(string? address)

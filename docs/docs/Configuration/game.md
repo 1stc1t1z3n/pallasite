@@ -448,7 +448,7 @@ several, each process runs one channel (`Hosting:ChannelId`), and every process 
 |---|---|---|---|---|---|
 |`Id`|`int`||`true`|`1`|1 to 99, not repeated. The client is told this number when it enters the game|
 |`Name`|`string`||`true`|`CH1`|1 to 32 characters; the management status shows it|
-|`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; the release tools write it in the manifest and in the client's list|
+|`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; `pallasite-manifest channels` writes it in the realm list and so in the manifest|
 |`Port`|`int`|`0`|`false`|`13002`|the entry of the channel: where the clients come in. A channel of several cores shares one `Hosting:ChannelId`, and only one listens here; the others start and say so in the log. The server warns, 30 seconds after the start, if no core of the channel has registered a map on this port|
 |`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (the list of `/channel` says so, and only staff may still change to it)|
 |`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy|
