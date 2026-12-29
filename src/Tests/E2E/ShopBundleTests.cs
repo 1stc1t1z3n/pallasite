@@ -106,8 +106,10 @@ public sealed class ShopBundleTests
     }
 
     /// <summary>A warp is another session: it has the prices the one before saved, and the prices of its own shop are saved in their turn</summary>
-    [Fact]
-    public async Task TheSilkBundle_AfterAWarp_OffersThePrices_AndKeepsThoseOfTheNextShopAsync()
+    [Theory]
+    [InlineData(TestServer.SilkBundle)]
+    [InlineData(TestServer.OtherSilkBundle)]
+    public async Task TheSilkBundle_AfterAWarp_OffersThePrices_AndKeepsThoseOfTheNextShopAsync(uint number)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer();
@@ -115,8 +117,8 @@ public sealed class ShopBundleTests
         var (bot, character) = await server.EnterGameAsync("sedas2", "Sedas2", ct);
         await using var __ = bot;
         var player = (PlayerEntity)server.Player("Sedas2");
-        await server.GiveItemAsync(player, TestServer.SilkBundle);
-        var silk = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.SilkBundle, Timeout, ct);
+        await server.GiveItemAsync(player, number);
+        var silk = await bot.WaitForAsync<SetItem>(i => i.ItemId == number, Timeout, ct);
         await server.GiveItemAsync(player, TestServer.RedPotion, i => i.Count = 3);
         var potions = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.RedPotion, Timeout, ct);
         async Task SellAsync(PlayerEntity seller, uint price)

@@ -168,13 +168,14 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`LoveFeather`|none|The Feather of Lovers: a pair's love points grow faster while both are in the game and one of the two wears it|
 |`LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence`|none|The lovers' items of a married pair, against monsters only; the numbers are `Game:Marriage:Tiers`|
 |`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
+|`HideRank`|none|The Fugitive's Cape: the rank shows as neutral, and the shown rank says who may hit whom|
 |`LanguageRing`|none|The Language Ring: whoever wears it reads every kingdom's language, and every kingdom reads him|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
 
 The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
 
-The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50), `leader-book` (70003, `LeaderBook`, 30) and `language-ring` (70006, 70047, 71005 to 71007, `LanguageRing`). A list of your own replaces all of them, so write in it the ones you keep.
+The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50), `fugitive-cape` (70048, `HideRank`), `leader-book` (70003, `LeaderBook`, 30) and `language-ring` (70006, 70047, 71005 to 71007, `LanguageRing`). A list of your own replaces all of them, so write in it the ones you keep.
 
 A full example (the item numbers are an example: write the ones of your item data):
 
@@ -345,6 +346,7 @@ Section: `Game:PrivateShops`
 |---|---|---|---|---|---|
 |`RequiredItem`|`uint`|`50200`|`false`|`0`, `50200`|item a player must have in the bag to open a private shop; one of it is used up when the shop opens, and nothing is spent when the opening is refused. The default is the bundle of the classic game (50200, 40 slots): a general store must sell it, at 500 yang (the price another server's wiki gives; not confirmed for the classic game), or the operator gives it out. Without it on sale nobody can open a shop. A value that is not in the item table is warned at the start. `0` asks for none. A double-click on it has the client open its shop window; nothing is spent until the shop opens|
 |`KeptItem`|`uint`|`71049`|`false`|`0`, `71049`|a second item that opens a shop and is not used up (the silk bundle of the classic game): carried, it takes the place of `RequiredItem`, and it remembers the prices of the character's last shops. `0`: none|
+|`MoreKeptItems`|list of item numbers|empty (then `[72007, 72008, 72009]`)|`false`|`[12345]`|the other numbers of that item, each as `KeptItem`. A list replaces them. None works when `KeptItem` is `0`|
 |`MinLevel`|`byte`|`0`|`false`|`0`, `15`|level from which a player may open a shop; `0` is any level, as the classic game|
 |`SafeZoneOnly`|`bool`|`false`|`false`|`true`|`true`: a shop opens only in the safe zone of a village. `false` (the default): on any map, as the classic game (never in a match)|
 |`BodyArmourOff`|`bool`|`true`|`false`|`false`|the body armour must be taken off to open a shop, as the classic game|

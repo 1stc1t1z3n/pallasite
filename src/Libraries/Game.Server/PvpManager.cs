@@ -540,7 +540,7 @@ public sealed class PvpManager
         if (victim.Party is not null && victim.Party == attacker.Party) return Verdict.No;
         if (victim.Marked) return Verdict.Yes;
 
-        bool good = attacker.Alignment >= 0, victimGood = victim.Alignment >= 0;
+        bool good = SeenAlignment(attacker) >= 0, victimGood = SeenAlignment(victim) >= 0;
         switch (mode)
         {
             case EPvpMode.HOSTILE:
@@ -556,6 +556,9 @@ public sealed class PvpManager
                 return Verdict.No;
         }
     }
+
+    /// <summary>The rank as the others see it: what decides who may hit whom</summary>
+    internal static int SeenAlignment(IPlayerEntity player) => player.RankHidden ? 0 : player.Alignment;
 
     private static bool ProtectedAtHome(IPlayerEntity player, EPvpMode mode, PvpOptions modes) =>
         mode == EPvpMode.PROTECTED && (player is PlayerEntity entity
