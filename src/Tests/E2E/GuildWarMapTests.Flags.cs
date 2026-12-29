@@ -123,19 +123,19 @@ public sealed partial class GuildWarMapTests
     public async Task ACarrierWhoLogsOutOrIsWarped_LeavesTheFlagThere_WhichGoesHomeAfterTenSecondsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (ana, cris, war) = await FlagsUpAsync("Gone", ct);
+        var (ana, cris, war) = await FlagsUpAsync("Away", ct);
         await using var __ = cris;
         var (a, b) = (war.Flags![0], war.Flags[1]);
         var spot = Middle(war);
 
         // a logout
-        await PutAsync("Gone1", b.Home);
-        await CarriesAsync("Gone1", GuildWarFlags.EffectOfB, ct);
-        await PutAsync("Gone1", spot);
+        await PutAsync("Away1", b.Home);
+        await CarriesAsync("Away1", GuildWarFlags.EffectOfB, ct);
+        await PutAsync("Away1", spot);
         var id = 0u;
-        await Server.OnTheTickAsync(() => id = Who("Gone1").Player.Id);
+        await Server.OnTheTickAsync(() => id = Who("Away1").Player.Id);
         await ana.DisposeAsync();
-        await Server.WaitForTheSessionToEndAsync("Gone1", ct);
+        await Server.WaitForTheSessionToEndAsync("Away1", ct);
         await Server.OnTheTickAsync(() =>
         {
             (b.Carrier, b.At).Should().Be((null, spot));
@@ -147,21 +147,21 @@ public sealed partial class GuildWarMapTests
             (await db.PlayerAffects.AsNoTracking().AnyAsync(x => x.PlayerId == id && x.Type == FlagAffect, ct)).Should().BeFalse();
         }
 
-        var (back, _) = await Server.EnterGameAsync("Gone1", "Gone1", ct);
+        var (back, _) = await Server.EnterGameAsync("Away1", "Away1", ct);
         await using var ___ = back;
-        await Server.OnTheTickAsync(() => CarriesNothing("Gone1"));
+        await Server.OnTheTickAsync(() => CarriesNothing("Away1"));
         await Task.Delay(TimeSpan.FromSeconds(5), ct);
         await Server.WaitOnTheTickAsync(() => b.At == b.Home && b.BackAt is null && b.Npc is not null, "back at its base after 10 s", ct);
 
         // a warp off the map
-        await PutAsync("Gone2", a.Home);
-        await CarriesAsync("Gone2", GuildWarFlags.EffectOfA, ct);
-        await PutAsync("Gone2", spot);
-        await Server.OnTheTickAsync(() => Who("Gone2").LeaveToExit());
-        await Server.FollowWarpAsync("Gone2", cris, "Gone2", ct);
+        await PutAsync("Away2", a.Home);
+        await CarriesAsync("Away2", GuildWarFlags.EffectOfA, ct);
+        await PutAsync("Away2", spot);
+        await Server.OnTheTickAsync(() => Who("Away2").LeaveToExit());
+        await Server.FollowWarpAsync("Away2", cris, "Away2", ct);
         await Server.OnTheTickAsync(() =>
         {
-            CarriesNothing("Gone2");
+            CarriesNothing("Away2");
             (a.Carrier, a.At).Should().Be((null, spot));
         });
     }
