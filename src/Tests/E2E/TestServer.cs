@@ -116,6 +116,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, PolymorphBall = 29007, HorseSeal = 50051, HorseMedal = 50050, HorseBook = 50052, MilitaryBook = 50053, RidingManual = 50060, HorseHay = 50054, HorseCarrot = 50055, HorseHerb = 50057;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
+    public const uint HastePotion = 29008, AntidotePerch = 27874, GrilledSmelt = 27880, GrilledShiri = 27881, GrilledMirrorCarp = 27882, StoneHandbook = 39027;
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
     /// <summary>The helmets of the four classes (QC-02), level 0</summary>
     public static readonly uint[] Helmets = [12200, 12340, 12480, 12620];
@@ -763,6 +764,10 @@ public sealed class TestServer : IAsyncLifetime
         private static ItemData Stackable(ItemData proto) { proto.Flags = 1 << 2; return proto; }
         private static readonly ItemData CastSpeedDrinkProto = UseProto(CastSpeedDrink, 7, (int)EApplyType.CAST_SPEED, 600, 20);
         private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
+        private static readonly ItemData HastePotionProto = UseProto(HastePotion, 8, 510, (int)EApplyType.CAST_SPEED, 20, 1800);
+        private static readonly ItemData AntidotePerchProto = UseProto(AntidotePerch, 12);
+        private static readonly ItemData StoneHandbookProto = UseProto(StoneHandbook, 17);
+        private static ItemData Fish(uint id) => new() { Id = id, Name = $"Fish {id}", Size = 1, Type = 6 }; // no values in the item table
         private static readonly ItemData HorseSealProto = UseProto(HorseSeal, 10);
         private static readonly ItemData HorseHayProto = UseProto(HorseHay, 10);
         private static readonly ItemData HorseMedalProto = UseProto(HorseMedal, 10);
@@ -1014,7 +1019,7 @@ public sealed class TestServer : IAsyncLifetime
             WhiteFlag => new() { Id = id, Name = "Flag", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Values = [60, 10, 0, 0, 0, 0] },
             ForgettingBook => new() { Id = id, Name = "Forgetting", Size = 1, Type = (byte)EItemType.SKILLFORGET, Values = new int[6] },
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
-            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
+            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HastePotion => HastePotionProto, AntidotePerch => AntidotePerchProto, StoneHandbook => StoneHandbookProto, GrilledSmelt or GrilledShiri or GrilledMirrorCarp => Fish(id), HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
         };
 

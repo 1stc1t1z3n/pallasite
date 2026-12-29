@@ -23,7 +23,8 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
 {
     // EUseSubTypes
     private const byte USE_SPECIAL = 10, USE_DETACHMENT = 14, USE_CHANGE_ATTRIBUTE = 18, USE_ADD_ATTRIBUTE = 19,
-        USE_ADD_ATTRIBUTE2 = 22;
+        USE_ADD_ATTRIBUTE2 = 22,
+        USE_CLEAN_SOCKET = 17;
 
     private const int SASH_CLEAN = 7; // the VALUE0 that marks a sash cleaner: a detachment with VALUE0 7 (85009)
     private const uint ADD_RARE = 71051, CHANGE_RARE = 71052, CHANGE_76014 = 76014;
@@ -141,6 +142,12 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             return;
         }
 
+        if (sourceProto.IsType(EItemType.USE) && sourceProto.Subtype == USE_CLEAN_SOCKET)
+        {
+            await CleanSocketAsync(player, source, target, targetProto);
+            return;
+        }
+
         if (sourceProto.IsType(EItemType.USE))
         {
             await UseBonusItemAsync(player, source, sourceProto, target, targetProto);
@@ -202,7 +209,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
     {
         USE_DETACHMENT => proto.Values.ElementAtOrDefault(0) == SASH_CLEAN,
         USE_SPECIAL => vnum is ADD_RARE or CHANGE_RARE,
-        USE_CHANGE_ATTRIBUTE or USE_ADD_ATTRIBUTE or USE_ADD_ATTRIBUTE2 or JewelleryRules.UseOpenPlace or JewelleryRules.UseOre => true,
+        USE_CLEAN_SOCKET or USE_CHANGE_ATTRIBUTE or USE_ADD_ATTRIBUTE or USE_ADD_ATTRIBUTE2 or JewelleryRules.UseOpenPlace or JewelleryRules.UseOre => true,
         _ => false,
     };
 
@@ -311,6 +318,22 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         sockets[Sash.ABSORBED_SOCKET] = 0;
         await player.UseOneOnAsync(scroll, sash, sockets, new ItemAttribute[ItemInstance.ATTRIBUTE_COUNT]);
         player.SendText(Texts.Items.SashCleaned);
+    }
+
+    /// <summary>A stone handbook takes one broken stone out of a weapon or an armour and the socket is open again (docs/design/items-use.md)</summary>
+    private static async Task CleanSocketAsync(PlayerEntity player, ItemInstance book, ItemInstance piece, ItemData pieceProto)
+    {
+        var broken = MetinStones.TakesStones(pieceProto) ? Array.IndexOf(piece.Sockets, (int)MetinStones.BROKEN_STONE) : -1;
+        if (broken < 0)
+        {
+            player.SendText(Texts.Items.NoBrokenStone);
+            return;
+        }
+
+        var sockets = (int[])piece.Sockets.Clone();
+        sockets[broken] = 1; // open, as before the stone that broke
+        await player.UseOneOnAsync(book, piece, sockets, piece.Attributes);
+        player.SendText(Texts.Items.SocketCleaned);
     }
 
     private static bool UpToLevel40Target(ItemData proto) =>
