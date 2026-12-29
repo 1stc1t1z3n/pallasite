@@ -331,7 +331,7 @@ public sealed class DungeonBossTests
         GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
     };
 
-    /// <summary>The member has not finished the quest: he is named and nobody goes; finished, both go</summary>
+    /// <summary>The member never accepted it, or accepted and has not finished: each is said in its own words</summary>
     [Fact]
     public async Task EveryMemberMustHaveFinishedTheQuestAsync()
     {
@@ -340,6 +340,10 @@ public sealed class DungeonBossTests
         await server.InitializeAsync();
         await using var two = await PartyByTheGuardAsync(server, "prova1", "prova2", ct);
         await server.OnTheTickAsync(() => two.Leader.QuestOf("proof").State.SetName("done"));
+
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuestNotTaken.Format(Language.Pt, "Prova2", "Um"), Timeout, ct);
+        await server.OnTheTickAsync(() => two.Member.QuestOf("proof").State.SetName("hunt"));
 
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await two.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuestNamed.Format(Language.Pt, "Prova2", "Um"), Timeout, ct);
@@ -365,7 +369,7 @@ public sealed class DungeonBossTests
         var count = Texts.Dungeons.Members.Format(Language.Pt, 2, 8);
 
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
-        await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuestNamed.Format(Language.Pt, "Sozinho", "Um"), Timeout, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuestNotTaken.Format(Language.Pt, "Sozinho", "Um"), Timeout, ct);
         await a.SyncAsync(ct);
         a.TryTake<ChatOutcoming>(c => c.Message == count, out _).Should().BeFalse("one line: the quest first");
 

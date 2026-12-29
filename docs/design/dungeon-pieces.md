@@ -330,7 +330,7 @@ On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
 
 ### P16. A quest before entering
 
-`"entry": { ..., "needsQuest": "name" }`: the id of one quest that every member has finished (its state is `done`). Asked with the other rules of the entry; the first who has not is named, with the quest when it has a title, and nobody goes. Who clicks is told what he lacks on his own (level, quest, wait) before the number of players. Coming back to the copy asks nothing.
+`"entry": { ..., "needsQuest": "name" }`: the id of one quest that every member has finished (its state is `done`). Asked with the other rules of the entry; the first who has not is named, with the quest when it has a title, and nobody goes; one who never accepted the quest is told to accept it first, one who has not finished it that he has not finished it. Who clicks is told what he lacks on his own (level, quest, wait) before the number of players. Coming back to the copy asks nothing.
 - The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats`, `daily` or `each time`: it comes again, so it does not stay finished.
 - Not with `sharedFloor`.
 
