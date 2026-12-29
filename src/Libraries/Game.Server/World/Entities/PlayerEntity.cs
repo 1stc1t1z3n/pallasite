@@ -3440,7 +3440,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(IsPoisoned || IsStunned))
+                if (!(FeelsPoison || IsDisabled))
                 {
                     var step = NaturalRecovery.Sp((long)maxSp, RecoveryNow(), RecoversSpiritByMagic, Health >= maxHp);
                     Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.SP_REGEN), _regenScale));
@@ -3463,7 +3463,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(IsPoisoned || IsStunned))
+                if (!(FeelsPoison || IsDisabled))
                 {
                     var step = NaturalRecovery.Hp((long)maxHp, RecoveryNow());
                     Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.HP_REGEN), _regenScale));
@@ -5864,6 +5864,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private const uint PoisonAffect = 209, SlowAffect = 211, BurningAffect = 216;
 
     private protected override bool SlowsTheSpeed => false;
+
+    /// <summary>Poisoned: by the bites that run, or by the affect alone, which comes back at a login with its time left and bites no more</summary>
+    internal bool FeelsPoison => IsPoisoned || _activeAffects.Exists(a => a.Type == PoisonAffect);
 
     internal void CurePoison()
     {
