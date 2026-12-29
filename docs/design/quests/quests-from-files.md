@@ -249,7 +249,7 @@ one by one, with their E2E tests unchanged (that is the proof), after a saved st
 
 - `start.ask` (default true): the first pages end with "Accept" / "Not now" and the quest begins only on Accept. `"ask": false` begins it at once. `accept`, `notNow` and `declined` name the texts of the two answers and of the refusal; without them the server's own (`Texts.Quests`) are used.
 - A client that asked for the quest window gets a page before the lines of each page: Offered (with the prizes) for the start pages, Running for a step's pages, Ready (with what was paid) for the reward pages.
-- The arrow: over the giver while the quest is offered and the level allows; nothing while a step still counts; over the `turnIn` person when the step is done.
+- The arrow: over the giver while the quest is offered and the level allows; nothing while a step still counts; over the `turnIn` person when the step is done. A person on another map than the player's has no arrow until the player is there (our choice).
 
 ## Review round on the start and the market
 

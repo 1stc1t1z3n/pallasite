@@ -98,11 +98,10 @@ Rules common to all:
 
 1. `login` event: letter "Recém-Chegado" (or a message) telling the player to talk to the Capitão.
 2. Click on the Capitão (20355): dialog A. With "Vou já", it moves to step 3.
-3. Click on the Guarda da Cidade (20354): dialog B; receives 5× Poção Vermelha(P) (27001).
-4. "Arrived at the place" event at the edge of the field (QM-07): a point to be chosen by the `gameplay-engineer`
-   next to the first group of Cães Selvagens of each map. Without QM-07 this step is skipped.
-5. Kill 10× Cão Selvagem (101 or 171). Counter "Cães Selvagens" 0/10.
-6. Click on the Guarda: dialog C and reward.
+3. Click on the Guarda da Cidade (20354): dialog B; receives 5× Poção Vermelha(P) (27001). The Guard also says on which
+   side of the village the dogs are (east in Yongan, north-east in Joan and Pyungmoo). The field has no arrow.
+4. Kill 10× Cão Selvagem (101 or 171). Counter "Cães Selvagens" 0/10.
+5. Click on the Guarda: dialog C and reward.
 
 The original has a similar starter quest, which takes the player to the town guard and then to the
 shop; this one reuses nothing from it besides the idea.
@@ -141,7 +140,7 @@ quando a vida descer.
 Não esperes pelo fim: bebe antes de cair.
 ```
 
-C. Guarda da Cidade, step 6:
+C. Guarda da Cidade, step 5:
 
 ```text
 Dez a menos. Os outros vão pensar duas vezes.
@@ -155,9 +154,9 @@ Passa pela Loja Geral antes que a noite caia.
 | When | XP | Yang | Items |
 |---|---|---|---|
 | Step 3 | — | — | 5× 27001 Poção Vermelha(P) |
-| Step 6 | 1,000 (187 % of level 2) | 1,000 | — |
+| Step 5 | 1,000 (187 % of level 2) | 1,000 | — |
 
-**Failure and repetition.** Dying does not reset the counter. If the player leaves on step 5, they come back with the
+**Failure and repetition.** Dying does not reset the counter. If the player leaves on step 4, they come back with the
 counter where it was. If they are already above level 5 when they first enter (an old character),
 the chain starts all the same, but only if they click the Capitão (no automatic letter).
 

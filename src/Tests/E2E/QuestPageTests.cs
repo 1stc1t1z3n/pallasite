@@ -210,6 +210,51 @@ public sealed class QuestPageTests
         (await second.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct)).Vid.Should().Be(guard.Vid, "a login with a running quest brings its arrow, with no other change");
     }
 
+    /// <summary>A person of another map has no arrow, only the letter; on his map the arrow is over him, and back away from it there is none again</summary>
+    [Fact]
+    public async Task APersonOfAnotherMap_HasNoArrow_UntilThePlayerIsThereAsync()
+    {
+        const string Far = "metin2_map_b1";
+        const int FarX = 921_600, FarY = 204_800;
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.quest"] = Newcomer.Shipped("sino_01.quest") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            MoreMaps = [$"{Far} {FarX} {FarY} 4 4"],
+        };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("longe", "Longe", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Longe");
+        var (homeX, homeY) = (player.PositionX, player.PositionY);
+        var guard = server.SpawnGuard(TestServer.WildDog, FarX + 1100, FarY + 1000, Newcomer.Guard);
+        await server.WaitOnTheTickAsync(() => guard.Map?.Name == Far, "the guard is on the other map", ct);
+
+        async Task NoArrowAsync(string why)
+        {
+            await Task.Delay(1500, ct); // the arrow is looked at again once a second
+            await bot.SyncAsync(ct);
+            bot.TryTake<TargetCreate>(null, out _).Should().BeFalse(why);
+        }
+
+        await server.OnTheTickAsync(() => player.QuestOf(Newcomer.Id).State.SetName("talk_guard"));
+        await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        await NoArrowAsync("the Guard is on another map");
+
+        await server.OnTheTickAsync(() => player.Move(FarX + 1000, FarY + 1000));
+        await server.FollowWarpAsync("longe", bot, "Longe", ct);
+        await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        (await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct)).Vid.Should().Be(guard.Vid);
+
+        while (bot.TryTake<TargetCreate>(null, out _)) { }
+        await server.OnTheTickAsync(() => server.Player("Longe").Move(homeX, homeY));
+        await server.FollowWarpAsync("longe", bot, "Longe", ct);
+        await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        await NoArrowAsync("he is home again, the Guard is not");
+    }
+
     [Theory]
     [InlineData("path", 0, ESkillGroup.UNKNOWN)]
     [InlineData("skill", 0, ESkillGroup.UNKNOWN)]
