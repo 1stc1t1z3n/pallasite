@@ -341,7 +341,9 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         for (var i = sockets.Length - 1; i >= 0 && MetinStones.TakesStones(pieceProto) && (all || stones.Count == 0); i--)
         {
             if (MetinStones.Stone(itemManager, piece.Sockets[i]) is not { } stone) continue;
-            stones.Add(itemManager.CreateItem(stone, 1));
+            var taken = itemManager.CreateItem(stone, 1);
+            taken.Bound = piece.Bound; // what comes out of a bound piece does not change hands either
+            stones.Add(taken);
             sockets[i] = all ? (int)MetinStones.BROKEN_STONE : 1;
         }
 

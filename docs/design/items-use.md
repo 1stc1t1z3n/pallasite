@@ -19,9 +19,9 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | USE subtype 17 (Stone Handbook): dragged onto a weapon or an armour | | takes one broken stone out and the socket is open again ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)); one socket each: **our choice** |
 | Grilled Smelt, Shiri and Mirror Carp, told by their numbers | 3 | 5 % against monsters and 3 % of melee and magic attack for 10 minutes; 1000 HP at once ([Fishing](https://en-wiki.metin2.gameforge.com/index.php/Fishing)). The two bonuses are kept as the other foods are |
 | Sun and Moon elixirs | | [auto-elixirs.md](auto-elixirs.md) |
-| Extraction scroll 25100: dragged onto a weapon or an armour | 1 | every whole stone comes back, a broken one stays in each of their places; with no room for the stones nothing is spent ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)) |
+| Extraction scroll 25100: dragged onto a weapon or an armour | 1 | every whole stone comes back (bound when the piece is), a broken one stays in each of their places; with no room for the stones nothing is spent ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)) |
 | Scroll of Correction 39033: the same drag | 1 | the last whole stone comes back and its place is open again; no jewellery ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)) |
-| Metin Stone Compass 27989 | 1 | an arrow to the nearest Metin stone of the map for a minute (the minute: **our choice**); 6 uses, and one with no stone counts |
+| Metin Stone Compass 27989 | 1 | an arrow to the nearest Metin stone of the map for a minute, or until he leaves the map (the minute: **our choice**); 6 uses, and one with no stone counts |
 | Fruit of Life 39032 | 1 | 2,000 rank points (first value), once every 8 hours of the clock (second value), up to 20,000; refused at the top |
 | Item 27999 | 1 | one of the +0 spirit stones 28030 to 28043 that the table has, each as likely (**our choice**) |
 | Firecrackers 50107 and 50108 | 2 | chance to stun +5 % for 10 minutes, +30 % for 5; ends at death; an arena match refuses it as it refuses any use |

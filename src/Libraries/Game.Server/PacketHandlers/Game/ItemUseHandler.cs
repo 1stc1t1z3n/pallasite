@@ -291,7 +291,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
         else if (itemProto.Id == FRUIT_OF_LIFE && player is PlayerEntity penitent)
         {
-            await penitent.EatFruitOfLifeAsync(item, itemProto.Values[0], itemProto.Values[1]);
+            await penitent.EatFruitOfLifeAsync(item, itemProto.Values.ElementAtOrDefault(0), itemProto.Values.ElementAtOrDefault(1));
         }
         else if (itemProto.Id == SPOUSE_ITEM && player is PlayerEntity spouse)
         {
@@ -657,15 +657,17 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     /// <summary>The manual of the horse's call and the three books of the polymorph: the skill, the levels each is for, its chance and the level it asks</summary>
     private static (ESkill Skill, int From, int To, int Chance, int MinLevel)? TrainingBookOf(ItemData proto) => proto.Id switch
     {
-        HORSE_CALL_BOOK => (ESkill.HORSE_SUMMON, 0, 10, proto.Values[1], 0),
-        >= FIRST_POLYMORPH_BOOK and <= LAST_POLYMORPH_BOOK => (ESkill.POLYMORPH, proto.Values[0], proto.Values[1], proto.Values[2], proto.Values[3]),
+        HORSE_CALL_BOOK => (ESkill.HORSE_SUMMON, 0, 10, proto.Values.ElementAtOrDefault(1), 0),
+        >= FIRST_POLYMORPH_BOOK and <= LAST_POLYMORPH_BOOK => (ESkill.POLYMORPH, proto.Values.ElementAtOrDefault(0), proto.Values.ElementAtOrDefault(1),
+            proto.Values.ElementAtOrDefault(2), proto.Values.ElementAtOrDefault(3)),
         _ => null,
     };
 
     private static bool MayTrain(PlayerEntity player, PlayerSkills skills, (ESkill Skill, int From, int To, int Chance, int MinLevel) book)
     {
         var level = (int)skills.GetSkillLevel(book.Skill);
-        if (player.GetPoint(EPoint.LEVEL) < book.MinLevel) player.SendText(Texts.Items.BookNeedsLevel, book.MinLevel);
+        if (book.Chance <= 0) player.SendText(Texts.Items.NoEffectYet); // a row of the item table with no chance would read at the skill books' own: kept
+        else if (player.GetPoint(EPoint.LEVEL) < book.MinLevel) player.SendText(Texts.Items.BookNeedsLevel, book.MinLevel);
         else if (level < book.From || level >= book.To) player.SendText(Texts.Skills.WrongBookGrade);
         else return true;
 

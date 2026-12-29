@@ -1842,6 +1842,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         LetKeysFall(); // any way out of where he stands: before the warp's save
         _logger.LogInformation("Warp!");
         ClearFlyTargets();
+        TakeCompassArrowAway(); // it pointed at a place of the map he leaves
         var packet = new Warp
         {
             PositionX = x,

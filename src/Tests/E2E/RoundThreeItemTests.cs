@@ -35,7 +35,11 @@ public sealed class RoundThreeItemTests
         await using var _b = bot;
         var player = (PlayerEntity)server.Player("Pedras");
         var stone = (int)TestServer.PenetrationStone;
-        var sword = await server.GiveItemAsync(player, TestServer.Sword, i => i.Sockets = [stone, stone, BROKEN]);
+        var sword = await server.GiveItemAsync(player, TestServer.Sword, i =>
+        {
+            i.Sockets = [stone, stone, BROKEN];
+            i.Bound = true;
+        });
         var correction = await server.GiveItemAsync(player, TestServer.CorrectionScroll);
         var extraction = await server.GiveItemAsync(player, TestServer.ExtractionScroll);
 
@@ -55,6 +59,7 @@ public sealed class RoundThreeItemTests
         {
             sword.Sockets.Should().Equal([BROKEN, 1, BROKEN]);
             Count(player, TestServer.PenetrationStone).Should().Be(2);
+            player.Inventory.Items.Where(i => i.ItemId == TestServer.PenetrationStone).Should().OnlyContain(i => i.Bound, "they came out of a bound piece");
         });
 
         var bag = await server.GiveItemAsync(player, TestServer.StoneBag);
@@ -163,5 +168,18 @@ public sealed class RoundThreeItemTests
         var kept = await server.GiveItemAsync(player, TestServer.KeptTrinket);
         await UseAsync(kept);
         await server.OnTheTickAsync(() => Count(player, TestServer.KeptTrinket).Should().Be(1));
+
+        // a row with no values: the book is kept, not read at the ordinary chance
+        await UseAsync(await server.GiveItemAsync(player, TestServer.EmptyPolymorphBook));
+        await server.OnTheTickAsync(() => Count(player, TestServer.EmptyPolymorphBook).Should().Be(1));
+
+        // the arrow goes when he leaves, well before its minute
+        await UseAsync(await server.GiveItemAsync(player, TestServer.StoneCompass));
+        while (bot.TryTake<TargetDelete>(null, out _))
+        {
+        }
+
+        await server.OnTheTickAsync(() => player.Teleport(player.PositionX + 200, player.PositionY));
+        await bot.WaitForAsync<TargetDelete>(null, HeadlessClient.DefaultTimeout, ct);
     }
 }

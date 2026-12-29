@@ -91,6 +91,12 @@ public partial class PlayerEntity
     /// <param name="points">As shown to the player, a tenth of the alignment</param>
     internal async Task EatFruitOfLifeAsync(ItemInstance fruit, int points, int hours)
     {
+        if (points <= 0 || hours <= 0)
+        {
+            this.SendText(Texts.Items.NoEffectYet); // a row of the item table that gives nothing, or no wait: kept
+            return;
+        }
+
         if (Player.Alignment >= AlignmentRules.Max)
         {
             this.SendText(Texts.Items.FruitAtTop);
