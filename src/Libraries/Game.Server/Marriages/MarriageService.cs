@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -121,27 +121,12 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.LogError(e, "The pair of player {PlayerId} could not be read; tried again in {Seconds} s", player.Player.Id, ReadAgainAfter.TotalSeconds);
-            ReadAgain(player);
+            logger.LogError(e, "The pair of player {PlayerId} could not be read; tried again in {Seconds} s", player.Player.Id, ReadRetry.After.TotalSeconds);
+            _retry.Again(player, () => EnterAsync(player)); // until one succeeds, what depends on the pair stays refused
         }
     }
 
-    private static readonly TimeSpan ReadAgainAfter = TimeSpan.FromSeconds(10);
-
-    /// <summary>Who has a read waiting: one at a time for each</summary>
-    private readonly HashSet<PlayerEntity> _readsWaiting = [];
-
-    /// <summary>After a read that failed: until one succeeds, what depends on the pair stays refused, so it is tried while he is in the game</summary>
-    private void ReadAgain(PlayerEntity player)
-    {
-        if (player.LeftTheGame || !_readsWaiting.Add(player)) return;
-        events.EnqueueEvent(() =>
-        {
-            _readsWaiting.Remove(player);
-            if (!player.LeftTheGame) _ = EnterAsync(player);
-            return TimeSpan.Zero;
-        }, ReadAgainAfter);
-    }
+    private readonly ReadRetry _retry = new(events);
 
     private async Task<MarriageView?> ReadAsync(uint id)
     {
