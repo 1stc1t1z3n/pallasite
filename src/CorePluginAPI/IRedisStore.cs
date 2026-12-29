@@ -13,6 +13,9 @@ public interface IRedisStore
     ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry);
     ValueTask<T> GetAsync<T>(string key);
     ValueTask<long> ExistsAsync(string key);
+
+    /// <summary>What is left of the life of the key; null when it has none, is not there, or the store does not say</summary>
+    ValueTask<TimeSpan?> TimeToLiveAsync(string key) => ValueTask.FromResult<TimeSpan?>(null);
     ValueTask<long> ExpireAsync(string key, TimeSpan seconds);
     ValueTask<bool> PingAsync();
     ValueTask<long> PublishAsync(string key, object obj);

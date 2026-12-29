@@ -73,7 +73,9 @@ of the realm runs a version with channels, set `Hosting:LegacyMapKeys` to `false
 
 ## A second copy of a game server
 
-The server does not let two processes be the same one. The second stops at the start, with exit code 78 and one of these lines:
+The server does not let two processes be the same one. A process that finds its core or one of its maps taken waits for it, at most as long as the
+claim lasts (15 s for the core, 30 s for a map) and a little more, and says so in the log. The claim of a process that crashed runs out in that time
+and the start goes on. A living process renews its claim, and as soon as that is seen the second stops, with exit code 78 and one of these lines:
 
 ```text
 The server did not start: another process runs the core <address>:<port> on this cache. Stop it, or give this one its own Hosting:AdvertisedIpAddress and Port; a process that crashed frees it within 15 s
@@ -83,7 +85,7 @@ The server did not start: another process runs the core <address>:<port> on this
 The server did not start: another process of channel <id> holds the map <map> on this cache. A map is held by one process of a channel; if that process crashed, it is free again within 30 s
 ```
 
-- After a crash, wait those seconds before the next start, or let your supervisor try again.
+- After a crash, start it again at once: it waits by itself. A stop ends the wait.
 - The first check needs the server to know its own address: with `Hosting:IpAddress` `0.0.0.0` and no `Hosting:AdvertisedIpAddress` it is left
   out (the log warns), and only the check of the maps remains.
 - A process that was stuck for longer than those times may find that another took one of its maps. It logs an error each time it sees it, and

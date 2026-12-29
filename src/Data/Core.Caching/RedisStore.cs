@@ -54,6 +54,7 @@ public sealed class RedisStore : IRedisStore
 
     public async ValueTask<T> GetAsync<T>(string key) => Deserialize<T>(await _db.StringGetAsync(key));
     public async ValueTask<long> ExistsAsync(string key) => await _db.KeyExistsAsync(key) ? 1 : 0;
+    public async ValueTask<TimeSpan?> TimeToLiveAsync(string key) => await _db.KeyTimeToLiveAsync(key);
     public async ValueTask<long> ExpireAsync(string key, TimeSpan seconds) => await _db.KeyExpireAsync(key, seconds) ? 1 : 0;
 
     public async ValueTask<bool> PingAsync()
