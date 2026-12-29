@@ -1143,11 +1143,7 @@ public abstract partial class Entity : IEntity
         if (Dead || this is PlayerEntity { Invisible: true } || InSafeZone(this, this)) return;
 
         var player = this as PlayerEntity;
-        if (player is not null)
-        {
-            player.NoteFight();
-            damage -= player.ShieldedByMana(damage);
-        }
+        if (player is not null) damage -= player.ShieldedByMana(damage);
 
         SendDamageInfo(null, damage, type == EDamageType.POISON ? EDamageFlags.POISON : EDamageFlags.NORMAL);
         var before = Health;

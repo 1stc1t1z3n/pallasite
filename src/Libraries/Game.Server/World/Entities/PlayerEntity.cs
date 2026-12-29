@@ -1566,9 +1566,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
             if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
         }
-        else if (!wasDead && Dead)
+        else if (!wasDead && Dead && damageType != EDamageType.FIRE) // a death by a monster's fire takes nothing
         {
-            // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
+            // a monster killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
             _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this) && !OnWarCopy;
             if (_lossDue && DeathMayCost()) this.SendText(Texts.Combat.DeathMayCost); // told only when it can
             if (_lossDue) LoseItemsAtDeath();

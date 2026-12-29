@@ -299,7 +299,7 @@ the same 800,000 is earned in half the time or less, so the cap has to grow with
 
 | Point | Value |
 |---|---|
-| When | A monster (or its poison or fire) kills a player of level 10 or more, and they **revive on the spot** |
+| When | A monster (or its poison; not its fire, which takes nothing) kills a player of level 10 or more, and they **revive on the spot** |
 | Chance | 1 in 3 |
 | Share | 3 % of the experience the next level needs |
 | Cap | 800,000 × the server rate of that level: 2,000,000 up to 69 (reached at 68), 1,600,000 from 70 |
