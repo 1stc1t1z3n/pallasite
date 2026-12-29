@@ -104,29 +104,29 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
     public async Task AWarThatEndedWhileTheBailiffAsked_IsAnsweredAsClosedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (ana, cris, war) = await FightAsync("Shut1", "Shut2", "ShutA", "ShutB", ct);
+        var (ana, cris, war) = await FightAsync("Ended1", "Ended2", "EndedA", "EndedB", ct);
         await using var _ = ana;
         await using var __ = cris;
-        var (ben, _) = await Server.EnterGameAsync("Shut3", "Shut3", ct);
+        var (ben, _) = await Server.EnterGameAsync("Ended3", "Ended3", ct);
         await using var ___ = ben;
         var wars = Server.Services.GetRequiredService<GuildWarManager>();
         var (x, y) = (0, 0);
         await Server.OnTheTickAsync(() =>
         {
-            (x, y) = At((PlayerEntity)Server.Player("Shut3"));
+            (x, y) = At((PlayerEntity)Server.Player("Ended3"));
             FreeWarsBut(war);
         });
         var bailiff = Server.SpawnMonster(11001, x + 300, y);
-        await Server.WaitOnTheTickAsync(() => Server.Player("Shut3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
+        await Server.WaitOnTheTickAsync(() => Server.Player("Ended3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
         await ben.SendAsync(new ClickNpc { Vid = bailiff.Vid }, ct);
-        await ben.WaitForAsync<QuestScript>(s => s.Source.Contains("ShutA - ShutB", StringComparison.Ordinal), Timeout, ct);
+        await ben.WaitForAsync<QuestScript>(s => s.Source.Contains("EndedA - EndedB", StringComparison.Ordinal), Timeout, ct);
 
         await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow.AddSeconds(-1));
         await Server.WaitOnTheTickAsync(() => wars.Wars.All(w => w.Id != war.Id), "the war over", ct);
         await ben.AnswerQuestAsync(0, ct);
 
         await HearsAsync(ben, Texts.War.JoinClosed.Format(Language.Pt), ct);
-        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Shut3")).WarWatching.Should().BeFalse());
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Ended3")).WarWatching.Should().BeFalse());
     }
 
     // more wars than one page of the bailiff's menu, on a server of its own
