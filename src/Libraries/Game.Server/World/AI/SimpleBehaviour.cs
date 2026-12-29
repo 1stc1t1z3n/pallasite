@@ -683,11 +683,11 @@ public class SimpleBehaviour : IBehaviour
         return target;
     }
 
-    public void TookDamage(IEntity attacker, uint damage) => TookDamage(attacker, EDamageType.NONE, damage);
+    public void TookDamage(IEntity? attacker, uint damage) => TookDamage(attacker, EDamageType.NONE, damage);
 
-    public void TookDamage(IEntity attacker, EDamageType damageType, uint damage)
+    public void TookDamage(IEntity? attacker, EDamageType damageType, uint damage)
     {
-        ArgumentNullException.ThrowIfNull(attacker);
+        if (attacker is null) return; // nobody to turn on
         Hurt(attacker, damage * FactorOf(damageType));
     }
 

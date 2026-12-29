@@ -1534,17 +1534,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         this.SendText(Texts.Combat.SafeZone);
     }
 
-    public override int Damage(IEntity attacker, EDamageType damageType, int damage)
+    private protected override bool MarksTheGiver(PlayerEntity giver) => _pvp.CanAttack(giver, this, out var marks) && marks;
+
+    public override int Damage(IEntity? attacker, EDamageType damageType, int damage)
     {
         // every hit on a player ends here (melee, range, and later skills and area), so the duel check lives here
         // the zone first: a refused hit must not keep a duel alive
         // one look at the match, the war and the modes gives the answer and whether the hit marks the attacker
         var marks = false;
         if (Invisible) return -1; // one who watches is no part of the game: no hit, no area, no poison
-        if (attacker is IPlayerEntity hitter && (InSafeZone(attacker, this) || !_pvp.CanAttack(hitter, this, out marks)))
+        if (attacker is IPlayerEntity hitter && (InSafeZone(hitter.Map == Map ? hitter : this, this) || (!_pvp.CanAttack(hitter, this, out marks) && !(BitingAsGiven && !_pvp.InMatch(this) && !_pvp.InWar(this)))))
         {
             return -1;
         }
+
+        // a match ends when the one who gave the poison or the fire leaves the game: it does no more in it
+        if (attacker is null && _pvp.InMatch(this)) return -1;
 
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();

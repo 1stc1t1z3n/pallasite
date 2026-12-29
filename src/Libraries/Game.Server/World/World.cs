@@ -36,6 +36,7 @@ public partial class World : IWorld
     // lock and the VID is an Interlocked counter; S1-60 moves the handlers into the tick and the lock can go
     private readonly Dictionary<string, IPlayerEntity> _players = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<uint, IPlayerEntity> _byPid = new(); // the same players by character id, under the same lock
+    private readonly HashSet<uint> _onTheWay = []; // the tick's: who left to load another map and has not arrived
     private readonly Lock _playersLock = new();
     private readonly SimulationThread? _simulation;
 
@@ -870,6 +871,7 @@ public partial class World : IWorld
         }
         // not in the world: still loading, or a refused second entry. It has nothing newer than the database to save
         if (!TryRemovePlayer(player)) return;
+        if (player is PlayerEntity { WarpTo: not null }) _onTheWay.Add(player.Player.Id);
         (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Logout)); // before the save; the callback does not wait
 
         try
@@ -933,6 +935,7 @@ public partial class World : IWorld
         {
             var added = _players.TryAdd(e.Name, e) || _players[e.Name] == e;
             if (added) _byPid[e.Player.Id] = e;
+            if (added) _onTheWay.Remove(e.Player.Id);
             return added;
         }
     }
@@ -1058,6 +1061,9 @@ public partial class World : IWorld
     {
         lock (_playersLock) return _players.Values.FirstOrDefault(x => x.Vid == playerId);
     }
+
+    /// <summary>On the tick: the character left to load another map and has not arrived</summary>
+    internal bool IsOnTheWay(uint pid) => _onTheWay.Contains(pid);
 
     public IPlayerEntity? GetPlayerByPid(uint pid)
     {

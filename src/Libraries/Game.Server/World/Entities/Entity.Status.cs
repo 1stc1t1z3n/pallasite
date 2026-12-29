@@ -20,8 +20,22 @@ public abstract partial class Entity
         public int Amount;
         public TimeSpan Wait;
         public TimeSpan Interval;
-        public IEntity? Source;
+        public IEntity? Source; // a monster, or the entity itself
+        public uint? Giver; // another player, by his id: asked for at each bite, so a change of map keeps him and a gone entity is not held
+        public bool Marking; // the gift was a hit of his mode that marks him
+        public TimeSpan Waited; // for a giver who is loading a map
     }
+
+    private static readonly TimeSpan LoadingWait = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// A bite whose giver is on another map and was allowed by his mode when he gave it: a mode is not kept over a change of map, and
+    /// that does not take the bite back
+    /// </summary>
+    private protected bool BitingAsGiven { get; private set; }
+
+    /// <summary>Whether a hit of <paramref name="giver"/> on this entity would be one of his mode that marks him (players only)</summary>
+    private protected virtual bool MarksTheGiver(PlayerEntity giver) => false;
 
     /// <summary>What a victim is immune to (the original's immune flags of its prototype or its points)</summary>
     internal const uint ImmuneStun = 1 << 0, ImmuneSlow = 1 << 1, ImmuneFall = 1 << 2, ImmuneTerror = 1 << 5;
@@ -105,7 +119,9 @@ public abstract partial class Entity
         if (dot.Left > 0 || ticks <= 0 || Dead) return false;
 
         StatusStarted();
-        dot = new DamageOverTime { Left = ticks, Amount = amount, Wait = TimeSpan.Zero, Interval = interval, Source = source };
+        var giver = source is PlayerEntity player && player != this ? player.Player.Id : (uint?)null;
+        dot = new DamageOverTime { Left = ticks, Amount = amount, Wait = TimeSpan.Zero, Interval = interval, Source = giver is null ? source : null, Giver = giver,
+            Marking = giver is not null && MarksTheGiver((PlayerEntity)source) };
         if (type == EDamageType.POISON && this is not PlayerEntity) PoisonedBefore = true;
         OnStatusStarted(type, (int)Math.Ceiling((ticks - 1) * interval.TotalSeconds) + 1);
         ShowStatus();
@@ -196,8 +212,9 @@ public abstract partial class Entity
     {
         if (dot.Left <= 0) return;
 
-        // whoever put it on has left (the game, or this map): the bites go on, credited to nobody
-        if (dot.Source is { } origin && origin != this && (origin.Map is null || origin.Map != Map)) dot.Source = null;
+        // he is loading another map and is still the giver: the bites wait for him
+        if (dot.Giver is { } loading && Map is Pallasite.Game.World.Map { World: Pallasite.Game.World.World world } && world.IsOnTheWay(loading) &&
+            (dot.Waited += delta) < LoadingWait) return;
 
         dot.Wait -= delta;
         // a long tick may owe more than one: they all come, in order
@@ -205,14 +222,24 @@ public abstract partial class Entity
         {
             dot.Wait += dot.Interval;
             dot.Left--;
-            var source = dot.Source;
-            if (dot.Left == 0) dot.Source = null;
+            var source = GiverOf(in dot);
+            if (dot.Left == 0) (dot.Source, dot.Giver) = (null, null);
             // poison never kills: its last blow leaves 1 life (burning does kill)
             var amount = type == EDamageType.POISON ? (int)Math.Min(dot.Amount, Math.Max(0, Health - 1)) : dot.Amount;
             if (amount <= 0 && type == EDamageType.POISON) continue;
-            if (source is not null) Damage(source, type, amount);
-            else BiteOfNobody(type, amount);
+            BitingAsGiven = dot.Marking && source is PlayerEntity && source.Map != Map;
+            Damage(source, type, amount);
+            BitingAsGiven = false;
         }
+    }
+
+    /// <summary>
+    /// Who a bite is from: a player wherever he is in the game, a monster while it is on this map; null when he or it is gone
+    /// </summary>
+    private IEntity? GiverOf(in DamageOverTime dot)
+    {
+        if (dot.Giver is { } id) return (Map as Pallasite.Game.World.Map)?.World.GetPlayerByPid(id) is PlayerEntity { Map: not null } player ? player : null;
+        return dot.Source == this || dot.Source?.Map == Map ? dot.Source : null;
     }
 
     /// <summary>False for a player: the slow is an affect there, and its points make the speed</summary>

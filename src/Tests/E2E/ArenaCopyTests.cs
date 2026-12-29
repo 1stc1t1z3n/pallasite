@@ -380,6 +380,9 @@ public sealed class ArenaCopyTests
             await server.WaitOnTheTickAsync(() => match.Round == 2 && match.State == MatchState.Countdown, "between the rounds", TimeSpan.FromSeconds(40), ct);
         }
 
+        // a fire whose giver is gone does nothing in a match
+        if (when == "round") await server.OnTheTickAsync(() => ((PlayerEntity)server.Player(nameB)).Damage(null, EDamageType.FIRE, 10).Should().Be(-1));
+
         await a.ChatAsync("/arena leave", ct);
 
         // the result is known at once (Ended); the copy closes a little later

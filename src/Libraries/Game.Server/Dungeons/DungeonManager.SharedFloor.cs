@@ -49,7 +49,7 @@ internal sealed partial class DungeonManager
             if (at.Stone is { Dead: true } fallen)
             {
                 at.Stone = null;
-                at.Breaker = fallen.Slayer; // the last blow: one, whoever else hit it; nobody's when no player gave it
+                at.Breaker = fallen.Slayer is { Map: not null } slayer ? slayer : null; // the last blow: one, whoever else hit it; nobody's when no player gave it
                 at.Rises = clock.Advance(ctx.Timestamp, TimeSpan.FromSeconds(rules.AfterSeconds));
                 if (at.Breaker is { } by && rules.AfterSeconds > 0)
                 {

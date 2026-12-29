@@ -21,6 +21,11 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Poison and fire with no giver
+
+`IEntity.Damage` and both `IBehaviour.TookDamage` take `IEntity?` as the attacker: it is null for a tick of poison or
+fire whose giver is no longer there. A plugin that implements either allows for the null.
+
 ## `IGuildManager.AddMemberAsync` refuses a guild at war
 
 It returns `false` for a guild that waits for a war or fights one, as for a full or a deleted guild (nothing changes). The signature is the same; a plugin that adds members and reads `false` as "full" asks `IsAtWarAsync` to tell the two apart.
