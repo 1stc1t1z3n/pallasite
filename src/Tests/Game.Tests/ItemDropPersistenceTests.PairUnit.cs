@@ -40,6 +40,7 @@ public partial class ItemDropPersistenceTests
         var connectionB = Substitute.For<IGameConnection>();
         var sessionB = await _scope.ServiceProvider.GetRequiredService<IDbPlayerRepository>().BeginSessionAsync(OTHER_PLAYER);
         var b = ActivatorUtilities.CreateInstance<PlayerEntity>(_services, new PlayerData { Id = OTHER_PLAYER, Name = "Other", Empire = EEmpire.CHUNJO }, connectionB, sessionB);
+        a.MarriageRead = b.MarriageRead = true; // as after their entry: they have no pair, and it is known
         a.Player.Gold = 5 * FEE;
         var ringA = new ItemInstance { ItemId = ENGAGEMENT_RING, Count = 1 };
         var ringB = new ItemInstance { ItemId = ENGAGEMENT_RING, Count = 1 };

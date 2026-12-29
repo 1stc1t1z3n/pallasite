@@ -1,6 +1,6 @@
 # Guild wars on maps of their own: the arena and the flag war
 
-State: **decided, not built**. It adds to [guild-wars.md](guild-wars.md) (the field war, built). "No public source, our choice" is meant for every
+State: **built up to WM-7**; the load measurement (WM-8) is open. It adds to [guild-wars.md](guild-wars.md) (the field war, built). "No public source, our choice" is meant for every
 rule below that names no page.
 
 Pages (Gameforge wikis): German [Gilde](https://de-wiki.metin2.gameforge.com/index.php/Gilde),
@@ -15,8 +15,8 @@ Pages (Gameforge wikis): German [Gilde](https://de-wiki.metin2.gameforge.com/ind
 | Kind | Type | Map | State |
 |---|---|---|---|
 | Field | 0 | the world | built |
-| Arena | 1 | 110 | to build |
-| Flag | 2 | 111 | to build, the last step but one |
+| Arena | 1 | 110 | built (`WarArenaMap`) |
+| Flag | 2 | 111 | built (`WarFlagMap`) |
 
 Shield, annihilation, time attack, rounds, other score limits and bets: not built.
 
@@ -86,7 +86,9 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
 - His ordinary lines and shouts are read only by watchers of the same war (our choice: he sees both sides). Whispers to the people inside are
   refused for as long as he watches, and so are party and guild lines. His whispers to people who are not on the war's map go out
   as usual. Decided on 2026-12-28 (our choice, no public source).
-- `/war_leave` takes him back to where he asked.
+- `/war_leave` takes him back to where he asked, and so does `/observer_exit`, which the client's own exit button sends.
+- His client is told once, at his entry and before the state and the numbers, that it watches: the command line `ObserverMode 1` of `TPacketGCChat`.
+  No line at leaving: the way out is a warp. Nothing for staff who watch with `/invisible`.
 - He leaves his party when he goes in, and his guild skill effects end. Decided on 2026-12-28 (our choice, no public source).
 - A logout on the map puts him where he asked.
 - One character waits 10 seconds between two entries at the Battle Bailiff. Decided on 2026-12-28 (our choice, no public source).
@@ -116,6 +118,20 @@ field war.
 - The carrier's speed is held at 50 (English page), whatever he rides or drinks. When he dies or leaves, the flag stays where he was.
 - Within 5 m of his own base with the enemy's flag: 1 point; his own flag need not be home. Both flags return after 10 s.
 - Everybody is told at each taking and each point.
+
+A kill gives no point in the flag war: the score counts flags only (public source: the English Guild War Area (Flag) page).
+
+Decided on 2026-12-29 (our choice, no public source):
+
+- Each flag stands on the same spot as its base, the landing place of its side.
+- A carrier who brings his own flag to his base puts it back; no point.
+- After a point both flags are off the map for the 10 s, also the one the other side was carrying.
+- "A warp" is any way off the map, and a copy that closes: the flag is left where the carrier was. When the war ends, by any road, nobody carries and
+  no flag or base stands.
+- Mounts, polymorph, dash skills and potions do not make a carrier drop the flag (section 5 refuses none of them); the speed stays held.
+- The held 50 is the movement speed number, a share of the pace of the mount or form he is in: in the saddle or in another form a carrier goes at the
+  pace that mount or form has at 50, faster than on foot.
+- "Everybody" is everybody on the war's map, the watchers too.
 
 ## 9. Restart and processes
 

@@ -33,6 +33,7 @@ namespace E2E;
 public sealed class GuildWarMapServer : IAsyncLifetime
 {
     public const string Arena = "metin2_map_arena";
+    public const string FlagGround = "metin2_map_flag";
 
     /// <summary>A map that another process serves, and that process is not there</summary>
     public const string Elsewhere = "metin2_map_far";
@@ -40,33 +41,39 @@ public sealed class GuildWarMapServer : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Server = new TestServer
+        Server = Make();
+        await Server.InitializeAsync();
+    }
+
+    internal static TestServer Make(Action<IServiceCollection>? replace = null) =>
+        new TestServer
         {
-            MoreMaps = [$"{Arena} 2048000 0 4 4"],
+            ReplaceServices = replace ?? (_ => { }),
+            MoreMaps = [$"{Arena} 2048000 0 4 4", $"{FlagGround} 2150400 0 4 4"],
             RemoteMaps = [Elsewhere],
-            Npcs = [11001], // the Battle Bailiff
+            Npcs = [11001, 20035, 20036, 20038], // the Battle Bailiff; the flags and their base
             GameSettings = o =>
             {
                 o.Guild.WarMinMembers = 1;
                 o.Guild.WarCommandSeconds = 0;
                 o.Guild.WarMapsEnabled = true;
                 o.Guild.WarArenaMap = Arena;
+                o.Guild.WarFlagMap = FlagGround;
                 o.Guild.WarMapReadySeconds = 1;
                 o.Guild.WarStartSeconds = 2;
                 (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (1, 1, 3); // every death by a monster would cost, off the war
             }
         };
-        await Server.InitializeAsync();
-    }
 
     public async ValueTask DisposeAsync() => await Server.DisposeAsync();
 }
 
 /// <summary>WM-1 (docs/design/guild-war-maps.md): two bots lead two guilds into an arena war</summary>
-public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<GuildWarMapServer>
+public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<GuildWarMapServer>
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
-    private TestServer Server => fixture.Server;
+    private TestServer? _own; // a test that needs data of its own starts a server of its own
+    private TestServer Server => _own ?? fixture.Server;
     private GuildOptions Options => Server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Guild;
     private World World => (World)Server.Services.GetRequiredService<IWorld>();
 
@@ -250,13 +257,13 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
 
     /// <summary>Two guild leaders in a running arena war, both on the copy</summary>
     private async Task<(HeadlessClient Ana, HeadlessClient Cris, War War)> FightAsync(string ana, string cris, string guildA, string guildB,
-        CancellationToken ct)
+        CancellationToken ct, int type = 1)
     {
         var (a, _) = await Server.EnterGameAsync(ana, ana, ct);
         var (b, _) = await Server.EnterGameAsync(cris, cris, ct);
         await FoundAsync(Server.Player(ana), guildA);
         await FoundAsync(Server.Player(cris), guildB);
-        await a.ChatAsync($"/war {guildB} 1", ct);
+        await a.ChatAsync($"/war {guildB} {type}", ct);
         await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
         await b.ChatAsync($"/war {guildA}", ct);
         await a.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
@@ -763,6 +770,30 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task AHiddenStaffMember_IsNotMadeAWarsWatcherAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Hid1", "Hid2", "HidA", "HidB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Hid3", "Hid3", ct);
+        await using var ___ = ben;
+
+        await Server.OnTheTickAsync(() =>
+        {
+            var staff = (PlayerEntity)Server.Player("Hid3");
+            staff.ToggleWatching();
+
+            // the Bailiff's answer, had it got this far: refused
+            staff.Services.GetRequiredService<GuildWarManager>().Watch(staff, war.Id);
+            (staff.WarpTo, staff.StaffWatching).Should().Be((null, true));
+
+            staff.ArriveToWatchWar();
+            (staff.StaffWatching, staff.WarWatching).Should().Be((true, false));
+        });
+    }
+
+    [Fact]
     public async Task AWatcher_SeesTheWarUnseen_TakesNoPart_AndGoesBackWhereHeAskedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -811,6 +842,14 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await HearsAsync(ana, "ObserverCount 1", ct);
         await HearsAsync(ana, one, ct);
 
+        // his client is told once that it watches, before the state; a fighter's never
+        static bool Mode(object packet) => packet is ChatOutcoming { MessageType: Pallasite.API.Game.Types.ChatMessageType.COMMAND } line &&
+                                                        line.Message.StartsWith("ObserverMode", StringComparison.Ordinal);
+        await ben.SyncAsync(ct);
+        var told = ben.PacketLog.Where(e => !e.Sent).Select(e => e.Packet).ToList();
+        told.Where(Mode).Should().ContainSingle().Which.Should().BeOfType<ChatOutcoming>().Which.Message.Should().Be("ObserverMode 1");
+        told.FindIndex(Mode).Should().BeLessThan(told.FindIndex(p => p is GuildWarState { Phase: GuildWarPhase.OnWar }));
+
         // nobody sees him, nobody hurts him, and his own blow is refused
         var life = 0L;
         await Server.OnTheTickAsync(() =>
@@ -854,6 +893,11 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await ben.ChatAsync("/war_leave", ct);
         await Server.FollowWarpAsync("Watch3", ben, "Watch3", ct);
         await HearsAsync(ana, "ObserverCount 0", ct);
+
+        // neither the fighter nor the staff member who watched was ever told so
+        await ana.SyncAsync(ct);
+        ana.PacketLog.Where(e => !e.Sent).Select(e => (object)e.Packet).Where(Mode).Should().BeEmpty();
+        cris.PacketLog.Where(e => !e.Sent).Select(e => (object)e.Packet).Where(Mode).Should().BeEmpty();
         await Server.OnTheTickAsync(() =>
         {
             var back = (PlayerEntity)Server.Player("Watch3");
@@ -886,6 +930,22 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         At(back).Should().Be(from);
         back.IsHiddenFrom(Server.Player(seenBy)).Should().BeFalse();
         back.WhyNot(Activity.Trade).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TheClientsExitButton_TakesAWatcherBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Exit1", "Exit2", "ExitA", "ExitB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Exit3", "Exit3", ct);
+        await using var ___ = ben;
+        var from = await WatchAsync(ben, "Exit3", war, ct);
+
+        await ben.ChatAsync("/observer_exit", ct);
+        await Server.FollowWarpAsync("Exit3", ben, "Exit3", ct);
+        await Server.OnTheTickAsync(() => IsBack("Exit3", from, "Exit1"));
     }
 
     [Fact]
@@ -1063,6 +1123,7 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         });
         await HearsAsync(dan, Texts.War.WatchWait.Format(Language.Pt), ct);
         await Task.Delay(TimeSpan.FromSeconds(10), ct);
+        await Server.WaitOnTheTickAsync(() => wars.WatchWaits == 0, "the waits that are over are dropped", ct);
         await WatchAsync(dan, "Kin4", war, ct);
     }
 

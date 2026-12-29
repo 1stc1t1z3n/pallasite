@@ -213,6 +213,10 @@ public static partial class Texts
 
         public static readonly Text ChoiceHandIn = new("marriage.choice-hand-in", "Entregar o anel", "Hand in the ring");
 
+        public static readonly Text NotReadYet = new("marriage.not-read-yet",
+            "O registo do casamento ainda está a ser lido. Tenta daqui a um momento.",
+            "The marriage record is still being read. Try again in a moment.");
+
         public static readonly Text NoPair = new("marriage.no-pair",
             "Não tens par.",
             "You have no pair.");

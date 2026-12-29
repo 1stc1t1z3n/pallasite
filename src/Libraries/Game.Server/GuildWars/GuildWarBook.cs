@@ -52,6 +52,7 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
     public bool Remove(War war, bool fought = false)
     {
         if (!Wars.Remove(war)) return false;
+        GuildWarFlags.Clear(war);
         if (war.Copy is { } copy)
         {
             if (fought) _leaving.Add((copy, Now + LeaveAfter));
@@ -86,16 +87,19 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
     }
 
     /// <summary>
-    /// This process is the one to open and cancel the war's copy: it serves the arena map, or there is no arena map at all (then the war is
+    /// This process is the one to open and cancel the war's copy: it serves the map of its kind, or there is no such map at all (then the war is
     /// cancelled for want of one)
     /// </summary>
-    public bool HostsWarMap => Options.WarArenaMap.Length == 0 || world.GetMapByName(Options.WarArenaMap) is World.Map;
+    public bool HostsWarMap(byte type) => MapOf(type).Length == 0 || world.GetMapByName(MapOf(type)) is World.Map;
+
+    /// <summary>The map of a war of this kind; empty: there are none</summary>
+    public string MapOf(byte type) => type == War.FlagType ? Options.WarFlagMap : Options.WarArenaMap;
 
     /// <summary>The copy of the war's map, told to the members on this process; false when none can be had</summary>
     public bool OpenCopy(War war)
     {
-        if (world is not World.World worlds || Options.WarArenaMap.Length == 0 ||
-            worlds.MakeCopy(Options.WarArenaMap, guildWarCap: Options.WarMapMaxCopies) is not { } copy) return false;
+        if (world is not World.World worlds || MapOf(war.Type).Length == 0 ||
+            worlds.MakeCopy(MapOf(war.Type), guildWarCap: Options.WarMapMaxCopies) is not { } copy) return false;
         copy.IdleLimit = TimeSpan.FromHours(Options.WarMapStopHours + 1); // an empty one waits: the war ends it
         war.Copy = copy;
         var seconds = (int)Math.Max(0, Math.Round((war.StartsAt - Now).TotalSeconds));
@@ -107,7 +111,7 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
 
     /// <summary>The score that wins a war on a map is there; only the process that has the copy says so</summary>
     public bool LimitReached(War war) =>
-        war is { Copy: not null, Status: GuildWarStatus.OnWar } && Math.Max(war.ScoreA, war.ScoreB) >= Options.WarArenaKills &&
+        war is { Copy: not null, Status: GuildWarStatus.OnWar } && Math.Max(war.ScoreA, war.ScoreB) >= (war.Type == War.FlagType ? Options.WarFlagScore : Options.WarArenaKills) &&
         Now >= war.StartsAt + NoWinByScoreFor;
 
     public void PublishRunning() =>
