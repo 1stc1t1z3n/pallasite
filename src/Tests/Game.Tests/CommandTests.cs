@@ -2816,7 +2816,7 @@ public class CommandTests : IAsyncLifetime
         var tick = new Thread(() =>
         {
             tickThread = Environment.CurrentManagedThreadId;
-            simulation.Enter();
+            simulation.EnterAsTheTick(); // what an update of the world starts comes back to it after a database read
             entered.Set();
             try
             {

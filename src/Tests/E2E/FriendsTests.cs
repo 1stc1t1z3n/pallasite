@@ -1,5 +1,7 @@
+using System.Data.Common;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
@@ -151,5 +153,65 @@ public sealed class FriendsTests(TestServer server) : IClassFixture<TestServer>
             .Should().BeLessThanOrEqualTo(2);
         results.Count(r => r).Should().BeLessThanOrEqualTo(1);
         foreach (var s in scopes) s.Dispose();
+    }
+}
+
+/// <summary>A friend request while a list is still being read is held, not dropped: a slow database, held here by hand</summary>
+public sealed class FriendsSlowEntryTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    [Theory]
+    [InlineData(false)] // the asked one is still being read
+    [InlineData(true)] // and the asker too
+    public async Task ARequestRightAfterTheEntry_ArrivesWhenTheListIsReadAsync(bool askerToo)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var gate = new HeldFriendReads();
+        await using var server = new TestServer { ReplaceServices = services => services.AddSingleton<IInterceptor>(gate) };
+        await server.InitializeAsync();
+        if (askerToo) gate.HoldNextRead();
+        var (ana, _) = await server.EnterGameAsync("amiga3", "Amiga3", ct);
+        await using var _ = ana;
+        if (askerToo) await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == 1), "the list of Amiga3 is being read", ct);
+        gate.HoldNextRead();
+        var (rui, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct);
+        await using var __ = rui;
+        await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == (askerToo ? 2 : 1)), "the list of Amigo4 is being read", ct);
+
+        await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
+        // nothing answers while it is held (a line of hers would wait behind the request): the time for the packet to get there
+        await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+        gate.Release();
+
+        await rui.WaitForAsync<ChatOutcoming>(m => m.Message == "messenger_auth Amiga3", Timeout, ct);
+    }
+
+    /// <summary>Holds the next read of the friends table after each <see cref="HoldNextRead"/>, until <see cref="Release"/></summary>
+    private sealed class HeldFriendReads : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _armed;
+        private int _held;
+
+        public int Held => Volatile.Read(ref _held);
+
+        public void HoldNextRead() => Volatile.Write(ref _armed, 1);
+
+        public void Release() => _release.SetResult();
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("Friend", StringComparison.OrdinalIgnoreCase) && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Interlocked.Increment(ref _held);
+#pragma warning disable VSTHRD003 // the test's own gate
+                await _release.Task.WaitAsync(cancellationToken);
+#pragma warning restore VSTHRD003
+            }
+
+            return result;
+        }
     }
 }
