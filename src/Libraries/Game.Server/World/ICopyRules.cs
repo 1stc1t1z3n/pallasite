@@ -13,6 +13,9 @@ internal interface ICopyRules
     /// <summary>Whether a character with a place may still come in at a login; false ends its place, and it logs in where it came from</summary>
     bool Admits(Entities.PlayerEntity player) => true;
 
+    /// <summary>How long a place lasts for one who is not on the copy; null: the server's <c>Game:Dungeons:AbsentSeconds</c></summary>
+    int? AbsentSeconds => null;
+
     /// <summary>Monsters of this vnum leave nothing on the ground here (the experience is as usual)</summary>
     bool NoDrops(Entities.MonsterEntity monster);
 
