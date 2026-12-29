@@ -835,7 +835,7 @@ Pull request numbers are the ones of this repository. Items still open after the
 | S2-45 | ADR-005 says what key rotation does today and what is missing | 702 |
 | F2-20 | Follow-ups of the element and marriage bonuses; a cast skill meets the resistance of its element | 426, 703 |
 | (party) | A new party links its two members once | 704 |
-| S2-23 | Closed: every shop subheader the server needs exists; `SELL` 2 is not needed | none |
+| S2-23 | Closed: the shop subheaders the server needs exist, selling one item (`SELL` 2) included (S2-18) | 1 |
 | S2-138 | A guild skill's effect stays over a warp or a login while the guild's war runs | 668 |
 | S2-139 | A death during a warp settles its loss | 671 |
 | S2-140 | Closed: looked at, kept as it is (poison and fire after a warp) | none |
