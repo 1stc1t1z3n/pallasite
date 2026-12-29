@@ -132,6 +132,10 @@ public sealed class DeathLossTests
 
         await server.FollowWarpAsync("viaja", bot, "Viaja", ct);
 
+        // told on arrival, with the words of any death
+        var told = Texts.Combat.DeathLost.Format(player.Language, 1_000 - left);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message == told, HeadlessClient.DefaultTimeout, ct);
+
         var arrived = (PlayerEntity)server.Player("Viaja");
         await server.OnTheTickAsync(() => (arrived.Dead, arrived.GetPoint(EPoint.EXPERIENCE)).Should().Be((false, left)));
         await bot.DisposeAsync();
