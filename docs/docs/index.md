@@ -9,7 +9,7 @@ Pallasite is a server engine specifically for Metin2, written in C# on .NET 11. 
 server and for developers who want to extend one.
 
 It is in early development and has no release yet. It is an independent project, not affiliated with Webzen or Gameforge,
-and it contains no game assets and no code of the original server.
+and it contains no game assets and no game code.
 
 ## Where to start
 

@@ -1,14 +1,14 @@
-# Reference client systems that the server does not have yet
+# Client systems that the server does not have yet
 
 Owner: `game-designer` (with the `producer` for the order and the backlog). Date: 20 Dec 2026.
 
-The reference client we use was built with systems that came after classic Metin2:
+The client we use was built with systems that came after classic Metin2:
 elements, sash, costumes, Dragon stones, offline shops, won, etc. Our server implements
 almost none of them. This document says, system by system, what the player sees, what the client already does and
-expects from the server (packets), the rules of the original server, what we already have, the risks and the effort.
+expects from the server (packets), its rules, what we already have, the risks and the effort.
 
 **Sources.** By rule 9 of `CLAUDE.md`, here there are only descriptions in words, tables of fields and
-formulas written by us. No code, excerpt or asset was copied.
+formulas written by us. No code, excerpt or asset was copied. A rule that names no public page has no public source.
 
 **Packet conventions.** Structures packed to 1 byte (no padding), little-endian. Sizes
 include the header. The client-to-server packets (CG) carry 1 more byte of sequence at the end,
@@ -17,7 +17,7 @@ except where said otherwise. An item position is 3 bytes: window (u8) and cell (
 0xD3, 0xD7, 0xD8, 0xD9, 0xDA) are free in our `Libraries/Pallasite.Protocol/Packets/Game`.
 
 **Data.** `item_proto`, `mob_proto`, `item_attr`, `dragon_soul_table.txt`, `blend.txt` and the quests
-come from the user's server, not from the repo. When vnums are cited, they are those of the reference client, as
+come from the user's server, not from the repo. When vnums are cited, they are those of the client, as
 an example of what the user's data has to contain.
 
 ## Summary
@@ -53,7 +53,7 @@ I keep the requested order for the systems, with three adjustments:
 3. **Gift (#11) goes with offline shops (#5).** In the original, the yang from sales and the items of
    closed shops go to the gift. Without it, offline shops have nowhere to put the money.
 
-A warning for the PvP reasoning: **on the original server elements only count against monsters**
+A warning for the PvP reasoning: **elements only count against monsters**
 (player attack against a mob with the element, player resistance against a mob that attacks with
 the element). They do not apply in PvP. They stay first because they are cheap after the base, Dragon
 stones and many items bring them, and the client already shows them in tooltips: a visible bonus that does
@@ -117,7 +117,7 @@ There is no new packet. The client only needs the right apply types and point in
 - Note: in the client's applies enum, 75 to 77 are in another order (it only affects the tooltips of those three,
   which we do not use). From 78 up it matches the server.
 
-### Rules of the original server
+### Rules
 All in the attack bonus calculation, after the base attack and before the defense:
 
 1. **Player against monster.** The original walks an "else" chain: if the monster has the flag
@@ -230,9 +230,9 @@ and **GC 215 (0xD7)**, **23 bytes** (the CG carries the sequence byte on top).
 The window is opened by the server (in the original, a quest of NPC 20406 calls "open sash" with
 combination or absorption). The client does not open the window by itself.
 
-### Rules of the original server
+### Rules
 
-**Grades and initial absorption** (the grade is in VALUE0 of the proto; in the reference client data, vnums 85001–85019).
+**Grades and initial absorption** (the grade is in VALUE0 of the proto; in the client's data, vnums 85001–85019).
 The absorption goes in socket 0 and the vnum of the absorbed item in socket 1.
 
 | Grade | Absorption on creation | Combination price | Combination success | Result |
@@ -262,7 +262,7 @@ rounded half up and, if the original was positive, never below 1):
 - Each bonus stored on the sash × absorption %.
 - The applies of the sash's own proto do not count.
 
-**Cleaning.** A use item of subtype "detachment" with VALUE0 = 7 (in the reference client data, vnum 85009, subtype `USE_DETACHMENT`), used
+**Cleaning.** A use item of subtype "detachment" with VALUE0 = 7 (in the client's data, vnum 85009, subtype `USE_DETACHMENT`), used
 on the sash, erases the 7 bonuses and the absorbed item; uses up 1 scroll. The absorption % stays.
 
 **Blocks.** With the window open, items cannot be touched (no trade, shop, storage), the
@@ -291,7 +291,7 @@ do not go in. Requests are ignored while the player is in a quest.
 
 ### Data
 `item_proto`: the sashes (`COSTUME`/`COSTUME_SASH`, grade in VALUE0), the chain vnum → vnum + 1 between
-grades, the cleaning scroll (VALUE0 = 7). Quest/NPC that opens the window (in the reference client data, 20406).
+grades, the cleaning scroll (VALUE0 = 7). Quest/NPC that opens the window (in the client's data, 20406).
 
 ### Estimate and owner
 **L.** Owner: `gameplay-engineer` (the `protocol-engineer` reviews the byte tests). Depends on #0 and on the
@@ -321,7 +321,7 @@ There are no packets of their own: only the parts and the mount's vnum.
   hair 1, weapon 3, mount 4.
 - The client decides the weapon costume's hand by VALUE3 (bow on the left, dagger and fan on both).
 
-### Rules of the original server
+### Rules
 - **Bonuses:** proto applies and item bonuses count as on any equipment. On creation, a body,
   hair or weapon costume can receive random bonuses from the body, head and weapon sets; the
   mount does not. Apply 84 (`COSTUME_ATTR_BONUS`) gives N % over the sum of the bonuses of the body,
@@ -407,7 +407,7 @@ Packets that already exist and are useful: `ItemMove` (equip and remove), `ItemU
 used, cell of the target), to recharge and extract. Activating and deactivating the deck is by chat command:
 `/dragon_soul a 0|1` and `/dragon_soul d`.
 
-### Rules of the original server
+### Rules
 - **Vnum:** type × 10000 + grade × 1000 + step × 100 + strength × 10 (types 11 to 16). The proto covers
   ranges of 100 vnums.
 - **Bonuses:** slots 0–2 are basic bonuses (amount by grade) and 3–5 additional (random),
@@ -448,7 +448,7 @@ special dragon stone (30) or extract (31); `EquipmentSlot` has no 32–43; there
 ### Data
 `item_proto` (the stones type 29 in ranges, the Mythic rows, items 100000–100500, 30270),
 `dragon_soul_table.txt` (tables of types, bonuses, weights, refining, extraction), the alchemist's
-quests. In the reference client's `item_proto.txt` the 30 Mythic rows have two more columns than the
+quests. In the client's `item_proto.txt` the 30 Mythic rows have two more columns than the
 header; our server reads the client's binary `item_proto`, so it has to be confirmed that the Mythic
 vnums are there.
 
@@ -519,7 +519,7 @@ Search request (64 bytes):
 
 Each result: the 47 bytes of the item, the seller's name (char[25]) and the VID of the shop's NPC (u32).
 
-### Rules of the original server
+### Rules
 - The offline shop is an NPC 30000 with the owner's name, placed near where the owner opened it. Maximum
   40 items, 2 shops per player (configurable), cost and deadline from the `shop_cost` table, limit per
   map and channel from `shop_limit`, blocked on channel 99. It closes by itself when it sells the last item;
@@ -562,7 +562,7 @@ Offline shops **L** (plus the gift, #11); search **M**. Owner: `gameplay-enginee
 ## 6. Won (cheque)
 
 ### For the player
-A second currency for high values: in the reference client data, **1 won = 100,000,000 yang**. It is exchanged at the NPC and
+A second currency for high values: in the client's data, **1 won = 100,000,000 yang**. It is exchanged at the NPC and
 used in shops and trades.
 
 ### What the client already does and expects
@@ -573,7 +573,7 @@ used in shops and trades.
 - Shops: the won field in each item and subheaders 12 and 13 (see #5).
 - Item 80020 "Won" (type 35): the won dropped on the ground.
 
-### Rules of the original server
+### Rules
 - Inconsistent maximum in the original: the code refuses from 1000, the messages say 999 and the exchange quest limits it to 100. **Proposal: maximum of 999.**
 - Exchange at NPC 9005: won → yang from 1 to 19 at a time with no fee (as long as the yang does not go over 2,000,000,000); yang → won from 1 to 19 with a 3 % fee.
 - Dropping won creates item 80020 with no owner (anyone picks it up), which disappears in 60 s.
@@ -609,7 +609,7 @@ No new packets: `ItemUse`, `AffectAdd` with affect **531** and point **128** (`E
 `CharacterPointChange` of point 128. Point 129 (end of energy) is computed by the client from the
 affect; the server does not send it.
 
-### Rules of the original server
+### Rules
 - Quest at NPC 20001: item of level ≥ 35 → 0 to 15 fragments 51001 (three tables by level).
 - Crystal 51002: 30 fragments + 1000 yang, guaranteed the first time, 30 % afterwards. On creation, it draws
   the value (1, 3, 5, 7 or 10 %) and the duration (1800 s) from the data in `blend.txt`.
@@ -642,8 +642,8 @@ An item summons an animal that follows the player and, while summoned, gives the
 Nothing of its own: the pet is a normal mob (`SpawnCharacter` with the mob's vnum, `CharacterInfo` with the
 name, movement and removal).
 
-### Rules of the original server
-- Quest items (in the reference client data, 53001–53017, 38200/38201) and a quest that links item → mob and toggles
+### Rules
+- Quest items (in the client's data, 53001–53017, 38200/38201) and a quest that links item → mob and toggles
   summon/unsummon. One pet at a time.
 - The pet follows with the same distances as the mount. It gives the applies and bonuses **of the item** while it is
   summoned (some only in a dungeon); it disappears if the item leaves the inventory.
@@ -694,7 +694,7 @@ exists, empty handler).
 
 `SpawnCharacter` already carries the level and the AI flag (mob info).
 
-### Rules of the original server
+### Rules
 - Players' HP visible (except polymorphed ones, who show as the mob); horses with the owner's horse
   HP. The HP is resent to everyone who has the target selected on each change.
 - Target info: only for monsters and metins; the list comes from the same drop tables used when
@@ -741,7 +741,7 @@ No binary packets, only chat commands:
 | client → server | `/gift_refresh [page]` | — |
 | client → server | `/gift_get <id>` or `/gift_get all` | — |
 
-### Rules of the original server
+### Rules
 Table `player_gift` (owner, vnum — 1 = yang, 80020 = won —, amount, reason, origin, state
 waiting/delivered, dates, sockets, bonuses). It refreshes every 5 minutes per player. Collecting: it refuses if it
 goes over the maximum yang or won, or if there is no space in the inventory.

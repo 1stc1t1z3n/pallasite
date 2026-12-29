@@ -119,7 +119,7 @@ Rules for a quest that uses drops, so that the item stays the quest's:
 
 The original (its quest manager and Lua bindings, and the `.quest` files) compiles each quest to Lua, as
 a state machine: `quest X begin`, `state Y begin`, `when <event> with <condition> begin`.
-The events most used in the reference client's quests (our count of the `default`, `dungeon` and `guild` folders):
+The events most used in the client's quests (our count of the `default`, `dungeon` and `guild` folders):
 `kill`, `letter`, `button`/`info`, `target.arrive`, `login`, `use`, `chat` (choice in the NPC menu),
 `take` (hand over item), `click`, `enter`, `levelup`, `logout`. Each player's state is kept in
 flags (`pc.setqf`, `pc.getqf`) and the server's in event flags (`game.set_event_flag`).
@@ -174,7 +174,7 @@ its limit the server logs a warning (a few times) and sends it as it is.
 
 ## 2. What the client expects
 
-Packet layouts of the reference client and of the original server. The fields are described in words; no code is copied.
+Packet layouts the client expects. The fields are described in words; no code is copied.
 Headers in decimal (hexadecimal in parentheses).
 
 | Header | Direction | C++ struct | Fields | Do we have it? |

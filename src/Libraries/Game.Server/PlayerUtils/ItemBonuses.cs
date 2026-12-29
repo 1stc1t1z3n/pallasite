@@ -13,9 +13,9 @@ namespace Pallasite.Game.PlayerUtils;
 internal sealed record ItemAttributeRow(byte Apply, int Probability, int[] Values, byte[] MaxLevelBySet);
 
 /// <summary>
-/// The random bonus tables, read from <c>item_attr.txt</c> and <c>item_attr_rare.txt</c> in the data folder (the
-/// original keeps them in MySQL). One row per line, by whitespace: <c>apply prob lv1 lv2 lv3 lv4 lv5 weapon body
-/// wrist foots neck head shield ear</c>, the apply by number (<c>apply+0</c> in the original's table) or by its
+/// The random bonus tables, read from <c>item_attr.txt</c> and <c>item_attr_rare.txt</c> in the data folder.
+/// One row per line, by whitespace: <c>apply prob lv1 lv2 lv3 lv4 lv5 weapon body
+/// wrist foots neck head shield ear</c>, the apply by number (<c>apply+0</c> in the classic table) or by its
 /// <see cref="EApplyType"/> name; <c>#</c> starts a comment and a first line starting with <c>apply</c> is a header.
 /// A missing file leaves its table empty: no bonus can be added.
 /// </summary>
@@ -103,7 +103,7 @@ internal static class ItemBonuses
 {
     public const int NORMAL = 5, RARE = 2, MAX_LEVEL = 5;
 
-    /// <summary>The chance (%) an add bonus item works, by the bonuses already there, as the original's table</summary>
+    /// <summary>The chance (%) an add bonus item works, by the bonuses already there, as in the classic game (no public source)</summary>
     public static readonly int[] AddPercent = [100, 80, 60, 50, 30];
 
     /// <summary>The chance (%) of each level, 1 to 5, of an added bonus</summary>

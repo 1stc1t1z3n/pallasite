@@ -292,7 +292,7 @@ public class AttackBonusTests
     }
 
     /// <summary>
-    /// #117 review: the mob_proto resistances are signed (as in the original); the reference data has some down to −30.
+    /// #117 review: the mob_proto resistances are signed: some monsters go down to −30.
     /// A real monster with −30 fire takes 1000 × (100 + 30) / 100 = 1300 from a fire skill.
     /// </summary>
     [Fact]
