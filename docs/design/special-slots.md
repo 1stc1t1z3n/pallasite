@@ -29,6 +29,7 @@ With no list, these work (`Game:Special:ClassicItems`, on; off, an empty list me
 | 70003, Leader's Book | 30 % for the party, worn by its leader | public wiki, "Buch des Anführers" |
 | 70006, 70047, 71005 to 71007, Language Ring | every kingdom is read, and reads the wearer (kingdom-languages.md) | the effect: the Language Ring page of the English and German wikis |
 | 70012, Goddess Tear | a death by a monster takes half (`Game:Death:HalfLossItems`) | public wiki, "Goddess Tear"; another page says "at most 1 %", we keep the half |
+| 70048, Fugitive's Cape | the rank shows as neutral (0 points) | public wiki, "Cloak of Secrecy" |
 | 70049, Lucy's Ring | at a death that takes items, the ring falls in place of them (`Game:Death:Items:GuardItems`) | public wiki, "Other Items" |
 
 How it adds up. The ring multiplies what the timed bonuses, cut to `Game:Rates:TimedExpBonusCap` (100), and the kingdom's bonus (50) already make: 2.5 becomes 3.75, before the
@@ -47,14 +48,13 @@ both). The start warns when a guard item in use can never fall at a death, as it
 | `FishingBook` | the fish at a bite is told, and a place's `fishWithBook` list is used | `FishingService.HasBook` (`docs/design/fishing.md`) |
 | `LoveFeather` | a pair's love points grow faster (no percent) | [marriage.md](marriage.md) |
 | `LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence` | the lovers' items of a married pair, against monsters; the numbers are `Game:Marriage:Tiers` | [marriage.md](marriage.md) |
+| `HideRank` | the rank shows as neutral to all; who may hit whom, whether a kill is a murder and the chance to be spared (the killer's too) go by the shown rank; what a death takes, the rank points lost and everything else by the real one; the real rank shows at once when the item is taken off or runs out | `PvpManager`, `PunishMurder` |
 | `EmotionMask` | with such a kind in the list, every emotion asks for a worn item of it | `docs/design/emotions.md` |
 
   An unknown effect, a `Percent` where there is none (or none where it is needed) and an item in two kinds stop the start with a text that names the entry.
 - A worn item of `Game:Death:HalfLossItems` (empty: the Goddess Tear) halves the experience a death takes (after the cap; not used up; the death text says the half).
 - The **fishing book** is the effect `FishingBook` (a `Game:Special:Kinds` entry names its items). The **language ring** is the effect `LanguageRing` (kingdom-languages.md). Not built, because the feature behind it does not exist
-  here: the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). The
-  **fugitive's cape** (the shown rank becomes 0 for the rules of fights while the real rank rules the losses) is not small: it touches every fight rule that reads the rank,
-  so it waits (listed on the parity page). Left out on purpose: the bone jewels, the event rings, the mount seals and the versions of today's official game.
+  here: the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). Left out on purpose: the bone jewels, the event rings, the mount seals and the versions of today's official game.
 - The effects of today's official game are not here. Items whose effect the classic data does not show, and the removable-gloves group item (10002), have
   no rule: `HasUniqueGroupItemEquipped` still answers no.
 

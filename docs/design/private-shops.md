@@ -64,7 +64,7 @@ used by private shops.
    `ShopEnd` to every visitor and an empty `ShopSign` to everyone in view. Nothing is given back: the items never left
    his bag, they were only held, so the unsold ones are simply free again. Closing is never limited by the pace of
    opening (`OpensPerMinute` counts openings only).
-   **The silk bundle** (`PrivateShops:KeptItem`, 71049) remembers the prices of the character's last shops; the ordinary bundle does not. When a shop has opened
+   **The silk bundle** (`PrivateShops:KeptItem`, 71049, and `MoreKeptItems`, 72007 to 72009) remembers the prices of the character's last shops; the ordinary bundle does not. When a shop has opened
    with one in the bag (not one that is for sale in it), the price of one piece of each item is kept with the character: the price asked by the count, rounded down;
    of an item that is there twice the later place counts. At most 40: the new shop's first, then those of older shops; the rest is cut. The first use of the silk
    bundle after each entry into the game sends them, a chat line of the command type each, `MyShopPriceList <item number> <price of one>`, before the command that

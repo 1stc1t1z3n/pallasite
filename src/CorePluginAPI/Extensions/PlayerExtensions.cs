@@ -186,7 +186,7 @@ public static class PlayerExtensions
         }
 
         /// <summary>The alignment the original's packets carry: a tenth of the alignment (±20000 fits a short)</summary>
-        public short ShownAlignment() => (short)(player.Player.Alignment / 10);
+        public short ShownAlignment() => player.RankHidden ? (short)0 : (short)(player.Player.Alignment / 10);
 
         public void SendCharacterAdditional(IConnection connection)
         {

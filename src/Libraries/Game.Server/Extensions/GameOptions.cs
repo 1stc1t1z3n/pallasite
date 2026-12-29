@@ -1518,6 +1518,17 @@ public class PrivateShopOptions
     /// </summary>
     public uint KeptItem { get; set; } = 71049;
 
+    /// <summary>
+    /// The other numbers of that item, each as <see cref="KeptItem"/>. Empty: 72007, 72008 and 72009 of the classic game. A list replaces them.
+    /// None of them works when <see cref="KeptItem"/> is 0
+    /// </summary>
+    public IReadOnlyList<uint> MoreKeptItems { get; set; } = [];
+
+    private static readonly uint[] ClassicMoreKeptItems = [72007, 72008, 72009];
+
+    /// <summary>This number opens a shop and stays in the bag</summary>
+    public bool Keeps(uint item) => item != 0 && KeptItem != 0 && (item == KeptItem || (MoreKeptItems is { Count: > 0 } own ? own : ClassicMoreKeptItems).Contains(item));
+
     /// <summary>Shops one player may open in a minute (opening and closing both count)</summary>
     public int OpensPerMinute { get; set; } = 6;
 
@@ -2027,7 +2038,7 @@ public class SpecialItemsOptions
 
     /// <summary>
     /// The classic items whose effect the public wikis state: 70050 (the rank recovers faster by time), 70051 (faster by kill), the Thief's Gloves
-    /// (the chance of the items doubled), the Experience Ring (50 % more experience) and the Leader's Book (30 % for the party). The rings are one
+    /// (the chance of the items doubled), the Experience Ring (50 % more experience), the Leader's Book (30 % for the party) and the Fugitive's Cape (the rank shows as neutral). The rings are one
     /// kind, and so are the gloves: that is our choice, so that two never add up
     /// </summary>
     public static readonly IReadOnlyList<SpecialKind> OriginalKinds =
@@ -2036,6 +2047,7 @@ public class SpecialItemsOptions
         new() { Name = "rank-by-kill", Items = [70051], Effect = nameof(SpecialItemEffect.RankByKill) },
         new() { Name = "double-items", Items = [70043, 72004, 72005, 72006], Effect = nameof(SpecialItemEffect.DropChance) },
         new() { Name = "experience", Items = [70005, 72001, 72002, 72003], Effect = nameof(SpecialItemEffect.Experience), Percent = 50 },
+        new() { Name = "fugitive-cape", Items = [70048], Effect = nameof(SpecialItemEffect.HideRank) },
         new() { Name = "leader-book", Items = [70003], Effect = nameof(SpecialItemEffect.LeaderBook), Percent = 30 },
         new() { Name = "language-ring", Items = [70006, 70047, 71005, 71006, 71007], Effect = nameof(SpecialItemEffect.LanguageRing) },
     ];

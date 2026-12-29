@@ -57,6 +57,8 @@ public partial class PlayerEntity
     /// <summary>What the two worn special items give, as of the last change of the equipment</summary>
     SpecialGains IHasSpecialGains.SpecialGains => _specialGains;
 
+    public bool RankHidden => _specialGains.HideRank;
+
     /// <summary>He wears the third hand: the kill asks before it makes anything to hand over</summary>
     internal bool HasThirdHand => _specialGains.ThirdHand;
 
