@@ -569,10 +569,10 @@ used in shops and trades.
 - Item 80020 "Won" (type 35): the won dropped on the ground.
 
 ### Rules
-- Inconsistent maximum in the original: the code refuses from 1000, the messages say 999 and the exchange quest limits it to 100. **Proposal: maximum of 999.**
+- Maximum of 999 won (our choice).
 - Exchange at NPC 9005: won → yang from 1 to 19 at a time with no fee (as long as the yang does not go over 2,000,000,000); yang → won from 1 to 19 with a 3 % fee.
 - Dropping won creates item 80020 with no owner (anyone picks it up), which disappears in 60 s.
-- In a trade, if the receiver goes over the maximum, the won is lost (it is debited and not credited).
+- A trade is refused before anything moves when the receiver would go over the maximum.
 
 ### What already exists in Pallasite
 `ShopItem` has the `Cheque` field. Missing are `EPoint.CHEQUE = 145`, the column on the player, the won field in
