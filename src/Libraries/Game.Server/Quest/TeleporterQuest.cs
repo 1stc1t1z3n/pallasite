@@ -129,7 +129,7 @@ internal sealed class TeleporterQuest : Quest
     /// <summary>Everything is asked again, for the answer took time and comes from the client. On the tick, with no await</summary>
     private static void Go(PlayerEntity p, uint vid, TeleporterFile file, TeleporterDestination d)
     {
-        if (p.Map?.GetEntity(vid) is not { } npc || npc.EntityClass != file.Npc || !Near(p, npc))
+        if (p.Map?.GetEntity(vid) is not MonsterEntity npc || npc.EntityClass != file.Npc || !Near(p, npc)) // a player's number is his class
         {
             p.SendText(Texts.Teleporter.TooFar);
             return;

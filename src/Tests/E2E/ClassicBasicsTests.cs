@@ -67,18 +67,20 @@ public sealed class ClassicBasicsTests
     }
 
     /// <summary>A player's entity has the number of his class, 0 for a male warrior: a click on him is not a click on a person of that number</summary>
-    [Fact]
-    public async Task AClickOnAPlayer_OpensNothingOfThePersonOfHisClassNumberAsync()
+    [Theory]
+    [InlineData(EPlayerClassGendered.WARRIOR_MALE)]
+    [InlineData(EPlayerClassGendered.NINJA_FEMALE)]
+    public async Task AClickOnAPlayer_OpensNothingOfThePersonOfHisClassNumberAsync(EPlayerClassGendered job)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = await StartAsync();
         var opened = 0;
-        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E class number", (uint)EPlayerClassGendered.WARRIOR_MALE, (_, _) =>
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E class number", (uint)job, (_, _) =>
         {
             Interlocked.Increment(ref opened);
             return Task.CompletedTask;
         });
-        var (bot, _) = await server.EnterGameAsync("classe1", "Classe1", ct, EPlayerClassGendered.WARRIOR_MALE);
+        var (bot, _) = await server.EnterGameAsync("classe1", "Classe1", ct, job);
         await using var _b = bot;
 
         await bot.SendAsync(new ClickNpc { Vid = server.Player("Classe1").Vid }, ct); // on himself, as on any other
