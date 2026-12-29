@@ -35,8 +35,14 @@ public partial class PlayerEntity
     /// <summary>A staff member who watches: the one kind of watching that also hides that he is in the game</summary>
     internal bool StaffWatching => Invisible && !_warWatcher;
 
-    /// <summary>He arrives on a war's copy to watch: before anybody gets him, and before he is in any map</summary>
-    internal void ArriveToWatchWar() => _warWatcher = _invisible = Hidden = true;
+    /// <summary>
+    /// He arrives on a war's copy to watch: before anybody gets him, and before he is in any map. A member of the staff who is hidden stays
+    /// hidden staff: he is never made a war's watcher, whom everybody there counts and hears
+    /// </summary>
+    internal void ArriveToWatchWar()
+    {
+        if (!StaffWatching) _warWatcher = _invisible = Hidden = true;
+    }
 
     /// <summary>2 for the operator group, 1 for any other permission group, 0 for none (as the sanctions rank accounts)</summary>
     internal int StaffRank => RankOf(Groups);

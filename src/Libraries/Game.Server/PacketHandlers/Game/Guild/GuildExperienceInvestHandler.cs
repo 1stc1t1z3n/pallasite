@@ -174,6 +174,7 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
             }
         }
 
+        await player.TellGuildOfMeAsync(); // his share of the experience
         if (player.Services.GetService<IGuildSync>() is { } sync) await sync.AnnounceChangedAsync(guildId, 0);
     }
 }

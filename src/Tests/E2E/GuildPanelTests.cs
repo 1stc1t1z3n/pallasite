@@ -2,8 +2,10 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -26,6 +28,46 @@ public sealed class GuildPanelTests(GuildMembersServer fixture) : IClassFixture<
         got.OfType<GuildMemberPacket>().Should().HaveCount(each);
         got.OfType<GuildRankPacket>().Should().HaveCount(each);
         got.OfType<GuildSkillList>().Should().HaveCount(each);
+    }
+
+    [Fact]
+    public async Task ALevel_IsToldToTheMembersHere_OneLineEachAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var a = (await Server.EnterGameAsync("linhaa", "Linhaa", ct)).Bot;
+        await using var b = (await Server.EnterGameAsync("linhab", "Linhab", ct)).Bot;
+        var (pa, pb) = ((PlayerEntity)Server.Player("Linhaa"), (PlayerEntity)Server.Player("Linhab"));
+        using (var scope = Server.Services.CreateScope())
+        {
+            var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+            var id = (await guilds.CreateGuildAsync("Linha", pa.Player.Id, ct)).Id;
+            await guilds.AddMemberAsync(id, pb.Player.Id, 3, ct);
+        }
+
+        await Server.OnTheTickAsync(async () =>
+        {
+            await pa.RefreshGuildAsync();
+            await pb.RefreshGuildAsync();
+        });
+
+        // a level given, one more given as points, one gained by experience: the line of him alone, once each, to each member
+        await ToldAsync(() => pb.SetPoint(EPoint.LEVEL, 2), m => m.Level == 2);
+        await ToldAsync(() => pb.AddPoint(EPoint.LEVEL, 1), m => m.Level == 3);
+        await ToldAsync(() => pb.SetPoint(EPoint.EXPERIENCE, pb.GetPoint(EPoint.NEEDED_EXPERIENCE)), m => m.Level == 4);
+
+        async Task ToldAsync(Action change, Func<GuildMember, bool> line)
+        {
+            await a.SyncAsync(ct);
+            await b.SyncAsync(ct);
+            var (markA, markB) = (a.PacketLog.Count, b.PacketLog.Count);
+            await Server.OnTheTickAsync(change);
+            foreach (var (bot, from) in new[] { (a, markA), (b, markB) })
+            {
+                await bot.WaitForAsync<GuildMemberPacket>(p => p.Members is [var m] && m.PlayerId == pb.Player.Id && line(m), Timeout, ct);
+                await bot.SyncAsync(ct);
+                Since(bot, from).OfType<GuildMemberPacket>().Should().ContainSingle();
+            }
+        }
     }
 
     [Fact]

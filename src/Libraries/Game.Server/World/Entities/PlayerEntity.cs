@@ -2824,6 +2824,31 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private int _guildRefreshes;
 
+    /// <summary>
+    /// His line in the guild window of the members on this process, him too: the list packet with him alone. For what changes of him while
+    /// they are in the game (the level, the share of experience). On the tick
+    /// </summary>
+    internal async Task TellGuildOfMeAsync()
+    {
+        if (Player.GuildId is not { } guildId) return;
+        try
+        {
+            using var own = _scopeFactory.CreateScope();
+            var guild = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByIdAsync(guildId, CancellationToken.None);
+            if (guild?.Members.FirstOrDefault(x => x.Id == Player.Id) is not { } me) return;
+            me.Level = Player.Level; // the row may be behind
+            foreach (var member in _world.GetGuildMembers(guildId))
+            {
+                // the list and the online sign together, as when he joins; who watches unseen is online to nobody else
+                member.Connection.SendGuildMembers([me], StaffWatching && member != this ? [] : [me.Id]);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "The guild was not told of a change of {Name}", Name);
+        }
+    }
+
     public async Task RefreshGuildAsync()
     {
         // a scope of its own: a refresh that comes from another process must not run beside the handler that uses _scope
@@ -3163,6 +3188,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (up)
         {
             this.SendPoints();
+            _ = TellGuildOfMeAsync(); // once, however many levels
             return true;
         }
 
@@ -3676,7 +3702,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         switch (point)
         {
             case EPoint.LEVEL:
-                LevelUp(value);
+                if (LevelUp(value)) _ = TellGuildOfMeAsync();
                 break;
             case EPoint.EXPERIENCE:
                 if (AtLastLevel || _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
@@ -3845,6 +3871,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 RecalculateMaxHpSp();
 
                 this.SendCharacterUpdate();
+                _ = TellGuildOfMeAsync();
                 break;
             case EPoint.EXPERIENCE:
                 if (AtLastLevel) break; // none is taken at the last level
