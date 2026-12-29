@@ -102,17 +102,10 @@ public partial class PlayerEntity
     private void CameOut()
     {
         PositionChanged = true;
-        var guildSent = false;
         foreach (var entity in NearbyEntities)
         {
             if (entity is not PlayerEntity viewer || InMyParty(viewer) || viewer.Invisible) continue; // they had him
-            if (!guildSent)
-            {
-                guildSent = true;
-                SendGuildInfo(); // to his own connection, once and not once a viewer
-            }
-
-            ShowEntity(viewer.Connection, withGuild: false);
+            ShowEntity(viewer.Connection);
             CalledHorse?.ShowEntity(viewer.Connection);
         }
     }

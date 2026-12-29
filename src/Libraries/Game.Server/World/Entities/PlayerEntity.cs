@@ -5433,12 +5433,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         }
     }
 
-    public override void ShowEntity(IConnection connection) => ShowEntity(connection, withGuild: true);
-
-    private void ShowEntity(IConnection connection, bool withGuild)
+    public override void ShowEntity(IConnection connection)
     {
-        if (Hidden && !(connection is IGameConnection { Player: { } viewer } && IsSeenBy(viewer))) return; // nothing of him, not even his guild
-        if (withGuild) SendGuildInfo();
+        if (Hidden && !(connection is IGameConnection { Player: { } viewer } && IsSeenBy(viewer))) return; // nothing of him
+        // his own screen only: the guild panel is his, and what changes in a guild has a message of its own (NotifyGuild, GuildMembership)
+        if (ReferenceEquals(connection, Connection)) SendGuildInfo();
         this.SendCharacter(connection);
         this.SendCharacterAdditional(connection);
         OwnShop?.SendSign(connection); // whoever comes into view sees the sign
@@ -5448,18 +5447,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         ArgumentNullException.ThrowIfNull(connection);
         if (Hidden && !(connection is IGameConnection { Player: { } viewer } && IsSeenBy(viewer))) return; // he was taken from this screen when he hid
-        connection.Send(new RemoveCharacter { Vid = Vid });
-        SendOfflineNotice(connection);
-    }
-
-    private void SendOfflineNotice(IConnection connection)
-    {
-        var guildId = Player.GuildId;
-        if (guildId is not null && connection is IGameConnection gameConnection &&
-            gameConnection.Player!.Player.GuildId == guildId)
-        {
-            connection.Send(new GuildMemberOfflinePacket { PlayerId = Player.Id });
-        }
+        connection.Send(new RemoveCharacter { Vid = Vid }); // out of view is not offline: that is told when he leaves the world (World.NotifyGuild)
     }
 
     /// <summary>Sum of all active affect bonuses for the given stat (passive + timed).</summary>
