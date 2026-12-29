@@ -52,6 +52,9 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         public string FromName { get; set; } = "";
         public uint ToId { get; set; }
         public string ToName { get; set; } = "";
+
+        /// <summary>A request to one who is not shown as in the game: never delivered, only answered when his list is not read</summary>
+        public bool Offline { get; set; }
     }
 
     public enum MessageKind
@@ -72,7 +75,10 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         Refused,
 
         /// <summary>FromId removed ToId from the list: ToId stops seeing FromId online</summary>
-        Removed
+        Removed,
+
+        /// <summary>The list of ToId is not read: the request of FromId was not delivered</summary>
+        NotRead
     }
 
     private sealed class Member(IPlayerEntity player)
@@ -402,7 +408,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         var to = message.Kind switch
         {
             MessageKind.Request or MessageKind.Removed => message.ToId,
-            MessageKind.Accepted or MessageKind.Refused => message.FromId,
+            MessageKind.Accepted or MessageKind.Refused or MessageKind.NotRead => message.FromId,
             _ => 0u
         };
         if (_entering.TryGetValue(to, out var entry) && !entry.IsCompleted)
@@ -425,7 +431,25 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
 
                 break;
             case MessageKind.Request:
-                if (_members.TryGetValue(message.ToId, out var target)) Ask(target, message.FromId, message.FromName);
+                if (_members.TryGetValue(message.ToId, out var target))
+                {
+                    if (!message.Offline) Ask(target, message.FromId, message.FromName);
+                }
+                // who watches unseen stays as one who is not in the game: no answer
+                else if (_unread.TryGetValue(message.ToId, out var unread) &&
+                         unread is not Pallasite.Game.World.Entities.PlayerEntity { StaffWatching: true })
+                {
+                    _ = SayNotReadAsync(message);
+                }
+
+                break;
+            case MessageKind.NotRead:
+                // the asking is undone, so that the next one is delivered
+                if (_members.TryGetValue(message.FromId, out var waiting) && waiting.Outgoing.Remove(message.ToId))
+                {
+                    waiting.Player.SendText(Texts.Friends.NotReadYet);
+                }
+
                 break;
             case MessageKind.Accepted:
                 if (_members.TryGetValue(message.FromId, out var asker)) Befriended(asker, message.ToId, message.ToName);
@@ -443,9 +467,29 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         }
     }
 
+    /// <summary>A request that found its list not read: forgotten in the shared cache, and the asker's core is told. Nobody awaits it</summary>
+    private async Task SayNotReadAsync(Message request)
+    {
+        try
+        {
+            await cache.Shared.DelAsync(RequestKey(request.FromId, request.ToId));
+            await cache.Shared.DelAsync(CooldownKey(request.FromId, request.ToId));
+            await SendAsync(new Message
+            {
+                Kind = MessageKind.NotRead, FromId = request.FromId, FromName = request.FromName, ToId = request.ToId, ToName = request.ToName
+            });
+        }
+#pragma warning disable CA1031 // nobody else would see it
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            logger.LogError(e, "The request of {From} could not be answered", request.FromName);
+        }
+    }
+
     /// <summary>
-    /// Nobody awaits it, so a failure is logged here. To one whose list could not be read it does nothing: his next read has what was written.
-    /// ponytail: a request from another core to such a player is dropped without a line to the asker (a reply message would tell him)
+    /// Nobody awaits it, so a failure is logged here. To one whose list could not be read it does nothing but answer a request
+    /// (<see cref="SayNotReadAsync"/>): his next read has what was written.
     /// </summary>
     private async Task ApplyAfterAsync(uint to, Message message)
     {
@@ -594,7 +638,18 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
 
         // delivered only to a player who is online and was not asked by this one a moment ago without an answer
         var cooldown = CooldownKey(from.Player.Id, targetId);
-        if (!online || await cache.Shared.ExistsAsync(cooldown) > 0) return;
+        if (!online)
+        {
+            // one whose list could not be read is not shown as in the game: his core, if there is one, answers
+            await cache.Shared.PublishAsync(Channel, new Message
+            {
+                OwnerCore = _id, Kind = MessageKind.Request, FromId = from.Player.Id, FromName = from.Name, ToId = targetId,
+                ToName = targetName, Offline = true
+            });
+            return;
+        }
+
+        if (await cache.Shared.ExistsAsync(cooldown) > 0) return;
         await cache.Shared.SetAsync(cooldown, "1", TimeSpan.FromSeconds(_options.RepeatSeconds));
         await cache.Shared.SetAsync(RequestKey(from.Player.Id, targetId), "1", TimeSpan.FromSeconds(_options.RequestSeconds));
 
