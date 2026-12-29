@@ -60,8 +60,14 @@ internal sealed class MockedGameConnection : IGameConnection
     public readonly List<GcPhase> SentPhases = [];
     public readonly List<object> SentPackets = [];
 
-    /// <summary>The thread each packet was sent from (S1-60: the tick's, for what runs on it)</summary>
+    /// <summary>
+    /// The thread each packet was sent from (S1-60: the tick's, for what runs on it). Only while <see cref="Ticking"/>: a test's tick stops
+    /// with its work, and what that work began and did not wait for (the friend list at the entry) then ends on the thread pool
+    /// </summary>
     public readonly List<int> SentOn = [];
+
+    /// <summary>A tick runs now; null: every send is noted</summary>
+    public Func<bool>? Ticking { get; set; }
     public Guid Id { get; }
     public EPhase Phase { get; set; }
     public Task ExecuteTask { get; } = null!;
@@ -102,7 +108,7 @@ internal sealed class MockedGameConnection : IGameConnection
         }
 
         SentPackets.Add(packet);
-        SentOn.Add(Environment.CurrentManagedThreadId);
+        if (Ticking?.Invoke() != false) SentOn.Add(Environment.CurrentManagedThreadId);
     }
 
     public Task StartAsync(CancellationToken token = default)
@@ -2810,6 +2816,7 @@ public class CommandTests : IAsyncLifetime
     private async Task<int> OnTheTickAsync(IWorld world, params Func<Task>[] work)
     {
         var simulation = _services.GetRequiredService<SimulationThread>();
+        ((MockedGameConnection)_connection).Ticking = () => simulation.IsRunning;
         using var entered = new ManualResetEventSlim();
         var done = false;
         var tickThread = 0;
@@ -3062,6 +3069,18 @@ public class CommandTests : IAsyncLifetime
         leaving.SetResult(); // back in the character selection
         await pong();
         await shared.Received(1).RenewOrRestoreAsync($"account:token:{_connection.AccountId}", 7u, Arg.Any<TimeSpan>(), Arg.Any<string>(), Arg.Any<object>());
+    }
+
+    // what a work began and did not wait for may end after the test's tick: that send is not the tick's to answer for
+    [Fact]
+    public async Task WhatIsSentAfterTheTicksStopped_IsNotCountedAgainstItAsync()
+    {
+        var world = await PrepareWorldAsync();
+        var tick = await OnTheTickAsync(world, () => Task.CompletedTask);
+
+        await Task.Run(() => _connection.Send(new GameTime()), TestContext.Current.CancellationToken);
+
+        ShouldAllBeSentFrom(tick);
     }
 
     [Fact]
