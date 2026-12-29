@@ -14,6 +14,7 @@ public class CommandPermissionTests
 {
     private static readonly HashSet<string> NeedsAGroup =
     [
+        "getqf", "setqf", "delqf",
         "a", "advance", "affect", "aggregate", "all_skills_master", "attract_ranger", "b", "ban", "con+", "dc", "debug_damage",
         "deleteguild", "dex+", "event", "eventflag", "exp", "forgetme", "full_set", "give", "gold", "goto", "group", "grrandom", "gstate", "horse", "hp",
         "int+", "invisible", "ip", "ipurge", "kick", "m", "mob", "notice", "pull", "r", "weak", "item", "kill", "kingdomwar", "level", "lift", "makeguild", "market_review", "mm", "mob_ld", "motion", "mspd", "mute",
