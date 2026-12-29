@@ -436,6 +436,8 @@ public sealed class TestServer : IAsyncLifetime
         StartupTime = stopwatch.Elapsed;
     }
 
+    internal string DatabaseFile => Path.Combine(_dataDir, "database.db");
+
     /// <summary>Stops the server and starts it again on the same data folder and database. Bots of before are gone with it</summary>
     public async Task RestartAsync()
     {
@@ -468,10 +470,24 @@ public sealed class TestServer : IAsyncLifetime
         await StopHostAsync();
         _host!.Dispose(); // first: it lets go of the connections that hold the files
         _host = null;
-        SqliteConnection.ClearAllPools();
-        File.Delete(database + "-wal");
-        File.Delete(database + "-shm");
-        File.Move(kept, database, overwrite: true);
+        // the stop does not wait for everything of a stopped server (the password written anew after a login): under load it still has the file
+        var held = Stopwatch.StartNew();
+        while (true)
+        {
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                File.Delete(database + "-wal");
+                File.Delete(database + "-shm");
+                File.Move(kept, database, overwrite: true);
+                break;
+            }
+            catch (IOException) when (held.Elapsed < StopTimeout)
+            {
+                await Task.Delay(20);
+            }
+        }
+
         _sessions.Clear();
         _stopped = false;
         await StartHostAsync();

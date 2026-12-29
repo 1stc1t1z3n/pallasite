@@ -335,6 +335,26 @@ public sealed class DungeonRunTests
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => world.Copies.Count == 0 && world.PlaceCount == 0), "the copy gone", ct);
     }
 
+    [Fact]
+    public async Task AKill_WaitsForWhoStillHasTheDatabaseOpenAsync()
+    {
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        await using var late = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={server.DatabaseFile};Pooling=False");
+        await late.OpenAsync(TestContext.Current.CancellationToken);
+        await using (var read = late.CreateCommand())
+        {
+            read.CommandText = "SELECT count(*) FROM sqlite_master";
+            await read.ExecuteScalarAsync(TestContext.Current.CancellationToken); // now it holds the write-ahead log
+        }
+
+        var kill = server.KillAndRestartAsync();
+        await Task.Delay(1000, TestContext.Current.CancellationToken);
+        await late.DisposeAsync();
+
+        await kill;
+    }
+
     /// <summary>
     /// Won with a purse too full for the yang: the win is counted and waits. The server is killed, and the guard gives it once; killed again
     /// after that, nothing is given twice
