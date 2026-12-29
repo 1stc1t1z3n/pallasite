@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## A cache store tells the time left of a key
+
+Not breaking: `IRedisStore`, and `ICacheManager` through it, gains `TimeToLiveAsync`, with a default body that returns `null`. A store that keeps the default makes a start that finds a lease held wait the whole length of that lease plus 2 s before it refuses.
+
 ## `IGuildManager.AddMemberAsync` refuses a guild at war
 
 It returns `false` for a guild that waits for a war or fights one, as for a full or a deleted guild (nothing changes). The signature is the same; a plugin that adds members and reads `false` as "full" asks `IsAtWarAsync` to tell the two apart.
