@@ -446,6 +446,34 @@ public sealed class TestServer : IAsyncLifetime
         await StartHostAsync();
     }
 
+    /// <summary>
+    /// As <see cref="RestartAsync"/> after a killed process: the database is what was committed when this is called, and nothing that the stop
+    /// writes afterwards is in it
+    /// </summary>
+    public async Task KillAndRestartAsync()
+    {
+        var database = Path.Combine(_dataDir, "database.db");
+        var kept = database + ".killed";
+        using (var from = new SqliteConnection($"Data Source={database};Pooling=False"))
+        using (var to = new SqliteConnection($"Data Source={kept};Pooling=False"))
+        {
+            await from.OpenAsync();
+            await to.OpenAsync();
+            from.BackupDatabase(to);
+        }
+
+        await StopHostAsync();
+        SqliteConnection.ClearAllPools();
+        File.Delete(database + "-wal");
+        File.Delete(database + "-shm");
+        File.Move(kept, database, overwrite: true);
+        _host!.Dispose();
+        _host = null;
+        _sessions.Clear();
+        _stopped = false;
+        await StartHostAsync();
+    }
+
     private async Task StartHostAsync()
     {
         using var cts = new CancellationTokenSource(StartTimeout);

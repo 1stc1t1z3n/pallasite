@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Core.Models;
@@ -288,6 +289,77 @@ public sealed class DungeonRunTests
         await a.WaitForAsync<ChatOutcoming>(MakeRoom, Timeout, ct);
         // the count is asked again every second while the prize waits: the text is not
         await FluentActions.Awaiting(() => a.WaitForAsync<ChatOutcoming>(MakeRoom, TimeSpan.FromSeconds(4), ct)).Should().ThrowAsync<Exception>("it was said once for this win");
+    }
+
+    /// <summary>
+    /// Won with a purse too full for the yang: the win is counted and waits. The server is killed, and the guard gives it once; killed again
+    /// after that, nothing is given twice
+    /// </summary>
+    [Fact]
+    public async Task APrizeCountedAndNotGiven_SurvivesAKilledServer_AndIsGivenOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["prize_cave.json"] = PrizeFile },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds, o.Dungeons.PhaseActs) = (0, 30, 0, 0, 0, 1),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        HeadlessClient? bot = null;
+        PlayerEntity pa = null!;
+        async Task LogInAsync()
+        {
+            (bot, _) = await server.EnterGameAsync("morto1", "Morto1", ct);
+            pa = (PlayerEntity)server.Player("Morto1");
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        }
+
+        async Task KillAsync()
+        {
+            await bot!.DisposeAsync();
+            await server.KillAndRestartAsync();
+            guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+            await LogInAsync();
+        }
+
+        async Task<bool> RowSaysAsync(string flag)
+        {
+            var id = pa.Player.Id;
+            using var scope = server.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.GameDbContext>().PlayerQuestFlags.AsNoTracking().AnyAsync(f => f.PlayerId == id && f.Name == flag, ct);
+        }
+
+        await LogInAsync();
+        var yang = await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD));
+        var things = await OnTheTickAsync(server, () => pa.Inventory.Items.Count);
+        await bot!.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("morto1", bot, "Morto1", ct);
+        pa = (PlayerEntity)server.Player("Morto1");
+        var (_, run) = await server.RunOfAsync(pa);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 1 }), "the phase", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            pa.Player.Gold = 1_999_999_999; // in memory only: the yang of the prize does not fit
+            foreach (var m in run.AliveMonsters.ToList()) m.Damage(pa, EDamageType.NORMAL, 1_000_000);
+        });
+        await TestServer.WaitUntilAsync(() => RowSaysAsync("seed"), "the win counted and waiting", ct);
+
+        await KillAsync();
+        (await OnTheTickAsync(server, () => (pa.CopyPlace, pa.GetPoint(EPoint.GOLD), pa.Inventory.Items.Count))).Should().Be((null, 1_999_999_999u, things), "nothing given yet: the purse was saved as full");
+        await server.OnTheTickAsync(() => pa.Player.Gold = yang); // he has spent it
+        await bot!.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD) == yang + 5000), "the prize at the guard", ct);
+        await TestServer.WaitUntilAsync(async () => !await RowSaysAsync("seed"), "the giving saved", ct);
+
+        await KillAsync();
+        await bot!.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("morto1", bot, "Morto1", ct);
+        await using var _bot = bot;
+        pa = (PlayerEntity)server.Player("Morto1");
+        var state = await OnTheTickAsync(server, () => pa.GetQuestInstance<Pallasite.Game.Quest.DungeonQuest>()!.State);
+        (await OnTheTickAsync(server, () => (pa.CopyPlace is not null, pa.GetPoint(EPoint.GOLD), pa.Inventory.Items.Count, state.Name, state.GetFlag("n.prize_cave"))))
+            .Should().Be((true, yang + 5000, things + 1, "free", 1), "in again, the prize once, the win counted once");
     }
 
     [Fact]
