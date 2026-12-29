@@ -121,6 +121,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public IQuickSlotBar QuickSlotBar { get; }
     public IPlayerSkills Skills { get; private set; }
     public IQuest? CurrentQuest { get; set; }
+
+    /// <summary>A staff member's /cooltime: the skills do not wait, until the logout</summary>
+    internal bool NoSkillWaits { get; set; }
     public Dictionary<string, IQuest> Quests { get; } = new();
 
     /// <summary>The life in whole percent of the maximum: 0 only when dead, 1 at least while alive (the party's list and the target window show it)</summary>

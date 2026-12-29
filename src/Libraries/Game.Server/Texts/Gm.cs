@@ -230,6 +230,13 @@ public static partial class Texts
         public static readonly Text MonsterUnknown = new("gm.monster-unknown",
             "Não há monstro com esse número.",
             "There is no monster with that number.");
+        public static readonly Text NoticeMapUsage = new("gm.notice-map-usage",
+            "Usa: /notice_map \"mensagem\"",
+            "Use: /notice_map \"message\"");
+
+        public static readonly Text NoSkillWaits = new("gm.no-skill-waits",
+            "As tuas skills já não esperam, até saíres.",
+            "Your skills no longer wait, until you log out.");
 
         public static readonly Text WeaponDamage = new("gm.weapon-damage",
             "Dano da arma: {0}-{1}",
