@@ -117,6 +117,7 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint HastePotion = 29008, AntidotePerch = 27874, GrilledSmelt = 27880, GrilledShiri = 27881, GrilledMirrorCarp = 27882, StoneHandbook = 39027;
+    public const uint SunElixir = 39037, SunElixirMedium = 39038, SunElixirLargest = 72726, SunElixirNoCharge = 39039;
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
     /// <summary>The helmets of the four classes (QC-02), level 0</summary>
     public static readonly uint[] Helmets = [12200, 12340, 12480, 12620];
@@ -767,6 +768,7 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData HastePotionProto = UseProto(HastePotion, 8, 510, (int)EApplyType.CAST_SPEED, 20, 1800);
         private static readonly ItemData AntidotePerchProto = UseProto(AntidotePerch, 12);
         private static readonly ItemData StoneHandbookProto = UseProto(StoneHandbook, 17);
+        private static ItemData Elixir(uint id) => UseProto(id, 10, 100); // a charge small enough to run out
         private static ItemData Fish(uint id) => new() { Id = id, Name = $"Fish {id}", Size = 1, Type = 6 }; // no values in the item table
         private static readonly ItemData HorseSealProto = UseProto(HorseSeal, 10);
         private static readonly ItemData HorseHayProto = UseProto(HorseHay, 10);
@@ -1019,7 +1021,7 @@ public sealed class TestServer : IAsyncLifetime
             WhiteFlag => new() { Id = id, Name = "Flag", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Values = [60, 10, 0, 0, 0, 0] },
             ForgettingBook => new() { Id = id, Name = "Forgetting", Size = 1, Type = (byte)EItemType.SKILLFORGET, Values = new int[6] },
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
-            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HastePotion => HastePotionProto, AntidotePerch => AntidotePerchProto, StoneHandbook => StoneHandbookProto, GrilledSmelt or GrilledShiri or GrilledMirrorCarp => Fish(id), HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
+            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HastePotion => HastePotionProto, AntidotePerch => AntidotePerchProto, StoneHandbook => StoneHandbookProto, GrilledSmelt or GrilledShiri or GrilledMirrorCarp => Fish(id), SunElixir or SunElixirMedium => Elixir(id), SunElixirLargest => Stackable(Elixir(id)), SunElixirNoCharge => UseProto(id, 10, 0), HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
         };
 

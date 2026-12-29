@@ -69,6 +69,7 @@ internal static class ItemEffects
         EApplyType.STR => (byte)EPoint.ST,
         EApplyType.DEX => (byte)EPoint.DX,
         EApplyType.ATTACK_SPEED => (byte)EPoint.ATTACK_SPEED,
+        EApplyType.CAST_SPEED => 21, // the point of casting speed; the point enum does not list it
         EApplyType.MOV_SPEED => (byte)EPoint.MOVE_SPEED,
         EApplyType.CRITICAL_PCT => (byte)EPoint.CRITICAL_PERCENTAGE,
         EApplyType.PENETRATE_PCT => (byte)EPoint.PENETRATE_PERCENTAGE,

@@ -121,7 +121,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return;
         }
 
-        if (player is PlayerEntity timed && timed.IsHeld(item))
+        if (player is PlayerEntity timed && timed.IsHeldElsewhere(item))
         {
             timed.SayWhyHeld(item); // expired (F2-05) or in the sash window (F2-04)
             return;
@@ -505,6 +505,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await yielding.RaiseWhiteFlagAsync(item, itemProto);
         }
+        else if (AutoElixirs.GivesLife(itemProto.Id) is not null && player is PlayerEntity sipping)
+        {
+            await sipping.ToggleElixirAsync(item, itemProto.Values.ElementAtOrDefault(0));
+        }
         else if (_special.FireworkOf(itemProto.Id) is { } fly && player is PlayerEntity reveller)
         {
             await reveller.SetOffFireworkAsync(item, fly);
@@ -550,7 +554,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         var (id, v) = (proto.Id, proto.Values);
         int Value(int i) => v is not null && v.Length > i ? v[i] : 0;
         if (id == 0) return false;
-        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0) return true;
+        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0 || AutoElixirs.GivesLife(id) is not null) return true;
         if (options.Special.FireworkOf(id) is not null) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id - options.Skills.LanguageBookStartId < 3 || id == options.Skills.MiningGuideId) return true;

@@ -18,6 +18,7 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | USE subtype 12 (Grilled Perch) | | ends a poison and nothing else; kept when there is none ([Fishing](https://en-wiki.metin2.gameforge.com/index.php/Fishing)) |
 | USE subtype 17 (Stone Handbook): dragged onto a weapon or an armour | | takes one broken stone out and the socket is open again ([Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones)); one socket each: **our choice** |
 | Grilled Smelt, Shiri and Mirror Carp, told by their numbers | 3 | 5 % against monsters and 3 % of melee and magic attack for 10 minutes; 1000 HP at once ([Fishing](https://en-wiki.metin2.gameforge.com/index.php/Fishing)). The two bonuses are kept as the other foods are |
+| Sun and Moon elixirs | | [auto-elixirs.md](auto-elixirs.md) |
 | Skill books, polymorph, metin stones, and the other types in `ItemUseHandler` | see the handler | each has its own tests |
 
 ## Does nothing yet (the item stays in the bag)
@@ -25,7 +26,6 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | Use | Kinds | Why |
 |---|---|---|
 | USE subtype 1, values 3 and 4: scrolls of life and of incarnation | few | no rule has been written |
-| Sun and Moon elixirs (automatic potions) | | the next item of this list ([Potions](https://en-wiki.metin2.gameforge.com/index.php/Potions)) |
 | Stone extraction scroll, Scroll of Correction | | what comes back is not yet settled |
 | USE subtype 8 for the shop bonuses of PC cafes (values 75 and 76) | few | there is no PC cafe |
 | USE subtype 10 | 116 | no rule has been written for it |

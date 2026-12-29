@@ -669,7 +669,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal int GetBonus(EApplyType applyOn)
     {
         AssertReadOnTick("GetBonus read outside the tick"); // Debug only: the sums are cleared and added again
-        return _equipmentBonus[(byte)applyOn] + (applyOn == EApplyType.MALL_EXP_BONUS ? TimedExperienceBonus() : GetAffectBonus(applyOn));
+        return _equipmentBonus[(byte)applyOn] + ElixirBonus(applyOn) + (applyOn == EApplyType.MALL_EXP_BONUS ? TimedExperienceBonus() : GetAffectBonus(applyOn));
     }
 
     /// <summary>The timed experience bonuses as they count: cut to the limit when read, so the sum kept stays true (docs/design/experience-fish.md)</summary>
@@ -3472,6 +3472,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             _lastHealthRegenTime = null;
         }
 
+        DrinkElixirs(ctx);
+
         if (HpRecovery > 0 || SpRecovery > 0)
         {
             RecoverFromPotions(ctx, ref hpChanged, ref spChanged);
@@ -3540,7 +3542,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <c>ItemDropPersistenceTests.HeldItems</c> tries each hold against the four.
     /// </para>
     /// </summary>
-    internal bool IsHeld(ItemInstance item) =>
+    internal bool IsHeld(ItemInstance item) => AutoElixirs.IsOn(item) || IsHeldElsewhere(item);
+
+    /// <summary><see cref="IsHeld"/> but for an elixir that is on, which a use still switches off</summary>
+    internal bool IsHeldElsewhere(ItemInstance item) =>
         IsKey(item) || IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
         (Inventory is Inventory bag && bag.IsBusy(item));
 
@@ -4157,6 +4162,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 Skills.Save();
                 SaveAffects();
                 SaveWornTimes();
+                SaveElixirs();
                 BookOreClocks();
                 SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
@@ -5273,7 +5279,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public async Task<bool> DestroyItemAsync(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (IsKey(item)) return false; // a key of a dungeon is not destroyed by hand
+        if (IsKey(item) || AutoElixirs.IsOn(item)) return false; // a key of a dungeon, or an elixir that is on, is not destroyed by hand
         using var move = MoveScope.BeginIfNone(MoveReason.Destroyed);
         Bag.Mark(item);
         try
