@@ -439,6 +439,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     // member (Enter): a second notice would be a second, mirrored war for his client
     private void CameToWatch(PlayerEntity watcher, World.Map copy)
     {
+        watcher.SendChatCommand(WarMapCounts.Watching); // before the state and the numbers
         if (_book.Wars.Find(w => w.Copy == copy) is not { Status: GuildWarStatus.OnWar } war) return;
         watcher.Connection.Send(new GuildName { Id = war.A, Name = war.NameA });
         watcher.Connection.Send(new GuildName { Id = war.B, Name = war.NameB });
