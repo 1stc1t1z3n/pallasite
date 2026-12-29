@@ -150,7 +150,7 @@ A leader counts as online on any process of the realm.
 | The ladder moves only with `LadderMinKills` different victims | not for map wars; the gain halved within 12 h is their rule | the end of a map war does not ask it | WM-3 |
 | Every war kill in the world scores | only kills on the copy | the score asks where the kill was | WM-3 |
 | A place keeps one who logs out, to come back into the copy | he logs in where he was before | the place ends at his logout | WM-2 |
-| `World.Enter` takes a rider off and ends guild effects; copies refuse guild skills | mounts stay; guild skills work as in any war of the guild | the war copy keeps the horse and refuses no guild skill; an effect carried ends at the way in, as at every warp (effects are not saved) | WM-4 |
+| `World.Enter` takes a rider off and ends guild effects; copies refuse guild skills | mounts stay; guild skills work as in any war of the guild | the war copy keeps the horse, refuses no guild skill and ends no guild effect at entry; like the other affects, the guild's effects are saved with the seconds left and come back after a warp or a login while the guild that gave them has a war running (no public source) | WM-4 |
 | A copy refuses leaving or breaking up a party | on a war map a party is left or broken up as outside | the war copy refuses neither | WM-4 |
 | Kingdom languages scramble a line between kingdoms | between watchers as everywhere else | nothing, no special case | WM-6 |
 
