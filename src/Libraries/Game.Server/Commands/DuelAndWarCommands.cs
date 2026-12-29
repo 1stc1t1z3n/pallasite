@@ -19,7 +19,8 @@ internal sealed class DuelListCommand(MatchManager matches) : ICommandHandler
         foreach (var match in matches.Running)
         {
             string Team(int team) => string.Join(" + ", match.Teams[team].Select(id => match.Names.GetValueOrDefault(id, id.ToString(CultureInfo.InvariantCulture))));
-            context.Player.SendChatInfo($"#{match.Number}: {Team(0)} x {Team(1)} ({match.State} {match.Wins[0]}-{match.Wins[1]})");
+            var line = $"#{match.Number}: {Team(0)} x {Team(1)} ({match.State} {match.Wins[0]}-{match.Wins[1]})";
+            context.Player.SendChatInfo(line);
         }
 
         return Task.CompletedTask;
@@ -72,7 +73,8 @@ internal sealed class GuildWarListCommand(GuildWarManager wars, TimeProvider tim
         foreach (var war in wars.Wars)
         {
             var since = war.Status == Persistence.Entities.Guilds.GuildWarStatus.OnWar ? $" {(int)(now - war.StartsAt).TotalSeconds} s" : "";
-            context.Player.SendChatInfo($"{war.NameA} x {war.NameB}: {war.Status} type {war.Type} {war.ScoreA}-{war.ScoreB}{since}");
+            var line = $"{war.NameA} x {war.NameB}: {war.Status} type {war.Type} {war.ScoreA}-{war.ScoreB}{since}";
+            context.Player.SendChatInfo(line);
         }
 
         return Task.CompletedTask;

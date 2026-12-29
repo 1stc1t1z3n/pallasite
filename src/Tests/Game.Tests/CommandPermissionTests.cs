@@ -18,6 +18,7 @@ public class CommandPermissionTests
         "stun", "slow", "affect_remove",
         "socketitem", "set_socket", "add_socket", "add_attr", "change_attr", "polyitem",
         "eclipse", "xmas_snow", "notice_map", "cooltime",
+        "duel_list", "end_duel", "end_all_duel", "gwlist", "gwstop", "gwcancel",
         "a", "advance", "affect", "aggregate", "all_skills_master", "attract_ranger", "b", "ban", "con+", "dc", "debug_damage",
         "deleteguild", "dex+", "event", "eventflag", "exp", "forgetme", "full_set", "give", "gold", "goto", "group", "grrandom", "gstate", "horse", "hp",
         "int+", "invisible", "ip", "ipurge", "kick", "m", "mob", "notice", "pull", "r", "weak", "item", "kill", "kingdomwar", "level", "lift", "makeguild", "market_review", "mm", "mob_ld", "motion", "mspd", "mute",
