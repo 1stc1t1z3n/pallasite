@@ -178,4 +178,23 @@ public class MonsterRebirthTests
         player.Player.Experience.Should().Be(experience);
         world.Monsters.Count(m => !m.Dead).Should().Be(alive - 1, "once only");
     }
+
+    [Fact]
+    public void OneKilledByAFireWithNobodyBehindIt_StillStandsAgain()
+    {
+        using var world = new TickWorld(2, 1, dice: new Lowest());
+        var (monster, burner) = (world.Monsters[0], world.Monsters[1]);
+        monster.Proto.ResurrectionId = 42;
+        var map = (Map)monster.Map!;
+        monster.Health = 5;
+        map.DespawnEntity(burner);
+        world.Tick(10);
+        burner.Map.Should().BeNull("the giver is gone");
+        monster.StartDamageOverTime(EDamageType.FIRE, burner, 100, 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+
+        Run(world, 1);
+
+        monster.Dead.Should().BeTrue();
+        map.Entities.OfType<MonsterEntity>().Should().ContainSingle(m => !m.Dead, "it stands again");
+    }
 }

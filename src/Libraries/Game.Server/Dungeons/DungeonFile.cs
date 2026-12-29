@@ -16,7 +16,7 @@ namespace Pallasite.Game.Dungeons;
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
     int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
     TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null, bool NoHorses = false,
-    IReadOnlyDictionary<string, uint>? Rises = null, int? WonSeconds = null, int? MonstersAtOnce = null)
+    IReadOnlyDictionary<string, uint>? Rises = null, int? WonSeconds = null, int? MonstersAtOnce = null, int? AbsentSeconds = null)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce
@@ -144,6 +144,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
             Fail("/timeLimitSeconds", $"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
         if (Id is not null && Id.Length != Id.Trim().Length) Fail("/id", "id has spaces");
+        if (AbsentSeconds is < 30 or > 1800) Fail("/absentSeconds", "absentSeconds is 30 to 1800");
         if (WonSeconds is < 1 or > 600) Fail("/wonSeconds", "wonSeconds is 1 to 600");
         // the ceiling is the server's: no file puts more, whatever Game:Dungeons:MaxMonstersAtOnce says
         if (MonstersAtOnce is < 1 or > MaxMonstersAtOnceLimit) Fail("/monstersAtOnce", $"monstersAtOnce is 1 to {MaxMonstersAtOnceLimit}");

@@ -1025,7 +1025,7 @@ public sealed class DungeonBossTests
     }
 
     /// <summary>
-    /// The server is killed with two inside: both log in at the exit, what the entry took stays taken (as the original, nothing is given back),
+    /// The server is killed with two inside: both log in at the exit, what the entry took stays taken,
     /// no copy or place is left, and the wait runs out as usual
     /// </summary>
     [Theory]
@@ -1082,6 +1082,36 @@ public sealed class DungeonBossTests
         await server.FollowWarpAsync("morta1", a, "Morta1", ct);
         var again = (PlayerEntity)server.Player("Morta1");
         (await server.ReadAsync(() => (again.CopyPlace is not null, again.SpendableOf(TestServer.RefineMaterial), world.Copies.Count))).Should().Be((true, 0, 1));
+    }
+
+    /// <summary>The dungeon's own time to come back (<c>absentSeconds</c>) holds over the server's: back after the server's, still in the copy</summary>
+    [Fact]
+    public async Task ADungeonsOwnTimeToComeBack_KeepsThePlacePastTheServersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string>
+            {
+                ["boss_cave.json"] = File("").Replace("\"minPlayers\": 2", "\"minPlayers\": 1").Replace("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 600, \"absentSeconds\": 60"),
+            },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Portals.WarpSeconds, o.Dungeons.AbsentSeconds) = (0, 0, 10),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("tempo1", "Tempo1", ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Tempo1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("tempo1", a, "Tempo1", ct);
+        var copy = ((PlayerEntity)server.Player("Tempo1")).SpawnedOn;
+
+        await a.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("tempo1", ct);
+        await Task.Delay(TimeSpan.FromSeconds(13), ct); // past the server's 10, inside the file's 60
+
+        var (again, _) = await server.EnterGameAsync("tempo1", "Tempo1", ct);
+        await using var _again = again;
+        (await server.ReadAsync(() => ((PlayerEntity)server.Player("Tempo1")).SpawnedOn)).Should().BeSameAs(copy);
     }
 
     [Fact]

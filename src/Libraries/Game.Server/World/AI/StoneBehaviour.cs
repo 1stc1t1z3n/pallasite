@@ -78,7 +78,7 @@ public class StoneBehaviour : IBehaviour
     {
     }
 
-    public void TookDamage(IEntity attacker, uint damage)
+    public void TookDamage(IEntity? attacker, uint damage)
     {
         if (_entity is null)
         {
@@ -114,7 +114,7 @@ public class StoneBehaviour : IBehaviour
     /// <summary>One group is drawn for the stage, and it spawns this many times</summary>
     internal static int SpawnsForStage(int stage) => SpawnsPerStage[Math.Clamp(stage, 1, SpawnsPerStage.Length) - 1];
 
-    private void SpawnMonsters(IEntity attacker, int stage)
+    private void SpawnMonsters(IEntity? attacker, int stage)
     {
         if (_entity is null)
         {

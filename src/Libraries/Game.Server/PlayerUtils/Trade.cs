@@ -285,6 +285,9 @@ internal sealed class Trade
         Other(side).Player.Connection.Send(Reply(ExchangeEvent.Accept, false, 1));
     }
 
+    /// <summary>He asked for it, put something in or accepted</summary>
+    internal bool TookPart(PlayerEntity who) => SideOf(who).TookPart;
+
     internal void CancelBy(PlayerEntity who) =>
         End(ReferenceEquals(who, _first.Player) ? null : Texts.Trade.CancelledBy.Line(who.Name),
             ReferenceEquals(who, _second.Player) ? null : Texts.Trade.CancelledBy.Line(who.Name));

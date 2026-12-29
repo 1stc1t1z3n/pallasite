@@ -675,12 +675,14 @@ public sealed partial class MonsterEntity : Entity
 
     internal PlayerEntity? DropOwner()
     {
-        if (LastAttacker is null || _damagers.Total <= 0) return LastAttacker;
+        // the last who hit it, while he is in the game: one who has left owns nothing
+        var last = LastAttacker is { Map: not null } present ? present : null;
+        if (LastAttacker is null || _damagers.Total <= 0) return last;
         var n = _damagers.Count;
         if (n == 1) // one damager: he is the biggest, if he is still here
         {
             var only = LineOwner(LastAttacker, _damagers[0].PlayerId);
-            return only is not null && (ReferenceEquals(only, LastAttacker) || IsHere(only)) ? only : LastAttacker;
+            return only is not null && (ReferenceEquals(only, last) || IsHere(only)) ? only : last;
         }
 
         Span<uint> ids = stackalloc uint[n];
@@ -693,12 +695,12 @@ public sealed partial class MonsterEntity : Entity
             var line = _damagers[i];
             var p = line.PlayerId == LastAttacker.Player.Id ? LastAttacker : LastAttacker.FindOnline(line.PlayerId);
             (ids[i], damage[i], players[i]) = (line.PlayerId, line.Damage, p);
-            eligible[i] = p is not null && (ReferenceEquals(p, LastAttacker) || (!p.Dead && ReferenceEquals(p.Map, Map) &&
+            eligible[i] = p is not null && (ReferenceEquals(p, last) || (!p.Dead && ReferenceEquals(p.Map, Map) &&
                 MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) < PartyExperience.Range));
         }
 
         var best = DamageSplit.Biggest(ids[..n], damage[..n], eligible[..n]);
-        return best >= 0 ? players[best] : LastAttacker;
+        return best >= 0 ? players[best] : last;
     }
 
     /// <summary>
@@ -767,7 +769,7 @@ public sealed partial class MonsterEntity : Entity
     /// <summary>It is a vein of ore (docs/design/mining.md): a target that no blow hurts and that digging never uses up</summary>
     internal Mining.MiningVein? Vein { get; set; }
 
-    public override int Damage(IEntity attacker, EDamageType damageType, int damage)
+    public override int Damage(IEntity? attacker, EDamageType damageType, int damage)
     {
         if (Vein is not null) return -1; // nothing hurts a vein
         if (CampfireOf is not null) return -1; // a campfire is nobody's target: a blow, a skill, an area or an arrow does nothing to it
@@ -775,8 +777,9 @@ public sealed partial class MonsterEntity : Entity
 
         if (damage >= 0)
         {
-            Behaviour?.TookDamage(attacker, damageType, (uint)damage);
-            Group?.TriggerAll(attacker, this, damageType, (uint)damage);
+            var here = attacker?.Map == Map ? attacker : null; // nobody to turn on when the giver of a poison or a fire is elsewhere or gone
+            Behaviour?.TookDamage(here, damageType, (uint)damage);
+            if (here is not null) Group?.TriggerAll(here, this, damageType, (uint)damage);
         }
 
         return damage;
@@ -889,27 +892,29 @@ public sealed partial class MonsterEntity : Entity
         // no drops if no killer
         if (LastAttacker is null || NoKill) return;
         if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
-        var owner = KillOwner = DropOwner()!;
+        var owner = KillOwner = DropOwner();
         // experience and the quest kill are still given: the one that stands in its place carries the yang and the items
         if (Resurrects) return;
 
+        // with nobody left in the game to own them the items still fall, free: the one who left only sizes the rolls
+        var roller = owner ?? LastAttacker;
         var drops = new List<ItemInstance>();
 
         if (!GivesNothing) // the setting of a monster with no experience (its quest items below still come)
         {
-            var (delta, range, yangDelta) = _dropProvider.CalculateDropPercentages(owner, this);
+            var (delta, range, yangDelta) = _dropProvider.CalculateDropPercentages(roller, this);
 
             // Common drops (common_drop_item.txt)
-            drops.AddRange(_dropProvider.CalculateCommonDropItems(owner, this, delta, yangDelta, range));
+            drops.AddRange(_dropProvider.CalculateCommonDropItems(roller, this, delta, yangDelta, range));
 
             // Drop Item Group (mob_drop_item.txt)
             drops.AddRange(_dropProvider.CalculateDropItemGroupItems(this, delta, yangDelta, range));
 
             // Mob Drop Item Group (mob_drop_item.txt)
-            drops.AddRange(_dropProvider.CalculateMobDropItemGroupItems(owner, this, delta, range));
+            drops.AddRange(_dropProvider.CalculateMobDropItemGroupItems(roller, this, delta, range));
 
             // Level drops (mob_drop_item.txt)
-            drops.AddRange(_dropProvider.CalculateLevelDropItems(owner, this, delta, range));
+            drops.AddRange(_dropProvider.CalculateLevelDropItems(roller, this, delta, range));
 
             // Etc item drops (etc_drop_item.txt)
             drops.AddRange(_dropProvider.CalculateEtcDropItems(this, delta, yangDelta, range));
@@ -923,7 +928,7 @@ public sealed partial class MonsterEntity : Entity
 
         // the quests of the biggest damager (QM-05): they keep their own rule, never in the turns of the others
         var plain = drops.Count;
-        if (owner.RollQuestDrops(this) is { } questDrops) drops.AddRange(questDrops);
+        if (owner?.RollQuestDrops(this) is { } questDrops) drops.AddRange(questDrops);
 
         // todo:
         // - horse riding skill drops
@@ -940,7 +945,7 @@ public sealed partial class MonsterEntity : Entity
         if (items >= 2 && LastAttacker is { } killer)
         {
             owners = new string?[drops.Count];
-            for (var i = 0; i < owners.Length; i++) owners[i] = owner.Name;
+            for (var i = 0; i < owners.Length; i++) owners[i] = owner?.Name;
             Lines<PlayerEntity?> line = default;
             Span<PlayerEntity?> order = line;
             var inLine = ItemTurnOrder(killer, order);
@@ -961,13 +966,13 @@ public sealed partial class MonsterEntity : Entity
             var isYang = drop.ItemId == 1;
             var yang = isYang ? _dropProvider.TableYangAmount(drop.Count) : 0u; // the server's yang rate
             if (isYang && yang == 0) continue; // a yang rate of 0: nothing on the ground, nothing counted
-            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? yang : 1u, isYang ? null : owners is null ? owner.Name : owners[d]);
+            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? yang : 1u, isYang ? null : owners is null ? owner?.Name : owners[d]);
             if (isYang) EconomyMeter.Yang(MoveReason.MobDrop, yang); // made here: the ground is in the supply
             else EconomyMeter.Items(MoveReason.MobDrop, drop.Count);
         }
 
         // Gold (the original's gold reward): piles around the monster without an owner, like the original
-        var gold = GivesNothing ? default : _dropProvider.CalculateGoldDrops(owner, this);
+        var gold = GivesNothing ? default : _dropProvider.CalculateGoldDrops(roller, this);
         if (gold.IsDefault) return;
         long total = 0;
         foreach (var pile in gold)
@@ -978,7 +983,7 @@ public sealed partial class MonsterEntity : Entity
 
         // the third hand takes all the piles of the kill at once; what is refused falls to the ground as one pile, and when it does not fit they fall as usual
         // asked first, so a player without it makes no closure
-        if (owner.HasThirdHand)
+        if (owner is { HasThirdHand: true })
         {
             var (map, x, y) = (_map, PositionX, PositionY);
             if (owner.TryTakeYangAtOnce((uint)Math.Min(total, uint.MaxValue), yang => map.AddGroundItem(gold[0].Item, x, y, yang))) return;

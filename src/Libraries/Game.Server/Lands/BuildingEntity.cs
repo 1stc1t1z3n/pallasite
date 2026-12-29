@@ -57,7 +57,7 @@ internal sealed class BuildingEntity : Entity
     {
     }
 
-    public override int Damage(IEntity attacker, EDamageType damageType, int damage) => 0;
+    public override int Damage(IEntity? attacker, EDamageType damageType, int damage) => 0;
 
     public override uint GetPoint(EPoint point) => 0;
 

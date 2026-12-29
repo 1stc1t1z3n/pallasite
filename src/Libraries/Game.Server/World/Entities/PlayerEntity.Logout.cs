@@ -34,6 +34,9 @@ public partial class PlayerEntity
         var seconds = HadABlow(_logout.FightSeconds) ? _logout.FightSeconds : _logout.Seconds;
         if (seconds <= 0) return leave();
 
+        // a trade he took no part in is cancelled by the asking, and starts no wait
+        if (Trade is { } trade && !trade.TookPart(this)) trade.CancelBy(this);
+
         // a window that only waits at its question is closed by the asking, and its seconds run from here
         if (Trade is null && WindowOpen && !BeingWritten)
         {

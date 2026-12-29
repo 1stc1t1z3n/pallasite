@@ -276,4 +276,22 @@ public sealed partial class DungeonPhaseTests
         ((Action)(() => Check("42", 999_999))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("outside the map");
         ((Action)(() => Check("4999", 505))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("mob_proto");
     }
+
+    [Fact]
+    public void AFalseOne_GoesAtItsPercent_AlsoByAFireWithNobodyBehindIt()
+    {
+        var (stone, player, run, copy) = OneFalse();
+        stone.Damage(player, EDamageType.NORMAL, (int)(stone.MaxHealth * 39 / 100));
+        var burner = Player(copy);
+        burner.Player.Id = 99;
+        copy.DespawnEntity(burner);
+        _tick.Tick(10);
+        burner.Map.Should().BeNull("the giver is gone");
+        stone.StartDamageOverTime(EDamageType.FIRE, burner, (int)(stone.MaxHealth / 50), 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+
+        stone.UpdateStatus(_tick.NextContext(1000));
+        Step(run);
+
+        (run.Alive, FalseLines(player)).Should().Be((6, 1));
+    }
 }

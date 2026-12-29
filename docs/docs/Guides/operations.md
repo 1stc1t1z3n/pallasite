@@ -121,11 +121,12 @@ services:
     restart: unless-stopped
   game:
     restart: unless-stopped
-    stop_grace_period: 60s # the stop writes what is waiting
+    stop_grace_period: 70s # the stop writes what is waiting
 ```
 
 A container that you stop by hand stays stopped. Docker does not tell exit code 78 apart: a server with wrong data or
-a taken port is started again and again, with the pause between short runs doubling up to a minute. Read its log.
+a taken port, and a second copy refused because another process holds its lease, are started again and again. The pause
+doubles, up to a minute, only between runs shorter than 10 s. Read the log.
 
 **systemd.** One unit for each process; this one is for `Pallasite.Single` unpacked in `/opt/pallasite`:
 
@@ -146,7 +147,7 @@ Restart=always
 RestartSec=10
 # wrong configuration or data: starting again changes nothing
 RestartPreventExitStatus=78
-TimeoutStopSec=60
+TimeoutStopSec=70
 
 [Install]
 WantedBy=multi-user.target
@@ -154,6 +155,9 @@ WantedBy=multi-user.target
 
 With 10 s between starts, systemd keeps trying for as long as it takes, for example while the database is still coming
 up after a reboot.
+
+The 70 s to stop, here and in Compose, are for the default `StopSeconds` of 30. A larger `StopSeconds` needs as much more:
+see [Write-behind and shutdown](../Configuration/write-behind.md).
 
 **Windows.** `start-server.cmd` does not start the server again. This script does, and ends on a clean stop or on wrong
 configuration or data. Save it beside the server, for example as `keep-running.cmd`:
@@ -166,7 +170,8 @@ set DOTNET_ENVIRONMENT=Production
 "%~dp0Pallasite.Single.exe"
 if %errorlevel%==0 goto :eof
 if %errorlevel%==78 goto :eof
-timeout /t 10 /nobreak >nul
+rem a wait of 10 s that also works with the input redirected, where timeout fails
+ping -n 11 127.0.0.1 >nul
 goto run
 ```
 

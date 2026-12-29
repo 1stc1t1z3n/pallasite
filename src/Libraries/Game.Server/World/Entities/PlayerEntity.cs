@@ -1534,14 +1534,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         this.SendText(Texts.Combat.SafeZone);
     }
 
-    public override int Damage(IEntity attacker, EDamageType damageType, int damage)
+    private protected override (bool Allowed, bool Refused) AskAtTheGift(PlayerEntity giver)
+    {
+        var may = _pvp.CanAttack(giver, this);
+        return (may && !_pvp.IsFight(giver.Player.Id, Player.Id) && !_pvp.AtWar(giver, this), !may);
+    }
+
+    public override int Damage(IEntity? attacker, EDamageType damageType, int damage)
     {
         // every hit on a player ends here (melee, range, and later skills and area), so the duel check lives here
         // the zone first: a refused hit must not keep a duel alive
         // one look at the match, the war and the modes gives the answer and whether the hit marks the attacker
         var marks = false;
         if (Invisible) return -1; // one who watches is no part of the game: no hit, no area, no poison
-        if (attacker is IPlayerEntity hitter && (InSafeZone(attacker, this) || !_pvp.CanAttack(hitter, this, out marks)))
+        if (attacker is IPlayerEntity hitter && (InSafeZone(hitter.Map == Map ? hitter : this, this) || (!_pvp.CanAttack(hitter, this, out marks) && !BitingAsGiven)))
         {
             return -1;
         }
@@ -1566,9 +1572,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
             if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
         }
-        else if (!wasDead && Dead)
+        else if (!wasDead && Dead && damageType != EDamageType.FIRE) // a death by a monster's fire takes nothing
         {
-            // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
+            // a monster killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
             _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this) && !OnWarCopy;
             if (_lossDue && DeathMayCost()) this.SendText(Texts.Combat.DeathMayCost); // told only when it can
             if (_lossDue) LoseItemsAtDeath();

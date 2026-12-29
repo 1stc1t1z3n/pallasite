@@ -141,7 +141,7 @@ public sealed class LogoutWaitTests
     }
 
     [Fact]
-    public async Task ATradeAnotherOpened_AndHeOnlyClosed_StartsNoWaitForHim_ButDoesForTheOneWhoAskedAsync()
+    public async Task ATradeAnotherOpened_IsCancelledByHisAsking_AndStartsNoWaitForHim_ButDoesForTheOneWhoAskedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = await ServerAsync();
@@ -155,15 +155,11 @@ public sealed class LogoutWaitTests
         await other.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = asked.Vid }, ct);
         await server.WaitOnTheTickAsync(() => asked.Trade is not null, "the trade is open", ct);
         await Task.Delay(TimeSpan.FromMilliseconds(500), ct); // the window stays open over a few ticks
-        await bot.ChatAsync("/logout", ct); // refused while it is open, and that starts no wait either
-        await SaidAsync(bot, asked, Texts.Commands.LeaveBusy, ct);
-        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Cancel }, ct);
-        await server.WaitOnTheTickAsync(() => asked.Trade is null, "the trade is closed", ct);
-
         await bot.ChatAsync("/logout", ct);
-        await other.ChatAsync("/logout", ct);
 
         await SaidAsync(bot, asked, Texts.Commands.LeavingIn, ct, 3);
+        await server.OnTheTickAsync(() => (asked.Trade, asker.Trade).Should().Be((null, null), "the asking cancelled it"));
+        await other.ChatAsync("/logout", ct);
         await other.WaitForAsync<ChatOutcoming>(c => Enumerable.Range(8, 3).Any(n => c.Message == Texts.Commands.LeaveAfterWindow.Format(asker.Language, n)), Timeout, ct);
     }
 

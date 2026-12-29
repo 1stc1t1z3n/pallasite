@@ -854,9 +854,10 @@ public abstract partial class Entity : IEntity
     internal static int StanceDamage(int damage, int berserkPercent, int fearPercent) =>
         (int)Math.Clamp(damage * (100L + berserkPercent) / 100 * (100 - fearPercent) / 100, Math.Min(damage, 1), int.MaxValue);
 
-    public virtual int Damage(IEntity attacker, EDamageType damageType, int damage)
+    public virtual int Damage(IEntity? attacker, EDamageType damageType, int damage)
     {
-        ArgumentNullException.ThrowIfNull(attacker);
+        // only a tick of poison or fire can have nobody behind it (its giver is gone)
+        if (attacker is null && damageType is not (EDamageType.POISON or EDamageType.FIRE)) throw new ArgumentNullException(nameof(attacker));
         // the death (drops, XP) runs once: a corpse takes no more damage until it is despawned or respawns
         if (Dead)
         {
@@ -865,15 +866,18 @@ public abstract partial class Entity : IEntity
 
         if (attacker is PlayerEntity { HitsNothing: true }) return -1;
 
-        if (InSafeZone(attacker, this))
+        // one who gave poison or fire may be on another map by now: then only where the victim stands counts
+        if (InSafeZone(attacker?.Map == Map ? attacker! : this, this))
         {
-            if (TracesDamage(attacker)) SendDebugDamage(attacker,
+            if (attacker is not null && TracesDamage(attacker)) SendDebugDamage(attacker,
                 $"{attacker}->{this} Ignoring damage inside NoPvP zone -> {damage} (should never happen)");
             return -1;
         }
 
+        // a tick of poison or fire is no blow. One whose giver is on another map renews nothing of his: not the fight that holds him at a way out, nor
+        // the end of his protection. A blow always counts, also on one spawned just now that is on no map yet
         var blow = damageType is not (EDamageType.POISON or EDamageType.FIRE);
-        if (attacker is PlayerEntity striker)
+        if (attacker is PlayerEntity striker && (blow || striker.Map == Map))
         {
             striker.NoteFight(blow);
             striker.EndReviveProtection(); // his own hit, also one that was blocked
@@ -891,9 +895,10 @@ public abstract partial class Entity : IEntity
         var clock = attacker is PlayerEntity clockOf ? clockOf.HitClock : (this as PlayerEntity)?.HitClock ?? default;
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
         {
-            pvpHitter.NotePlayerFight();
+            var there = blow || pvpHitter.Map == Map; // as above
+            if (there) pvpHitter.NotePlayerFight();
             pvpStruck.NotePlayerFight();
-            pvpHitter.NotePvpHit(clock);
+            if (there) pvpHitter.NotePvpHit(clock);
             pvpStruck.NotePvpHit(clock);
         }
 
@@ -912,7 +917,7 @@ public abstract partial class Entity : IEntity
         if ((normal || skill) && attacker is PlayerEntity swinger) swinger.NoteAttack(clock);
         if (damageType == EDamageType.MAGIC)
         {
-            damage = (int)(damage * (100 + attacker.GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100f + 0.5f);
+            damage = (int)(damage * (100 + attacker!.GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100f + 0.5f);
         }
 
         // the bonuses of the worn items that poison, stun or slow roll here: at a plain hit that has damage and at each shot, before a block or a dodge is known, and
@@ -959,7 +964,7 @@ public abstract partial class Entity : IEntity
         // around itself. Poison and burning go on without it
         if (this is PlayerEntity { Hidden: true } found && damageType is not (EDamageType.POISON or EDamageType.FIRE)) found.EndStealth();
 
-        if (TracesDamage(attacker)) SendDebugDamage(attacker, $"{attacker}->{this} Base Damage: {damage}");
+        if (attacker is not null && TracesDamage(attacker)) SendDebugDamage(attacker, $"{attacker}->{this} Base Damage: {damage}");
 
         var isCritical = false;
         var isPenetrate = false;
@@ -973,7 +978,7 @@ public abstract partial class Entity : IEntity
 
         // the lovers' items work against monsters only; a hit of one with no pair reads nothing of them
         var lover = attacker is PlayerEntity { Marriage: not null } paired && this is MonsterEntity ? paired : null;
-        var criticalPercentage = rolls ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) + (lover?.Lovers.Critical ?? 0) : 0;
+        var criticalPercentage = rolls ? (int)attacker!.GetPoint(EPoint.CRITICAL_PERCENTAGE) + (lover?.Lovers.Critical ?? 0) : 0;
         if (criticalPercentage > 0)
         {
             // Normal hits use the raw percentage, like the original; a skill's the soft cap
@@ -984,12 +989,12 @@ public abstract partial class Entity : IEntity
             {
                 isCritical = true;
                 damage *= 2;
-                if (TracesDamage(attacker)) SendDebugDamage(attacker,
+                if (TracesDamage(attacker!)) SendDebugDamage(attacker!,
                     $"{attacker}->{this} Critical hit -> {damage} (effective% was {criticalPercentage})");
             }
         }
 
-        var penetratePercentage = rolls ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) + (uint)(lover?.Lovers.Pierce ?? 0) : 0;
+        var penetratePercentage = rolls ? attacker!.GetPoint(EPoint.PENETRATE_PERCENTAGE) + (uint)(lover?.Lovers.Pierce ?? 0) : 0;
         if (penetratePercentage > 0)
         {
             // BAL-14: the victim's resistance (items and the penetration resistance passive, one point) lowers a normal
@@ -998,8 +1003,8 @@ public abstract partial class Entity : IEntity
             if (Random.Next(1, 101) <= penetratePercentage)
             {
                 isPenetrate = true;
-                damage += DefenceOf(this, attacker) / ((attacker as PlayerEntity)?.HitShares ?? 1);
-                if (TracesDamage(attacker)) SendDebugDamage(attacker,
+                damage += DefenceOf(this, attacker!) / ((attacker as PlayerEntity)?.HitShares ?? 1);
+                if (TracesDamage(attacker!)) SendDebugDamage(attacker!,
                     $"{attacker}->{this} Penetrate hit -> {damage} (percentage was {penetratePercentage})");
             }
         }
@@ -1012,7 +1017,7 @@ public abstract partial class Entity : IEntity
         if (normal)
         {
             // the bonuses of the plain hit and the shot, as the skills' (below): the attacker's after the critical and the piercing, the victim's cap at 99
-            long plain = DamageBonus(attacker, EPoint.NORMAL_HIT_DAMAGE_BONUS, EApplyType.NORMAL_HIT_DAMAGE_BONUS);
+            long plain = DamageBonus(attacker!, EPoint.NORMAL_HIT_DAMAGE_BONUS, EApplyType.NORMAL_HIT_DAMAGE_BONUS);
             if (plain != 0) damage = (int)Math.Clamp(damage * (100 + plain) / 100, 0, int.MaxValue); // no caps on bonuses: a large sum is real, and must not wrap
             var defend = GetPoint(EPoint.NORMAL_HIT_DEFEND_BONUS);
             if (defend != 0) damage = (int)(damage * (100 - Math.Min(99, (long)defend)) / 100);
@@ -1021,7 +1026,7 @@ public abstract partial class Entity : IEntity
         if (skill)
         {
             // the bonus of the attacker's skills and the victim's defence against them
-            long bonus = DamageBonus(attacker, EPoint.SKILL_DAMAGE_BONUS, EApplyType.SKILL_DAMAGE_BONUS);
+            long bonus = DamageBonus(attacker!, EPoint.SKILL_DAMAGE_BONUS, EApplyType.SKILL_DAMAGE_BONUS);
             if (bonus != 0) damage = (int)Math.Clamp(damage * (100 + bonus) / 100, 0, int.MaxValue);
             damage = (int)(damage * (100 - Math.Min(99, (long)GetPoint(EPoint.SKILL_DEFEND_BONUS))) / 100);
         }
@@ -1063,7 +1068,7 @@ public abstract partial class Entity : IEntity
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
         if (damage > 0 && victimPlayer is not null) damage -= victimPlayer.ShieldedByMana(damage); // the spirit takes its share (dark protection)
-        if (attackerPlayer is not null) damage = attackerPlayer.ForeignMapDamage(damage); // a player on a map of another kingdom does less, after the shield
+        if (attackerPlayer is not null) damage = attackerPlayer.ForeignMapDamage(damage, Map); // a player on a map of another kingdom does less, after the shield
         if (damage > 0 && victimPlayer is not null && attacker is MonsterEntity) victimPlayer.Worked(Math.Min(damage, Health)); // who holds the blows takes part: at most the life he had
         SendDamageInfo(attackerPlayer, damage, damageFlags);
         if (attackerPlayer is not null)
@@ -1118,22 +1123,25 @@ public abstract partial class Entity : IEntity
 
         if (Health <= 0)
         {
-            Slayer = attacker as PlayerEntity;
+            // with nobody behind the last bite, a monster's kill is paid by its tally, to who is still there (our choice)
+            var killer = attacker is null ? (this as MonsterEntity)?.DropOwner() : attackerPlayer;
+            // with nobody there to pay it is still a death by a player's hand, so it may stand again
+            Slayer = killer ?? (attacker is null && this is MonsterEntity ? LastAttacker : null);
             Die();
-            if (Type != EEntityType.PLAYER && attackerPlayer is not null && this is not MonsterEntity { NoKill: true })
+            if (Type != EEntityType.PLAYER && killer is not null && this is not MonsterEntity { NoKill: true })
             {
                 // the alignment of a kill is the biggest damager's alone, not the killer's (read before the experience frees the table)
-                var aligned = (this as MonsterEntity) is { } killed ? killed.KillOwner ?? killed.DropOwner() ?? attackerPlayer : attackerPlayer;
-                attackerPlayer.BonusesOfAKill();
+                var aligned = (this as MonsterEntity) is { } killed ? killed.KillOwner ?? killed.DropOwner() ?? killer : killer;
+                killer.BonusesOfAKill();
                 // a stone is hit by several groups at once: the kill is told to each of them (before the damage table is freed)
-                var told = this is MonsterEntity { IsStone: true } stone && stone.RaiseKillToDamagers(attackerPlayer, aligned);
-                GiveKillExperience(attackerPlayer);
-                if (!IsStone) told = attackerPlayer.RaiseKillToQuests(this, aligned);
+                var told = this is MonsterEntity { IsStone: true } stone && stone.RaiseKillToDamagers(killer, aligned);
+                GiveKillExperience(killer);
+                if (!IsStone) told = killer.RaiseKillToQuests(this, aligned);
                 if (!told) aligned.RaiseOwnKillToQuests(this);
                 if (this is not MonsterEntity { GivesNothing: true }) aligned.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)aligned.GetPoint(EPoint.LEVEL), aligned.Alignment,
                     aligned.WearsTheFasterByKillItem));
-                attackerPlayer.FeatureEvents.MonsterKilled.Raise(new(attackerPlayer, this));
+                killer.FeatureEvents.MonsterKilled.Raise(new(killer, this));
             }
         }
 
@@ -1149,7 +1157,7 @@ public abstract partial class Entity : IEntity
         var damageInfo = new DamageInfo { Vid = Vid, Damage = damage, DamageFlags = flags };
         victim?.Connection.Send(damageInfo);
         // the number of a hit on a hidden player is not for the one who may not see him (poison he gave goes on counting)
-        if (attacker is not null && (victim is null || victim.IsSeenBy(attacker))) attacker.Connection.Send(damageInfo);
+        if (attacker is not null && attacker.Map == Map && (victim is null || victim.IsSeenBy(attacker))) attacker.Connection.Send(damageInfo);
     }
 
     /// <summary>
