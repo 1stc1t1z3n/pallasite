@@ -435,6 +435,18 @@ public class OutgoingPacketTests
         update[18..26].Should().Equal(wire);
     }
 
+    /// <summary>The effects a carrier of a flag is shown with: 36 and 37, the values 8 and 16 of the second effect field</summary>
+    [Theory]
+    [InlineData(1UL << 35, 0x08)]
+    [InlineData(1UL << 36, 0x10)]
+    public void CharacterAddAndUpdate_FlagCarrierEffects(ulong effect, byte second)
+    {
+        byte[] wire = [0x00, 0x00, 0x00, 0x00, second, 0x00, 0x00, 0x00];
+
+        _serializer.Serialize(new SpawnCharacter { Vid = 7, Affects = effect })[35..43].Should().Equal(wire);
+        _serializer.Serialize(new CharacterUpdate { Vid = 7, Affects = effect })[18..26].Should().Equal(wire);
+    }
+
     [Fact]
     public void SetItem()
     {

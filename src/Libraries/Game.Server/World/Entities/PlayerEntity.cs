@@ -2703,7 +2703,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
         // in a form the speed is the monster's, not his gear's
         var point = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED) + _specialGains.MoveSpeed;
-        MovementSpeed = LimitPoint(point, PLAYER_MOVEMENT_SPEED_LIMIT);
+        MovementSpeed = CarriesWarFlag ? CarrierSpeed : LimitPoint(point, PLAYER_MOVEMENT_SPEED_LIMIT); // a flag holds it, whatever he rides or drinks
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
     }
 
@@ -2759,6 +2759,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         NoteHeldAtDeath(); // before anything of him closes
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
+        if (CarriesWarFlag) Services.GetService<GuildWars.GuildWarManager>()?.DropFlag(this);
         DismissHorse();
         GetOffHorse(); // the dead do not ride: the horse is gone for the others too
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
@@ -5023,6 +5024,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (StaffWatching && WarpTo is null) RecordWatching("watching ended: left the game");
         if (WarWatching) Services.GetService<GuildWars.GuildWarManager>()?.WatcherLeft(this);
+        if (CarriesWarFlag) Services.GetService<GuildWars.GuildWarManager>()?.DropFlag(this); // a logout or a warp: it stays where he was
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
         OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();
@@ -5571,7 +5573,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         get
         {
-            ulong flags = 0;
+            var flags = CarriedFlagEffect;
             foreach (var affect in _activeAffects)
             {
                 if (!affect.IsPassive) flags |= affect.Flag;
