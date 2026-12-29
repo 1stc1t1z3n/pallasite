@@ -172,6 +172,8 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         // Register all default commands
         _commandManager.Register("Pallasite.Game.Commands", Assembly.GetExecutingAssembly());
         _commandManager.Register("Pallasite.Game.Commands.Guild", Assembly.GetExecutingAssembly());
+        if (Scope.ServiceProvider.GetRequiredService<IOptions<GameOptions>>().Value is { ChangeChannelInGame: true, Channels.Count: > 1 })
+            _commandManager.Register(typeof(Channels.ChannelCommand));
 
         // and what the features that are on bring (ADR-008): their mistakes stop the start
         Scope.ServiceProvider.GetService<Features.FeatureHost>()?.Start(_commandManager,

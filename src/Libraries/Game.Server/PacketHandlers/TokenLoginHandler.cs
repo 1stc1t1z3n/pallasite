@@ -30,6 +30,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
     private readonly ISanctionService? _sanctions;
     private readonly Language _defaultLanguage;
     private readonly Channels.ChannelState? _channel;
+    private readonly int _channelId;
     private readonly IStaffAccounts? _staff;
     private readonly ICachePlayerRepository? _playerCache;
     private readonly MarkService? _marks;
@@ -37,8 +38,10 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
     public TokenLoginHandler(ILogger<TokenLoginHandler> logger, ICacheManager cacheManager, IWorld world,
         IPlayerManager playerManager, IGuildManager guildManager, IOptionsMonitor<HostingOptions> hosting,
         ISanctionService? sanctions = null, IOptions<GameOptions>? game = null, Channels.ChannelState? channel = null,
-        IStaffAccounts? staff = null, ICachePlayerRepository? playerCache = null, MarkService? marks = null)
+        IStaffAccounts? staff = null, ICachePlayerRepository? playerCache = null, MarkService? marks = null,
+        Channels.ChannelInfo? info = null)
     {
+        _channelId = (info ?? Channels.ChannelInfo.Default).Id;
         _marks = marks;
         _playerCache = playerCache;
         _channel = channel;
@@ -123,6 +126,14 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         if (!IPAddress.TryParse(token.Ip, out var tokenIp) || !tokenIp.Equals(ctx.Connection.RemoteIpAddress))
         {
             _logger.LogWarning("Received auth token for {Username} from another IP address", token.Username);
+            await RefuseAsync(ctx);
+            return;
+        }
+
+        // a warp passes the door of a full channel: only that of the channel it was issued for
+        if (token is { Warp: true, WarpChannel: not 0 } && token.WarpChannel != _channelId)
+        {
+            _logger.LogWarning("Received a warp key of {Username} for channel {Channel} on channel {Own}", token.Username, token.WarpChannel, _channelId);
             await RefuseAsync(ctx);
             return;
         }

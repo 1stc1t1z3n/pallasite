@@ -19,14 +19,12 @@ public sealed class ChannelState(ChannelInfo channel, TimeProvider? time = null)
     public int Count => Volatile.Read(ref _count);
 
     /// <summary>Full at <c>MaxPlayers</c>; busy from <c>BusyPercent</c> of it; else normal. Offline is no answer: the game opens its port after the world is loaded</summary>
-    public EServerStatus Status
+    public EServerStatus Status => StatusOf(Count, channel.MaxPlayers, channel.BusyPercent);
+
+    internal static EServerStatus StatusOf(int count, int maxPlayers, int busyPercent)
     {
-        get
-        {
-            var count = (long)Count;
-            if (count >= channel.MaxPlayers) return EServerStatus.ONLINE_FULL;
-            return count * 100 >= (long)channel.MaxPlayers * channel.BusyPercent ? EServerStatus.ONLINE_BUSY : EServerStatus.ONLINE;
-        }
+        if (count >= maxPlayers) return EServerStatus.ONLINE_FULL;
+        return (long)count * 100 >= (long)maxPlayers * busyPercent ? EServerStatus.ONLINE_BUSY : EServerStatus.ONLINE;
     }
 
     public bool HasRoom => Count < channel.MaxPlayers;

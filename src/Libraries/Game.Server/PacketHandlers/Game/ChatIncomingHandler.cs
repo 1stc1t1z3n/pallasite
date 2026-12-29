@@ -58,7 +58,7 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         }
 
         if (await watcher.Storage.HandleLineAsync(watcher, text)) return;
-        if (_commandManager.CommandOfEveryPlayer(text) is { } name && name is not ("logout" or "quit" or "phase_select" or "language" or "sort_bag"))
+        if (_commandManager.CommandOfEveryPlayer(text) is { } name && name is not ("logout" or "quit" or "phase_select" or "language" or "sort_bag" or "channel"))
         {
             watcher.RefuseWatching();
             return;

@@ -874,7 +874,7 @@ public partial class World : IWorld
         }
         // not in the world: still loading, or a refused second entry. It has nothing newer than the database to save
         if (!TryRemovePlayer(player)) return;
-        if (player is PlayerEntity { WarpTo: not null }) SetOnTheWay(player.Player.Id);
+        if (player is PlayerEntity { LeavesThisWorld: false }) SetOnTheWay(player.Player.Id);
         (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Logout)); // before the save; the callback does not wait
 
         try

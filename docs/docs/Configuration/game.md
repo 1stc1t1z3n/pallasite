@@ -450,8 +450,14 @@ several, each process runs one channel (`Hosting:ChannelId`), and every process 
 |`Name`|`string`||`true`|`CH1`|1 to 32 characters; the management status shows it|
 |`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; the release tools write it in the manifest and in the client's list|
 |`Port`|`int`|`0`|`false`|`13002`|the entry of the channel: where the clients come in. A channel of several cores shares one `Hosting:ChannelId`, and only one listens here; the others start and say so in the log. The server warns, 30 seconds after the start, if no core of the channel has registered a map on this port|
-|`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (used by the next step)|
-|`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy (used by the next step)|
+|`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (the list of `/channel` says so, and only staff may still change to it)|
+|`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy|
+
+`Game:ChangeChannelInGame` (`bool`, default `false`): `/channel` shows the channels and `/channel 2` changes to one without a logout. Off, as in
+the classic game, there is no such command: a player logs out and picks another channel. The rules are in `docs/design/channels.md`.
+
+While the list has more than one channel each process writes `ch<id>:state:<address>`, its number of players, every 2 seconds with a life of
+15 seconds: no key, a closed channel.
 
 Each channel keeps its own keys in the shared cache: `ch<id>:maps:<map>` and the topic `ch<id>:maps`, so two channels on one cache do not
 overwrite each other's maps. Channel 1 also writes and reads the old `maps:<map>` and `maps`, so a process of the version before channels

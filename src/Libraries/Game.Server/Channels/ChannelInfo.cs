@@ -85,7 +85,10 @@ public sealed class ChannelInfo
     public bool IsEntry(int ownPort) => EntryPort is 0 || EntryPort == ownPort;
 
     /// <summary>The cache key where the core of a map registers for this channel</summary>
-    public string MapKey(string map) => $"ch{Id}:maps:{map}";
+    public string MapKey(string map) => MapKey(Id, map);
+
+    /// <summary>The same key of any channel of the realm</summary>
+    internal static string MapKey(int id, string map) => $"ch{id}:maps:{map}";
 
     public string MapKeys => $"ch{Id}:maps:*";
 

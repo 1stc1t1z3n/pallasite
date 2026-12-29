@@ -86,6 +86,11 @@ public class GameOptions
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
 
+    /// <summary>
+    /// <c>/channel N</c> changes channel inside the game (docs/design/channels.md). Off, as the classic game: one logs out and picks another
+    /// </summary>
+    public bool ChangeChannelInGame { get; set; }
+
     public bool ChannelsAreValid => Channels.Count == 0 ||
         Channels.Select(c => c.Id).Distinct().Count() == Channels.Count && Channels.All(c => c.IsValid);
 

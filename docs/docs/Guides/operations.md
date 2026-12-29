@@ -66,7 +66,7 @@ Hosting__ChannelId=2 Hosting__Port=13002 ./Pallasite.Game
 The keys of the list are in [Channels](../Configuration/game.md#channels). On one machine each process needs its own `Hosting:Port` (and its own
 `Management:Address`, if you use the management API). The list does not set the port a process listens on: `Hosting:Port` does.
 
-**Several channels are not finished.** Some limits are counted by each process alone, and a player cannot change channel from inside the game. The
+**Several channels are not finished.** Some limits are counted by each process alone. The
 server warns at the start when the list has more than one: read
 [Before a second channel](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/channels.md#before-a-second-channel) first. Once every process
 of the realm runs a version with channels, set `Hosting:LegacyMapKeys` to `false`.
