@@ -61,7 +61,8 @@ internal class TsvShopProvider : INpcShopProvider, ILoadable
             await CsvSerializer.DeserializeAsync<TsvShopItem>(shopItemsFs, tsvOptions, cancellationToken: token);
         Shops =
         [
-            .. shops.Select(x =>
+            // npc 0: no keeper, so nobody opens it, and what it lists is not sold
+            .. shops.Where(x => x.NpcId != 0).Select(x =>
                 new ShopMonsterInfo(x.NpcId,
                     [
                         .. shopItems

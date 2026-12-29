@@ -37,10 +37,7 @@ internal class JsonNpcShopProvider : INpcShopProvider, ILoadable
         }
 
         await using var fs = file.CreateReadStream();
-        Shops =
-        [
-            .. await JsonSerializer.DeserializeAsync<ShopMonsterInfo[]>(fs, _jsonSerializerOptions,
-                cancellationToken: token) ?? []
-        ];
+        var shops = await JsonSerializer.DeserializeAsync<ShopMonsterInfo[]>(fs, _jsonSerializerOptions, cancellationToken: token) ?? [];
+        Shops = [.. shops.Where(x => x.Monster != 0)]; // npc 0: no keeper, so nobody opens it
     }
 }

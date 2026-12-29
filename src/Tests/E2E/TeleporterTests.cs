@@ -1,9 +1,11 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
@@ -76,6 +78,39 @@ public sealed class TeleporterTests(TeleporterServer fixture) : IClassFixture<Te
         using var scope = Server.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking()
             .Where(x => x.Id == playerId).Select(x => x.Gold).SingleAsync();
+    }
+
+    /// <summary>
+    /// A player's number is his class. No click of a client talks to a player as to a person, so the talk is begun here as the server's code
+    /// would: the way is still not taken from him
+    /// </summary>
+    [Fact]
+    public async Task AWayAnswered_IsNotTakenFromAPlayerWithTheNumberOfTheKeeperAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const uint keeper = (uint)EPlayerClassGendered.NINJA_FEMALE;
+        Server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterFile.Parse("g.json", $$"""
+            { "id": "g", "npc": {{keeper}}, "destinations": [
+              { "id": "home", "name": { "pt": "Casa", "en": "Home" }, "map": "{{TestServer.MapName}}", "x": {{TeleporterServer.ArrivalX}}, "y": {{TeleporterServer.ArrivalY}} } ] }
+            """)]);
+        try
+        {
+            var (other, _) = await Server.EnterGameAsync("numero1", "Numero1", ct, EPlayerClassGendered.NINJA_FEMALE);
+            await using var _o = other;
+            var (bot, player, _) = await ArriveAsync("NumeroTele", ct);
+            await using var _b = bot;
+            var events = Server.Services.GetRequiredService<GameEventManager>();
+            await Server.OnTheTickAsync(() => GameEventManager.RunWithoutWaiting(events.OnNpcClickAsync(keeper, player, Server.Player("Numero1").Vid), NullLogger.Instance));
+            await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("[QUESTION", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+
+            await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+
+            await TextAsync(bot, Texts.Teleporter.TooFar.Format(player.Language), ct);
+        }
+        finally
+        {
+            Server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterServer.Guide()]);
+        }
     }
 
     [Fact]

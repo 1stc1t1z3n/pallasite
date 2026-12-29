@@ -156,8 +156,7 @@ WantedBy=multi-user.target
 With 10 s between starts, systemd keeps trying for as long as it takes, for example while the database is still coming
 up after a reboot.
 
-The 70 s to stop, here and in Compose, are for the default `StopSeconds` of 30. A larger `StopSeconds` needs as much more:
-see [Write-behind and shutdown](../Configuration/write-behind.md).
+The time to stop, here and in Compose, is `StopSeconds + 40`: 70 s with the default of 30. See [Write-behind and shutdown](../Configuration/write-behind.md).
 
 **Windows.** `start-server.cmd` does not start the server again. This script does, and ends on a clean stop or on wrong
 configuration or data. Save it beside the server, for example as `keep-running.cmd`:
