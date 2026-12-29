@@ -109,6 +109,8 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     private readonly Dictionary<uint, Task> _entering = new(); // whose list is still being read, by character id (tick only)
     private readonly Dictionary<uint, IPlayerEntity> _unread = new(); // whose list could not be read: nothing of theirs is done (tick only)
     private readonly ReadRetry? _retry = events is null ? null : new(events);
+
+    internal int FailedReadsCounted => _retry?.Counted ?? 0;
     private Task _renew = Task.CompletedTask;
 
     /// <summary>Where the players of this core are looked up</summary>

@@ -25,6 +25,15 @@ public class ReadRetryTests
         ReadRetry.Delay(character, failures).Should().Be(TimeSpan.FromSeconds(seconds));
 
     [Fact]
+    public void Delay_StaysUnderAMinute_HoweverManyFailures()
+    {
+        for (var failures = 4; failures <= 100; failures++)
+        {
+            for (var character = 0u; character < 50; character++) ReadRetry.Delay(character, failures).Should().BeLessThan(TimeSpan.FromSeconds(60));
+        }
+    }
+
+    [Fact]
     public void Again_WaitsLongerAfterEachFailure_UntilAReadSucceeds()
     {
         var events = new EventSystem();
