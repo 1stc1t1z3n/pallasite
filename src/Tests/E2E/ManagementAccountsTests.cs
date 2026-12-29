@@ -145,13 +145,17 @@ public sealed partial class ManagementAccountsTests : IDisposable
     private async Task<string> RegisterAsync(HttpClient site, string name, string email, string password, CancellationToken ct, string? language = null) =>
         await ResultAsync(await site.PostAsJsonAsync("/management/v1/accounts", new { userName = name, email, password, playerAddress = Address(), language }, ct), ct);
 
-    /// <summary>The nth email sent to this address (the worker writes them to a folder), waiting for it</summary>
-    private async Task<string> MailAsync(string to, int nth, CancellationToken ct)
+    /// <summary>
+    /// The nth email sent to this address (the worker writes them to a folder), waiting for it. With <paramref name="withCode"/> the notices are
+    /// not counted: the notice of a change is sent after the next code's mail when the worker takes that request in a pass that began before the
+    /// change
+    /// </summary>
+    private async Task<string> MailAsync(string to, int nth, CancellationToken ct, bool withCode = false)
     {
         for (var i = 0; i < 100; i++)
         {
             var mails = Directory.Exists(_mail)
-                ? Directory.GetFiles(_mail, "*.txt").Order(StringComparer.Ordinal).Select(File.ReadAllText).Where(t => t.StartsWith("To: " + to + "\n", StringComparison.Ordinal)).ToList() : [];
+                ? Directory.GetFiles(_mail, "*.txt").Order(StringComparer.Ordinal).Select(File.ReadAllText).Where(t => t.StartsWith("To: " + to + "\n", StringComparison.Ordinal) && (!withCode || CodeRule().IsMatch(t))).ToList() : [];
             if (mails.Count >= nth) return mails[nth - 1];
             await Task.Delay(100, ct);
         }
@@ -449,7 +453,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
 
         // a few tries and the code is dead, even the right one
         (await ForgotAsync("esqueci")).Should().Be("accepted");
-        var second = await MailAsync("esqueci@e2e.test", 3, ct); // the 2nd is the notice of the change
+        var second = await MailAsync("esqueci@e2e.test", 2, ct, withCode: true);
         var thief = Address(); // the tries count per account AND address: a stranger spends his own
         for (var i = 0; i < 12; i++) await ResetAsync("esqueci", "111111" + (10 + i), thief); // more than any cap of one address
         (await ResetAsync("esqueci", Code(second), thief)).Should().Be("too-many-attempts");
@@ -459,7 +463,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
 
         // a short life
         (await ForgotAsync("esqueci")).Should().Be("accepted");
-        var third = await MailAsync("esqueci@e2e.test", 5, ct); // 4 is the notice of the second change
+        var third = await MailAsync("esqueci@e2e.test", 3, ct, withCode: true);
         await using (var scope = server.Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<AuthDbContext>().AccountCodes.Where(c => c.AccountId == id && c.UsedAt == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)), ct);
