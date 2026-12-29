@@ -865,6 +865,27 @@ public sealed class SkillHitsInTimeTests : IDisposable
         (health[resistant.Vid] - resistant.Health).Should().Be(resistantFirst ? 2 : 8);
     }
 
+    /// <summary>A real cast, not the function alone: the hit of a fire skill loses the monster's fire resistance</summary>
+    [Theory]
+    [InlineData(ESkillFlags.ATTACK, 50)]
+    [InlineData(ESkillFlags.ATTACK | ESkillFlags.FIRE, 10)]
+    public void AFireSkill_LosesTheMonstersFireResistance(ESkillFlags flags, int expected)
+    {
+        _doubleShotMaxHit = 1;
+        _doubleShotFlags = flags;
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        mob.Proto.Resists[EPoint.RESIST_FIRE - EPoint.RESIST_SWORD] = 80;
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
+        Use(player, ESkill.REPETITIVE_SHOT, 20);
+        var before = mob.Health;
+
+        Fired(world, player, mob, 15);
+
+        (before - mob.Health).Should().Be(expected);
+    }
+
     [Fact]
     public void TheDoubleShot_ThePoisonIsRolledOnceForTheVolley_AndTheLifeTakenFollowsTheDamage()
     {

@@ -740,7 +740,6 @@ public abstract partial class Entity : IEntity
     /// (in this order, each step truncated); nothing against a player. A negative resistance (signed,
     /// as the mob_proto) adds damage: −30 makes 1000 into 1300.
     /// </summary>
-    // ponytail: no offensive skill deals damage yet; the skill damage calls this when it lands
     internal static int SkillElementResist(int damage, ESkillFlags flags, IEntity victim)
     {
         if ((victim as Entity)?.MonsterRace is null) return damage;
