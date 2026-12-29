@@ -318,7 +318,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     /// <summary>A phase is under way and nobody acts: told 2 minutes before, and the copy closes at the limit. Any act starts the count again</summary>
     private bool NoAct(TickContext ctx, TimeSpan limit)
     {
-        if (_acted)
+        if (_acted || Copy.PlayerCount == 0) // nobody inside is not nobody acting: the places hold the copy, each for its time
         {
             (_acted, _noActWarned, _lastAct) = (false, false, ctx.Timestamp);
             return false;
@@ -344,6 +344,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     /// <summary>The file's word on the loss of experience at a death (null: the normal rule)</summary>
     public int? DeathLossPercent => File.DeathLossPercent;
+
+    public int? AbsentSeconds => File.AbsentSeconds;
 
     /// <summary>A phase ends: each character that has entered the copy had it run, also while he is away (a place is a right to be in it), and acted in it or not (the prize asks for half of them)</summary>
     private void ClosePhase()

@@ -46,7 +46,7 @@ A classic tower also needs **no prize of the file**: its bosses drop their chest
 | P4 | Parts: a prize in the middle, a level asked of each, deaths for each part | M |
 | P5 | Several prizes that wait | M |
 | P7 | The goal on the screen (until then, lines of text say it) | S on the server, and the client's panel |
-| P8 | The time to come back, for each dungeon (until then `Game:Dungeons:AbsentSeconds` for all) | S |
+| P8 | The time to come back, for each dungeon (without it `Game:Dungeons:AbsentSeconds`) | S |
 | P9 | Beginning at a later part | S |
 
 ### P1. The true one among false ones
@@ -228,14 +228,14 @@ Our client's `Notice` frame says the dungeon and the floor (kind 4). The goal is
 - A client that does not know the kind gets nothing new and reads the lines of `say`, as today.
 - A byte-for-byte test, as for the other kinds of the notice.
 
-### P8. The time to come back (later)
+### P8. The time to come back
 
 `"absentSeconds"` in the file, 30 to 1800; without it the server's `Game:Dungeons:AbsentSeconds`. A copy stays open while somebody has a place, so a player alone has it too.
 
 - The clock of the copy, the waves and the bosses do not wait for anybody.
 - He comes back at the start of the floor where the party is now, with the life he was saved with. A connection lost is no way to heal.
 - Who died before he left is counted as today.
-- If the win falls while he is away, his prize waits as long as his place would have (today a fixed `PrizeWaitSeconds`).
+- If the win falls while he is away, his prize waits as long as his place would have, and never less than `PrizeWaitSeconds`.
 
 ### P9. Beginning at a later part (later)
 

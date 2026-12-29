@@ -1290,18 +1290,21 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
 
     // The prize (docs/design/instances.md section 4). The win notes who took part and has a place; each of them is counted once, as soon as
-    // he is online and can receive, until PrizeWaitSeconds after the win. Counting is one write unit (the experience, the day, the count,
+    // he is online and can receive, until PrizeWaitOf after the win. Counting is one write unit (the experience, the day, the count,
     // the draw and the state "due"); giving is another (the items, the yang and the state "free"), and it is tried again at the guard
     // as long as it does not fit. A stop between the two leaves "due" saved, and nothing is counted twice because the count is in the first.
 
     /// <summary>For tests: who is owed a prize now</summary>
     internal IReadOnlyList<uint> OwedCharacters => [.. _owed.Where(o => !o.Done).Select(o => o.Character)];
 
+    /// <summary>The prize of who is away at the win waits at least as long as his place would have</summary>
+    private int PrizeWaitOf(DungeonFile file) => Math.Max(options.Value.Dungeons.PrizeWaitSeconds, file.AbsentSeconds ?? options.Value.Dungeons.AbsentSeconds);
+
     internal void Won(DungeonRun run)
     {
         if (run.File.Prize is null) return;
         var now = clock.Now;
-        var until = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.PrizeWaitSeconds));
+        var until = clock.Advance(now, TimeSpan.FromSeconds(PrizeWaitOf(run.File)));
         foreach (var place in run.Places())
         {
             var id = place.CharacterId; // a place is the right to be in the copy: who left it before the win has none
@@ -1335,7 +1338,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             if (owed.Done || (ctx.ElapsedSince(owed.Until) > TimeSpan.Zero && !connected))
             {
                 if (owed.Busy) continue;
-                if (!owed.Done) logger.LogInformation("Dungeon {Id}: the win of character {Character} was not counted: he was away for {Seconds} s", owed.Run.File.Id, owed.Character, options.Value.Dungeons.PrizeWaitSeconds);
+                if (!owed.Done) logger.LogInformation("Dungeon {Id}: the win of character {Character} was not counted: he was away for {Seconds} s", owed.Run.File.Id, owed.Character, PrizeWaitOf(owed.Run.File));
                 _owed.RemoveAt(i);
                 continue;
             }

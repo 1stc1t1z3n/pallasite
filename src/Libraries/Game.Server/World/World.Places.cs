@@ -160,7 +160,7 @@ public partial class World
         return true;
     }
 
-    /// <summary>Once a second: a character that is not in the world on its map for <c>Game:Dungeons:AbsentSeconds</c> loses its place</summary>
+    /// <summary>Once a second: a character that is not in the world on its map for the time of its copy (else <c>Game:Dungeons:AbsentSeconds</c>) loses its place</summary>
     private void UpdatePlaces(TickContext ctx)
     {
         if (_placesChecked is { } last && ctx.ElapsedSince(last) < PlaceCheckEvery) return;
@@ -171,7 +171,6 @@ public partial class World
             if (ctx.ElapsedSince(since) >= PlaceLostKept) _placeLost.Remove(character);
         }
 
-        var absent = TimeSpan.FromSeconds(Dungeons.AbsentSeconds);
         _placeScratch.Clear();
         _placeScratch.AddRange(_places.Values);
         foreach (var place in _placeScratch)
@@ -183,11 +182,12 @@ public partial class World
                 continue;
             }
 
+            var seconds = place.Map.Rules?.AbsentSeconds ?? Dungeons.AbsentSeconds;
             if (place.AbsentSince is not { } since) place.AbsentSince = ctx.Timestamp;
-            else if (ctx.ElapsedSince(since) >= absent && !place.Map.ForWar) // who signed up for a war stays signed up until it ends
+            else if (ctx.ElapsedSince(since) >= TimeSpan.FromSeconds(seconds) && !place.Map.ForWar) // who signed up for a war stays signed up until it ends
             {
                 _logger.LogInformation("The place of character {Id} on copy {Number} of {Map} ended: absent for {Seconds} s", place.CharacterId,
-                    place.Map.Number, place.Map.Name, Dungeons.AbsentSeconds);
+                    place.Map.Number, place.Map.Name, seconds);
                 RemovePlace(place.CharacterId);
             }
         }
