@@ -74,20 +74,20 @@ internal static class GuildMembership
         ArgumentNullException.ThrowIfNull(actor);
         if (Paced(actor)) return;
         var guilds = actor.Services.GetRequiredService<IGuildManager>();
-        if (actor.Player.GuildId is null)
+        if (actor.Player.GuildId is not { } guildId)
         {
             actor.SendText(Texts.Guild.DisbandNoGuild);
             return;
         }
 
         if (!await actor.IsStillMemberAsync(guilds, token)) return;
-        if (!await guilds.HasPermissionAsync(actor.Player.Id, GuildRankPermissions.REMOVE_MEMBER, token))
+        if (!await guilds.HasPermissionAsync(actor.Player.Id, GuildRankPermissions.REMOVE_MEMBER, token) || actor.Player.GuildId != guildId)
         {
             actor.SendText(Texts.Guild.ExpelNoRight);
             return;
         }
 
-        var guild = await guilds.GetGuildByIdAsync(actor.Player.GuildId.Value, token);
+        var guild = await guilds.GetGuildByIdAsync(guildId, token);
         if (guild is null) return;
         var target = guild.Members.FirstOrDefault(x => x.Id == targetId);
         if (targetId == actor.Player.Id) actor.SendText(Texts.Guild.ExpelSelf);

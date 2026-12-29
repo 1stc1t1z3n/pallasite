@@ -336,6 +336,21 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Declare_CountsADeclarationWrittenAndNotYetKnownHereAsync()
+    {
+        _options.Guild.WarMaxAsked = 1;
+        var now = _time.GetUtcNow().UtcDateTime;
+        // another guild's declaration against Bravo is written; this process has not taken it in yet
+        await new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>())
+            .DeclareAsync(_charlie, _bravo, _charlie, 0, now, now.AddMinutes(5), TimeSpan.Zero, int.MaxValue, TestContext.Current.CancellationToken);
+
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+
+        _ana.Chat.Should().Contain(Say(Texts.War.AskedTooMuch, "Bravo"));
+        (await RowsAsync()).Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Declare_TwiceFromTheSameGuild_IsRefusedWhileTheFirstWaitsAsync()
     {
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);

@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite;
 using Pallasite.API;
@@ -21,6 +22,8 @@ public sealed class GuildMembersServer : IAsyncLifetime
     public TestServer Server { get; private set; } = null!;
     public System.Collections.ObjectModel.Collection<(uint Guild, uint Player)> Announced { get; } = [];
 
+    internal HeldRead Read { get; } = new();
+
     public async ValueTask InitializeAsync()
     {
         Server = new TestServer
@@ -32,7 +35,7 @@ public sealed class GuildMembersServer : IAsyncLifetime
                 o.Guild.WarSeconds = 300;
                 o.Guild.MembershipCommandSeconds = 0; // the scenarios send several commands in a row; one test sets it
             },
-            ReplaceServices = services => services.AddSingleton<IGuildSync>(new Recorder(Announced))
+            ReplaceServices = services => services.AddSingleton<IGuildSync>(new Recorder(Announced)).AddSingleton<IInterceptor>(Read)
         };
         await Server.InitializeAsync();
     }
@@ -117,6 +120,27 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
         }
 
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Expel_ByOneWhoLosesTheGuildWhileHisRightIsRead_RemovesNobodyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var leader = await EnterAsync("Espera1", ct);
+        await using var officer = await EnterAsync("Espera2", ct);
+        await using var member = await EnterAsync("Espera3", ct);
+        await FoundAsync("Espera1", "EsperaA", ("Espera2", 2), ("Espera3", 3));
+        var actor = Server.Player("Espera2");
+        var target = Server.Player("Espera3").Player.Id;
+
+        fixture.Read.Hold(sql => sql.Contains("Permissions", StringComparison.Ordinal) && !sql.Contains("\"Name\"", StringComparison.Ordinal));
+        await officer.SendAsync(new GuildRemoveMemberRequest { PlayerId = target }, ct);
+        await fixture.Read.ReachedAsync(ct);
+        await Server.OnTheTickAsync(() => { actor.Player.GuildId = null; });
+        fixture.Read.Release();
+
+        await officer.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelNoRight), Timeout, ct);
+        (await StateAsync("Espera3")).Member.Should().BeTrue();
     }
 
     [Fact]

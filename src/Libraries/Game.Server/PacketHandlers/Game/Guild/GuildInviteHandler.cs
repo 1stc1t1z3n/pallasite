@@ -22,7 +22,7 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
         var inviter = ctx.Connection.Player;
         var invitee = inviter!.Map!.World.GetPlayerById(ctx.Packet.InvitedPlayerId) is { } found && !found.IsHiddenFrom(inviter) ? found : null;
 
-        if (inviter.Player.GuildId is null)
+        if (inviter.Player.GuildId is not { } guildId)
         {
             inviter.SendText(Texts.Guild.NotInGuild);
             return;
@@ -65,7 +65,6 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
             return;
         }
 
-        var guildId = inviter.Player.GuildId.Value;
         var guild = await _guildManager.GetGuildByIdAsync(guildId, token);
         if (guild is null) return;
 
@@ -79,6 +78,14 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
         if (await _guildManager.IsAtWarAsync(guildId, token))
         {
             inviter.SendText(Texts.War.InviteAtWar);
+            return;
+        }
+
+        // asked once more, after everything else was read: meanwhile he may have left the guild or lost the right
+        if (!await _guildManager.HasPermissionAsync(inviter.Player.Id, GuildRankPermissions.ADD_MEMBER, token) ||
+            inviter.Player.GuildId != guildId)
+        {
+            inviter.SendText(Texts.Guild.NoInvitePermission);
             return;
         }
 
