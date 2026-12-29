@@ -52,8 +52,12 @@ public static partial class Texts
             "The fight cancelled your leaving.");
 
         public static readonly Text LeaveBusy = new("commands.leave-busy",
-            "Não podes sair com uma troca, uma loja, o armazém ou uma melhoria em curso.",
-            "You cannot leave with a trade, a shop, the storage or an upgrade under way.");
+            "Não podes sair com uma troca, uma loja, o armazém, um fabrico ou uma melhoria em curso.",
+            "You cannot leave with a trade, a shop, the storage, a craft or an upgrade under way.");
+
+        public static readonly Text LeaveAfterWindow = new("commands.leave-after-window",
+            "Acabaste de fechar uma janela. Podes sair daqui a {0} s.",
+            "You have just closed a window. You can leave in {0} s.");
 
         public static readonly Text SkillGroupLevel = new("commands.skill-group-level",
             "Tens de chegar ao nível {0} para escolheres o teu caminho de habilidades.",

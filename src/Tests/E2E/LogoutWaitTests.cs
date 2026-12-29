@@ -1,6 +1,12 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World;
 using Pallasite.Core.Packets;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
@@ -132,5 +138,80 @@ public sealed class LogoutWaitTests
 
         await SaidAsync(bot, player, Texts.Commands.LeaveBusy, ct);
         await server.OnTheTickAsync(() => Gone(server, "Troca1").Should().BeFalse());
+    }
+
+    [Theory]
+    [InlineData(EDamageType.POISON, 3)]
+    [InlineData(EDamageType.FIRE, 3)]
+    [InlineData(EDamageType.NORMAL_RANGE, 10)]
+    public async Task ABite_CountsForNoFight_AndAHitTakenDoesAsync(EDamageType taken, int wait)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("alvo" + wait + (int)taken, "Alvo" + (int)taken, ct);
+        await using var _bot = bot;
+        var player = (PlayerEntity)server.Player("Alvo" + (int)taken);
+        await server.OnTheTickAsync(() =>
+        {
+            var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 2000, player.PositionY);
+            player.Damage(dog, taken, 1);
+        });
+
+        await bot.ChatAsync("/logout", ct);
+
+        // the first line of the count: a long count says the short numbers too, later
+        var first = await bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Commands.LeavingIn.Format(player.Language, 3) || c.Message == Texts.Commands.LeavingIn.Format(player.Language, 10), Timeout, ct);
+        first.Message.Should().Be(Texts.Commands.LeavingIn.Format(player.Language, wait));
+    }
+
+    [Theory]
+    [InlineData("shop")]
+    [InlineData("alchemist")]
+    [InlineData("brewing")]
+    [InlineData("smelting")]
+    public async Task ACraftingDialog_StopsTheWait_AndSoDoTheSecondsAfterItAsync(string window)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("obra" + window, "Obra" + window, ct);
+        await using var _bot = bot;
+        var player = (PlayerEntity)server.Player("Obra" + window);
+        await server.OnTheTickAsync(() => player.CurrentQuest = window switch
+        {
+            "alchemist" => player.GetQuestInstance<AlchemistQuest>(),
+            "brewing" => player.GetQuestInstance<BrewingQuest>(),
+            "smelting" => player.GetQuestInstance<GuildAlchemistQuest>(),
+            _ => null,
+        });
+        if (window == "shop")
+        {
+            var keeper = server.SpawnGuard(101, player.PositionX + 200, player.PositionY);
+            var shop = new Shop(server.Services.GetRequiredService<IItemManager>(), NullLogger.Instance);
+            await server.WaitOnTheTickAsync(() => player.Map!.GetEntity(keeper.Vid) is not null, "the keeper is there", ct);
+            await server.OnTheTickAsync(() =>
+            {
+                shop.Open(player, keeper.Vid);
+                player.Shop.Should().NotBeNull("the window is open");
+            });
+        }
+        else
+        {
+            await bot.ChatAsync("/logout", ct);
+            await SaidAsync(bot, player, Texts.Commands.LeaveBusy, ct);
+        }
+
+        await Task.Delay(TimeSpan.FromMilliseconds(500), ct); // the window stays open over a few ticks
+        await server.OnTheTickAsync(() =>
+        {
+            player.CurrentQuest = null;
+            player.Shop?.Close(player);
+        });
+
+        await bot.ChatAsync("/logout", ct);
+
+        await bot.WaitForAsync<ChatOutcoming>(c => Enumerable.Range(8, 3).Any(n => c.Message == Texts.Commands.LeaveAfterWindow.Format(player.Language, n)), Timeout, ct);
+        await Task.Delay(TimeSpan.FromSeconds(10), ct);
+        await bot.ChatAsync("/logout", ct);
+        await SaidAsync(bot, player, Texts.Commands.LeavingIn, ct, 3);
     }
 }

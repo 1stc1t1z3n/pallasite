@@ -872,13 +872,14 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
+        var blow = damageType is not (EDamageType.POISON or EDamageType.FIRE);
         if (attacker is PlayerEntity striker)
         {
-            striker.NoteFight();
+            striker.NoteFight(blow);
             striker.EndReviveProtection(); // his own hit, also one that was blocked
         }
 
-        (this as PlayerEntity)?.NoteFight();
+        (this as PlayerEntity)?.NoteFight(blow);
         if (damageType == EDamageType.NORMAL)
         {
             // a plain close-range hit ends the wait to leave of who gives it and of who takes it; arrows and skills do not
