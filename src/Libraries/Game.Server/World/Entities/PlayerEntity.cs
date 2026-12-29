@@ -739,7 +739,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
         Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
+        var hid = _specialGains.HideRank;
         _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
+        if (hid != _specialGains.HideRank && Map is not null) this.SendCharacterUpdate(); // the rank goes or comes back at once, also when the cape runs out
         RefreshLoversOfThePair();
         CalculateDefence();
         CalculateMovement();
@@ -1591,8 +1593,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     // ponytail: no three-way war yet; it would make a death no murder too
     internal void PunishMurder(IPlayerEntity killer, bool duel)
     {
-        if (!AlignmentRules.IsMurder(killer.Empire == Empire, duel, Alignment)) return;
-        if (AlignmentRules.Spared(RollInclusive(1, 100), killer.Alignment))
+        // the shown ranks decide whether it is a murder and the chance to be spared; what is lost comes off the real rank
+        if (!AlignmentRules.IsMurder(killer.Empire == Empire, duel, PvpManager.SeenAlignment(this))) return;
+        if (AlignmentRules.Spared(RollInclusive(1, 100), PvpManager.SeenAlignment(killer)))
         {
             killer.SendText(Texts.Combat.RankSpared);
             return;

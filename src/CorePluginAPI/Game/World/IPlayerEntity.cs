@@ -49,6 +49,9 @@ public interface IPlayerEntity : IEntity
     /// <summary>Alignment (rank) in internal units, −200000 to 200000; the client shows a tenth of it</summary>
     int Alignment { get; }
 
+    /// <summary>His rank shows as neutral to all (a worn item): who may hit him, and his own rights to hit, go by that</summary>
+    bool RankHidden => false;
+
     /// <summary>The PvP mode the player is in (docs/design/pvp-modes.md); peaceful when the modes are off</summary>
     EPvpMode PvpMode => EPvpMode.PEACEFUL;
 

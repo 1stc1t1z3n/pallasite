@@ -372,7 +372,7 @@ The short name in the Source column is a link to the page.
 | Kingdom war | an access ground for each kingdom, a key that opens the gate, two rounds on a shared ground, three falls and a player is out, a boss, a bonus for the winners | [war] | built, off by default (`Game:KingdomWar`); what no page gives is a setting (`docs/design/kingdom-war.md`) | `E2E/KingdomWarTests` | TESTED |
 | Quiz event (OX) | staff leads it; players stand on O or X, a wrong answer puts one out, those left get a prize | [quiz], [quizde] | the same, off until `Game:Quiz:Enabled`; question times have no public source; `docs/design/quiz-event.md` | `E2E/QuizTests` | CONFIRMED |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, and pieces for some of them are built; no dungeon file ships | MISSING |
-| Special items of features we lack | fugitive's cape (shown rank 0 in fights), orc stubbornness | no public source | none: the stamina feature is missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
+| Special items of features we lack | orc stubbornness | no public source | none: the stamina feature is missing (the fishing book is the effect `FishingBook`, the fugitive's cape the effect `HideRank`) | - | MISSING |
 | Emotions for two, and the Emotion Mask | both consent; no (french) kiss of the same sex; emotions ask for the mask | [emotions] | seen by all around, the other is asked once; the mask only if `Game:Special:Kinds` has `EmotionMask` (no public item number); `docs/design/emotions.md` | E2E `EmotionTests` | PROVEN |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours

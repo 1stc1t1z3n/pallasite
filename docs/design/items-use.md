@@ -61,8 +61,8 @@ Order: how many players meet it, against how big it is.
 | done | Fireworks | a merchant sells them | [fireworks.md](fireworks.md) | |
 | done | White Flag 70008 | the gold chest | [visibility.md](visibility.md) | medium |
 | done | Book of Forgetfulness 70037 | the boxes of the data may now list it | below | medium |
-| 2 | Fugitive's Cape 70048 | left out of the boxes until it works | the shown rank becomes 0 | large: every rule of a fight that reads the rank |
-| - | Silk Bundle 72007 to 72009 | nowhere | opens a private shop | small; nothing gives it |
+| done | Fugitive's Cape 70048 | the boxes may now list it | worn: the rank shows as neutral ([special-slots.md](special-slots.md)) | |
+| done | Silk Bundle 72007 to 72009 | nothing here gives it | opens a private shop, as 71049 (`Game:PrivateShops:MoreKeptItems`) | |
 | done | Horse Medal 50050 | a quest | handed to the Stable Boy | its double-click says who takes it |
 | - | Duel manual 70031 (no type) | monster drops | no public page says what it does | none until one does |
 
