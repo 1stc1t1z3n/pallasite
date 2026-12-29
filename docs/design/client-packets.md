@@ -109,11 +109,11 @@ its own handler takes over while it is on.
 | 113 | 0x71 | guild symbol crc | GuildSymbolRequest | Handled | Guild mark connection: the symbol, when the one the client has is another. |
 | 114 | 0x72 | script select item | ScriptSelectItem | Handled | The bag place picked in a quest dialogue (`[SELECT_ITEM]`). |
 | 115 | 0x73 | login4 | - | Closes the connection | Foreign login variant; no sender in the client. |
-| 116 | 0x74 | login5 openid | - | Skipped by size | OpenID login, not used. |
-| 201 | 0xC9 | runup matrix answer | - | Closes the connection | Matrix card of a foreign login, only after a server request. |
-| 202 | 0xCA | newcibn passpod answer | - | Skipped by size | Pass-pod answer of a foreign login. |
-| 203 | 0xCB | hs ack | - | Closes the connection | Answer to a HackShield request; the server never sends the request. |
-| 204 | 0xCC | xtrap ack | - | Closes the connection | Answer to an XTrap request; the server never sends the request. |
+| 116 | 0x74 | login5 openid | - | Skipped by size | OpenID login, 51 bytes. |
+| 201 | 0xC9 | runup matrix answer | - | Skipped by size | Matrix card of a foreign login, 7 bytes. See "Packets the client says about itself". |
+| 202 | 0xCA | newcibn passpod answer | - | Skipped by size | Pass-pod answer of a foreign login, 11 bytes. |
+| 203 | 0xCB | hs ack | - | Skipped by size | Answer to a HackShield request, 403 bytes, no sequence byte. |
+| 204 | 0xCC | xtrap ack | - | Skipped by size | Answer to an XTrap request, 129 bytes, no sequence byte. |
 | 205 | 0xCD | dragon soul refine | DragonSoulRefineRequest | Read, nothing | feature not built yet |
 | 206 | 0xCE | state checker | StateCheckPacket | Handled |  |
 | 211 | 0xD3 | sash | SashRequest | Handled | the window of the sashes: opens, places and ends |
@@ -129,6 +129,36 @@ its own handler takes over while it is on.
 
 The header 0x40 (text) was in an earlier note of `OriginalClientPackets`; the client has no packet with it, so it
 closes the connection like any unknown header.
+
+## Packets the client says about itself (S2-21)
+
+Headers 116 (0x74) and 201 to 204 (0xC9 to 0xCC) are the client's own anti-cheat and foreign-login answers. There is no
+packet 200 in the client: 0xC8 stays an unknown header.
+
+| Header | What it claims | Size read |
+|---|---|---|
+| 116 / 0x74 | An OpenID login key and the cipher key | 51 |
+| 201 / 0xC9 | The answer of a matrix card (4 characters) | 7 |
+| 202 / 0xCA | The answer of a pass-pod (8 characters) | 11 |
+| 203 / 0xCB | The answer of a HackShield check (400 bytes and a length) | 403 |
+| 204 / 0xCC | The answer of an XTrap check (128 bytes) | 129 |
+
+Decision for every one of them: **read, count, drop**. The client only answers a question the server asks first, and this
+server never asks. Anything such a packet says is written by the client, so a changed client can write it as well as
+the real one: it proves nothing about the player. What holds is the server's own checks (movement, range, rate,
+cooldowns, quantities), which do not depend on these packets. So:
+
+- the reader skips each one by its size (`OriginalClientPackets`), so the next header is found and a normal client stays
+  connected;
+- each one counts in the limits of the connection and of its header like any other packet, so a flood of them is
+  dropped and, kept up, closes the connection;
+- the content is never read, never logged and never a reason to punish anybody. The only line is a debug line with
+  the header and the size.
+
+The sizes follow the client's structs: login5 is 1 + 33 + 16 and a sequence byte; the matrix and pass-pod answers are
+a header, the text with its end byte and a sequence byte. The HackShield and XTrap answers are sent without a sequence
+byte. A size that disagrees with a real client would show as a closed connection (an unknown header after the skip); the
+checklist of a capture session (S0-02) is the place to confirm 0xCB and 0xCC, which a client sends only after a request.
 
 ## What each packet means (new in S2-18)
 
