@@ -289,7 +289,7 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
 
         // a staff member who watches: what is not on the list is refused here, also a packet added later. Read off the tick (volatile): his own
         // command changes it, and a lost permission, which may come while a packet is on its way
-        if (Phase == EPhase.GAME && Player is PlayerEntity { Invisible: true } watcher && !PassesWhileWatching(packet))
+        if (Phase == EPhase.GAME && Player is PlayerEntity { Invisible: true } watcher && !PassesWhileWatching(packet, watcher.WarWatching))
         {
             await watcher.RunOnTheTickAsync(() =>
             {
@@ -336,8 +336,11 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
     /// The packets of a staff member who watches (docs/design/visibility.md): he looks, walks, whispers, types commands and uses his storage and
     /// inventory windows. The player commands of the chat are refused after this, where the command is read
     /// </summary>
-    internal static bool PassesWhileWatching(IPacketSerializable packet) => packet switch
+    internal static bool PassesWhileWatching(IPacketSerializable packet, bool war = false) => packet switch
     {
+        // one who watches a war talks to the others who watch it, and handles no item and no storage
+        ChatIncoming chat when war => chat.MessageType is ChatMessageType.NORMAL or ChatMessageType.SHOUT,
+        ItemMove or SafeboxCheckin or SafeboxCheckout or SafeboxItemMove or MallCheckout when war => false,
         ChatIncoming chat => chat.MessageType == ChatMessageType.NORMAL && chat.Message.StartsWith('/'),
         Pong or GcHandshake or API.Packets.Version or HackCheck => true,
         CharacterMove or CharacterPosition => true,

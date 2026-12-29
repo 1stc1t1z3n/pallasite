@@ -121,6 +121,24 @@ public static partial class Texts
             "Já não há guerra onde entrar.",
             "There is no war to enter any more.");
 
+        public static readonly Text WatchButton = new("war.watch-button", "Assistir a uma guerra", "Watch a war");
+
+        public static readonly Text WatchQuestion = new("war.watch-question",
+            "A que guerra queres assistir?",
+            "Which war do you want to watch?");
+
+        public static readonly Text NoneToWatch = new("war.watch-none",
+            "Não há nenhuma guerra a que assistir.",
+            "There is no war to watch.");
+
+        public static readonly Text WatchFull = new("war.watch-full",
+            "Já não há lugar para mais ninguém a assistir a essa guerra.",
+            "There is no room for anybody else to watch that war.");
+
+        public static readonly Text Watching = new("war.watching",
+            "Estás a assistir à guerra: não podes fazer isso.",
+            "You are watching the war: you cannot do that.");
+
         public static readonly Text NobodyThere = new("war.nobody-there",
             "A tua Guild não tem ninguém no campo de guerra: a guerra acaba dentro de 1 minuto se ninguém entrar.",
             "Your guild has nobody on the war grounds: the war ends in 1 minute unless somebody comes in.");
@@ -156,6 +174,10 @@ public static partial class Texts
         public static readonly Text NotReady = new("war.not-ready",
             "As guerras ainda não estão disponíveis. Tenta outra vez dentro de instantes.",
             "The wars are not available yet. Try again in a moment.");
+
+        public static readonly Text WatchWait = new("war.watch-wait",
+            "Aguarda um momento antes de voltares a assistir a uma guerra.",
+            "Wait a moment before you watch a war again.");
 
         public static readonly Text TooFast = new("war.too-fast",
             "Aguarda um momento antes do próximo comando de guerra.",

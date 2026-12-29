@@ -397,6 +397,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     public void Enter(IPlayerEntity player)
     {
         GuildWarBook.SendList([player], _book.Running.Select(x => (x.A, x.B)), end: false);
+        if (player is PlayerEntity { WarWatching: true, CopyPlace.Map: var watched } watcher) CameToWatch(watcher, watched);
         if (player.Player.GuildId is not { } mine) return;
         foreach (var war in _book.Wars.Where(w => w.Open && w.Has(mine)))
         {
@@ -404,30 +405,117 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
             if (war.Status != GuildWarStatus.OnWar) continue;
             player.Connection.Send(new GuildWarPoint { Gaining = mine, Other = war.Other(mine), Points = war.ScoreOf(mine) });
             player.Connection.Send(new GuildWarPoint { Gaining = war.Other(mine), Other = mine, Points = war.ScoreOf(war.Other(mine)) });
-            if (player is PlayerEntity { CopyPlace.Map: var map } arrived && ReferenceEquals(map, war.Copy)) CameOntoMap(war, arrived, mine);
+            if (player is PlayerEntity { WarWatching: false, CopyPlace.Map: var map } arrived && ReferenceEquals(map, war.Copy)) CameOntoMap(war, arrived, mine);
         }
     }
 
-    // the one who comes in is always told; the others only when a number changed. Watchers: none until they can watch (WM-6), so a
-    // leaving changes no number and says nothing
+    // the one who comes in is always told; the others only when a number changed
     private static void CameOntoMap(War war, PlayerEntity arrived, uint guild)
     {
         var changed = (guild == war.A ? war.CameA : war.CameB).Add(arrived.Player.Id);
-        var watchers = WarMapCounts.Watchers(0);
-        var sides = WarMapCounts.Sides(war.A, war.CameA.Count, war.B, war.CameB.Count, 0);
-        Say(arrived);
-        if (!changed) return;
-        foreach (var entity in war.Copy!.Entities)
+        SayNumbers(war, arrived, changed);
+    }
+
+    // one who watches is told the war's state and both scores, and counts as a watcher, not as one of a side. A member of a side has both as a
+    // member (Enter): a second notice would be a second, mirrored war for his client
+    private void CameToWatch(PlayerEntity watcher, World.Map copy)
+    {
+        if (_book.Wars.Find(w => w.Copy == copy) is not { Status: GuildWarStatus.OnWar } war) return;
+        watcher.Connection.Send(new GuildName { Id = war.A, Name = war.NameA });
+        watcher.Connection.Send(new GuildName { Id = war.B, Name = war.NameB });
+        if (watcher.Player.GuildId is not { } mine || !war.Has(mine))
         {
-            // one of an earlier visit who is on its way out is no longer him
-            if (entity is PlayerEntity other && other.Player.Id != arrived.Player.Id) Say(other);
+            watcher.Connection.Send(new GuildWarState { Guild = war.A, Enemy = war.B, Type = war.Type, Phase = GuildWarPhase.OnWar });
+            watcher.Connection.Send(new GuildWarPoint { Gaining = war.A, Other = war.B, Points = war.ScoreA });
+            watcher.Connection.Send(new GuildWarPoint { Gaining = war.B, Other = war.A, Points = war.ScoreB });
         }
+
+        SayNumbers(war, watcher, changed: true);
+    }
+
+    /// <summary>One who watched leaves the world: the others on the map hear the new number of watchers</summary>
+    internal void WatcherLeft(PlayerEntity watcher)
+    {
+        if (_book.Wars.Find(w => w.Copy is not null && w.Copy == watcher.SpawnedOn) is { } war) SayNumbers(war, watcher, changed: true, gone: true);
+    }
+
+    // the watchers are those on the map now who watch: a hidden member of the staff is not one, so the number tells nothing of him
+    private static void SayNumbers(War war, PlayerEntity who, bool changed, bool gone = false)
+    {
+        var others = war.Copy!.Entities.OfType<PlayerEntity>().Where(x => x.Player.Id != who.Player.Id).ToList(); // one of an earlier visit who is on his way out is no longer him
+        var count = others.Count(x => x.WarWatching) + (who.WarWatching && !gone ? 1 : 0);
+        var watchers = WarMapCounts.Watchers(count);
+        var sides = WarMapCounts.Sides(war.A, war.CameA.Count, war.B, war.CameB.Count, count);
+        if (!gone) Say(who);
+        if (changed) others.ForEach(Say);
 
         void Say(PlayerEntity to)
         {
             to.SendChatCommand(watchers);
             to.SendChatCommand(sides);
         }
+    }
+
+    // a short wait between two entries of one character (docs/design/guild-war-maps.md, section 6)
+    private static readonly TimeSpan WatchAgain = TimeSpan.FromSeconds(10);
+    private readonly Dictionary<uint, DateTime> _watchAgainAt = [];
+
+    /// <summary>The arena and flag wars that have started and can be watched here: their copy is on this process</summary>
+    internal List<War> Watchable() => _book.Wars.Where(w => w is { Status: GuildWarStatus.OnWar, Over: false, Copy.Closing: false }).ToList();
+
+    /// <summary>To watch a war from the Battle Bailiff: onto the war's copy, unseen, and back here when he leaves. On the tick</summary>
+    internal void Watch(PlayerEntity player, uint warId)
+    {
+        if (_book.Wars.Find(w => w.Id == warId) is not { Status: GuildWarStatus.OnWar, Over: false, Copy: { Closing: false } copy } || _world is not World.World world)
+        {
+            player.SendText(Texts.War.JoinClosed);
+            return;
+        }
+
+        if (player.InDuel)
+        {
+            player.SendText(Texts.Refusal.Duel);
+            return;
+        }
+
+        if (player.WhyNot(Activity.Dungeon) is { } why)
+        {
+            if (why.Text is { } text) player.SendText(text);
+            return;
+        }
+
+        if (player.FightSecondsLeft is > 0 and var fight)
+        {
+            player.SendText(Texts.Travel.InAFight, fight);
+            return;
+        }
+
+        if (world.WatcherPlaces(copy) >= _book.Options.WarMaxWatchers)
+        {
+            player.SendText(Texts.War.WatchFull);
+            return;
+        }
+
+        if (_watchAgainAt.TryGetValue(player.Player.Id, out var again) && again > _book.Now)
+        {
+            player.SendText(Texts.War.WatchWait);
+            return;
+        }
+
+        // the watchers' place, in metres of the map (docs/design/guild-war-maps.md)
+        var entry = ((int)copy.Position.X + 14100, (int)copy.Position.Y + 11700);
+        if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is not { } place)
+        {
+            player.SendText(Texts.War.JoinClosed);
+            return;
+        }
+
+        place.Watching = true;
+        player.LeaveHisParty();
+        player.EndGuildEffects(); // he takes no part
+        player.EnterCopy(entry.Item1, entry.Item2);
+        if (player.WarpTo is null) world.RemovePlace(player.Player.Id); // the warp was refused: he stays
+        else _watchAgainAt[player.Player.Id] = _book.Now + WatchAgain;
     }
 
     // ---- what the parts do ------------------------------------------------------------------------------------

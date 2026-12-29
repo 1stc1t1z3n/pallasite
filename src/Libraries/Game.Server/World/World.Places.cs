@@ -143,6 +143,9 @@ public partial class World
         return place;
     }
 
+    /// <summary>Those who have a place on this copy to watch, on their way in too</summary>
+    internal int WatcherPlaces(Map copy) => _places.Values.Count(p => p.Watching && p.Map == copy);
+
     /// <summary>Takes the place of a character away. The entity that holds it keeps writing the exit until it leaves the world</summary>
     internal bool RemovePlace(uint characterId)
     {

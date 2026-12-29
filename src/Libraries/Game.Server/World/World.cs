@@ -729,6 +729,8 @@ public partial class World : IWorld
             return;
         }
 
+        if (place is { Watching: true }) (e as PlayerEntity)?.ArriveToWatchWar();
+
         var player = e as IPlayerEntity;
         if (player is PlayerEntity { LeftTheGame: true })
         {

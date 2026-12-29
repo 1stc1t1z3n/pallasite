@@ -194,7 +194,7 @@ internal sealed partial class MarriageService
         {
             if (wedding.First == asker.Player.Id || wedding.Second == asker.Player.Id || wedding.Copy.Closing || wedding.CloseAt is not null) continue;
             if (world.GetPlayerByPid(wedding.First) is { } first && world.GetPlayerByPid(wedding.Second) is { } second &&
-                !first.IsHiddenFrom(asker) && !second.IsHiddenFrom(asker)) list.Add((wedding, $"{first.Name} & {second.Name}"));
+                (first is PlayerEntity { WarWatching: true } || !first.IsHiddenFrom(asker)) && (second is PlayerEntity { WarWatching: true } || !second.IsHiddenFrom(asker))) list.Add((wedding, $"{first.Name} & {second.Name}"));
         }
 
         return list;

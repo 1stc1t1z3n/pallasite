@@ -17,7 +17,7 @@ public class ViewEquipCommand(IWorld world) : ICommandHandler<ViewEquipOptions>
     {
         var target = world.GetPlayer(context.Arguments.Target) ?? (uint.TryParse(context.Arguments.Target, out var vid) ? world.GetPlayerById(vid) : null);
         // one who watches and is above him is nobody, with the same answer
-        if (target is null || (target is PlayerEntity { Invisible: true } && target.IsHiddenFrom(context.Player)))
+        if (target is null || (target is PlayerEntity { StaffWatching: true } && target.IsHiddenFrom(context.Player)))
         {
             context.Player.SendText(Texts.Gm.TargetNotFound);
             return Task.CompletedTask;

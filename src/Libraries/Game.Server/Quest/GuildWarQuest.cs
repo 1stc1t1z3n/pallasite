@@ -1,4 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pallasite.API.Core.Models;
+using Pallasite.Game.Extensions;
 using Pallasite.API.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -13,8 +16,34 @@ internal sealed class GuildWarQuest(QuestState state, IPlayerEntity player) : Qu
 {
     internal const string Id = "guild_war";
 
+    // the Battle Bailiff of each kingdom: whoever asks him may watch a war that has started
     public override void Init()
     {
+        var options = (Player as PlayerEntity)?.Services.GetService<IOptions<GameOptions>>()?.Value.Guild;
+        if (options is not { WarMapsEnabled: true }) return;
+        foreach (var npc in options.WarWatchNpcs) RegisterNpcClickEvent("GuildWarWatch", npc, BailiffAsync, label: Texts.War.WatchButton);
+    }
+
+    private const int WarsListed = 8; // ponytail: one window, no pages; page it if a realm runs more wars at once
+
+    private async Task BailiffAsync(IPlayerEntity player, uint npcVid)
+    {
+        if (player is not PlayerEntity asker) return;
+        var manager = asker.Services.GetRequiredService<GuildWars.GuildWarManager>();
+        var wars = manager.Watchable().Take(WarsListed).ToList();
+        if (wars.Count == 0)
+        {
+            Text(Texts.War.NoneToWatch.Format(Player.Language));
+            Done();
+            return;
+        }
+
+        Text(Texts.War.WatchQuestion.Format(Player.Language));
+        // the no is last: closing the window answers with it
+        var chosen = await ChoiceAsync(false, [.. wars.Select(w => $"{w.NameA} - {w.NameB}"), Say(Texts.War.JoinNo)]);
+        Done(true);
+        // asked again after the answer: he may have walked off, or been moved, while the window was open
+        if (chosen < wars.Count && asker.Map?.GetEntity(npcVid) is { } bailiff && asker.IsNear(bailiff)) manager.Watch(asker, wars[chosen].Id);
     }
 
     private GuildWars.IGuildWarRules? Wars => (Player as PlayerEntity)?.Duels.Wars;
