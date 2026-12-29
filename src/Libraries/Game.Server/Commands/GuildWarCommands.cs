@@ -39,6 +39,14 @@ internal sealed class WarLeaveCommand : ICommandHandler
     }
 }
 
+/// <summary>A second name of <c>/war_leave</c>: the client's own exit button sends it</summary>
+[Command("observer_exit", "Stops watching a guild war")]
+[CommandNoPermission]
+internal sealed class ObserverExitCommand : ICommandHandler
+{
+    public Task ExecuteAsync(CommandContext context) => new WarLeaveCommand().ExecuteAsync(context);
+}
+
 /// <summary>The decline button of the question: <c>/nowar name</c></summary>
 [Command("nowar", "Refuses a guild war: /nowar guild")]
 [CommandNoPermission]

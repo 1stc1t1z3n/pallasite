@@ -811,6 +811,14 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await HearsAsync(ana, "ObserverCount 1", ct);
         await HearsAsync(ana, one, ct);
 
+        // his client is told once that it watches, before the state; a fighter's never
+        static bool Mode(object packet) => packet is ChatOutcoming { MessageType: Pallasite.API.Game.Types.ChatMessageType.COMMAND } line &&
+                                                        line.Message.StartsWith("ObserverMode", StringComparison.Ordinal);
+        await ben.SyncAsync(ct);
+        var told = ben.PacketLog.Where(e => !e.Sent).Select(e => e.Packet).ToList();
+        told.Where(Mode).Should().ContainSingle().Which.Should().BeOfType<ChatOutcoming>().Which.Message.Should().Be("ObserverMode 1");
+        told.FindIndex(Mode).Should().BeLessThan(told.FindIndex(p => p is GuildWarState { Phase: GuildWarPhase.OnWar }));
+
         // nobody sees him, nobody hurts him, and his own blow is refused
         var life = 0L;
         await Server.OnTheTickAsync(() =>
@@ -854,6 +862,11 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await ben.ChatAsync("/war_leave", ct);
         await Server.FollowWarpAsync("Watch3", ben, "Watch3", ct);
         await HearsAsync(ana, "ObserverCount 0", ct);
+
+        // neither the fighter nor the staff member who watched was ever told so
+        await ana.SyncAsync(ct);
+        ana.PacketLog.Where(e => !e.Sent).Select(e => (object)e.Packet).Where(Mode).Should().BeEmpty();
+        cris.PacketLog.Where(e => !e.Sent).Select(e => (object)e.Packet).Where(Mode).Should().BeEmpty();
         await Server.OnTheTickAsync(() =>
         {
             var back = (PlayerEntity)Server.Player("Watch3");
@@ -886,6 +899,22 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         At(back).Should().Be(from);
         back.IsHiddenFrom(Server.Player(seenBy)).Should().BeFalse();
         back.WhyNot(Activity.Trade).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TheClientsExitButton_TakesAWatcherBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Exit1", "Exit2", "ExitA", "ExitB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Exit3", "Exit3", ct);
+        await using var ___ = ben;
+        var from = await WatchAsync(ben, "Exit3", war, ct);
+
+        await ben.ChatAsync("/observer_exit", ct);
+        await Server.FollowWarpAsync("Exit3", ben, "Exit3", ct);
+        await Server.OnTheTickAsync(() => IsBack("Exit3", from, "Exit1"));
     }
 
     [Fact]
