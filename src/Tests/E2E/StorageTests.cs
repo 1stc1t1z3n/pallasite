@@ -47,7 +47,7 @@ public sealed class StorageTests(TestServer server) : IClassFixture<TestServer>
 
         // logs out
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("CofreA") is null),
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("CofreA") is null,
             "CofreA left the world", ct);
 
         // second character: sees it, takes it out

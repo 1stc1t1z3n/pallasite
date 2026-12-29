@@ -145,7 +145,7 @@ public sealed class EnterGameTests
         var (again, _) = await server.EnterGameAsync("entrada", "Entrada", ct);
         await using var __ = again;
         var back = (PlayerEntity)server.Player("Entrada");
-        await TestServer.WaitUntilAsync(() => Task.FromResult(back.Map is not null), "the player is on the map", ct);
+        await server.WaitOnTheTickAsync(() => back.Map is not null, "the player is on the map", ct);
         await server.OnTheTickAsync(() => (back.PositionX, back.PositionY).Should().Be((x, y)));
     }
 

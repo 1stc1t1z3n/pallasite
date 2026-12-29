@@ -84,7 +84,7 @@ public sealed class HorseFirstTests
 
         public Task AnswerAsync(byte answer) => bot.AnswerQuestAsync(answer, ct);
 
-        public Task WaitAsync(string state) => TestServer.WaitUntilAsync(() => Task.FromResult(Quest.State.Name == state), $"the quest is in '{state}', it is in '{Quest.State.Name}'", ct);
+        public Task WaitAsync(string state) => server.WaitOnTheTickAsync(() => Quest.State.Name == state, $"the quest is in '{state}', it is in '{Quest.State.Name}'", ct);
 
         public Task<ChatOutcoming> SaidAsync(string text) => bot.WaitForAsync<ChatOutcoming>(m => m.Message == text, Timeout, ct);
 
@@ -198,7 +198,7 @@ public sealed class HorseFirstTests
                 dog.Dead.Should().BeFalse();
             });
             await TestServer.KillAsync(lastBot, last, dog, ct, (int)dog.Proto.Hp - 1);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Dead), "the dog falls", ct);
+            await server.WaitOnTheTickAsync(() => dog.Dead, "the dog falls", ct);
         }
 
         await SharedAsync(stranger, s.Bot, s.P);
@@ -374,7 +374,7 @@ public sealed class HorseFirstTests
                 foreach (var (flag, value) in flags) s.Quest.State.SetFlag(flag, value);
             });
             await s.DisposeAsync();
-            await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("First9") is null), "he left", ct);
+            await server.WaitOnTheTickAsync(() => server.World.GetPlayer("First9") is null, "he left", ct);
             s = await EnterAsync(server, "First9", ct);
         }
 

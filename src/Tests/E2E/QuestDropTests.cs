@@ -89,7 +89,7 @@ public sealed class QuestDropTests
         Assert.False(await DropsAsync(server, bot, ct), "without the step it never drops");
 
         await bot.SendAsync(new ClickNpc { Vid = smith.Vid }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering")), "the step", ct);
+        await server.WaitOnTheTickAsync(() => player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering"), "the step", ct);
         Assert.True(await DropsAsync(server, bot, ct), "with the step, at 100 %, it always drops");
 
         await server.OnTheTickAsync(() => player.Bag.TryPlaceFirstFree(new ItemInstance { ItemId = TestServer.QuestClaw, Count = 2, IsKey = true }));
@@ -113,7 +113,7 @@ public sealed class QuestDropTests
         var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, Smith);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, HeadlessClient.DefaultTimeout, ct);
         await bot.SendAsync(new ClickNpc { Vid = smith.Vid }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering")), "the step", ct);
+        await server.WaitOnTheTickAsync(() => player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering"), "the step", ct);
 
         Assert.True(await DropsAsync(server, bot, ct, kind: 171), "the dog of the second kind drops what the quest asks of the first");
     }

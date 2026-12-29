@@ -64,7 +64,7 @@ public sealed class LogoutWaitTests
         await bot.ChatAsync("/logout", ct);
 
         await bot.WaitForAsync<GcPhase>(p => p.Phase == EPhase.UNKNOWN, Timeout, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(Gone(server, "Fecho")), "gone", ct);
+        await server.WaitOnTheTickAsync(() => Gone(server, "Fecho"), "gone", ct);
     }
 
     [Fact]

@@ -62,7 +62,7 @@ public sealed class ExperienceFishTests
         (await GainAsync(server, player)).Should().Be(plain * 2, "death takes neither");
 
         await bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Peixe") is null), "saved and gone", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Peixe") is null, "saved and gone", ct);
         var (again, _) = await server.EnterGameAsync("peixe", "Peixe", ct);
         await using var __ = again;
         (await GainAsync(server, (PlayerEntity)server.Player("Peixe"))).Should().Be(plain * 2);

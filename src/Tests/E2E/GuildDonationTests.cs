@@ -193,7 +193,7 @@ public sealed class GuildDonationTests
         await old.Closing.WaitAsync(TestServer.ConditionTimeout, ct);
         await second.CreateOrSelectCharacterAsync("Doador6", EPlayerClassGendered.SURA_MALE, ct);
         await second.EnterGameAsync(ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Doador6") is not null), "back in the world", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Doador6") is not null, "back in the world", ct);
         var current = server.Player("Doador6");
         current.Player.Experience.Should().Be(refused ? 250u : 50u, "the new session reads what the one write left");
         var connection = (Connection)current.Connection;

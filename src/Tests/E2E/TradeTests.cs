@@ -102,8 +102,8 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         // what the database has: both log out and back in
         await a.DisposeAsync();
         await b.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Troca1") is null &&
-                                                              server.World.GetPlayer("Troca2") is null),
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Troca1") is null &&
+                                                              server.World.GetPlayer("Troca2") is null,
             "both left the world", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (a2, pa2) = await EnterAsync("Troca1", ct);
@@ -314,7 +314,7 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         await a.WaitForAsync<ChatOutcoming>(c => c.Message == refusal, Timeout, ct);
         await server.OnTheTickAsync(() => (pa.Trade, pb.Trade).Should().Be((null, null)));
         await quick.OnTheTickAsync(() => { if (!dog.Dead) dog.Die(); });
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!pa.InFight(3) && !pb.InFight(3)), "the wait is over", ct);
+        await server.WaitOnTheTickAsync(() => !pa.InFight(3) && !pb.InFight(3), "the wait is over", ct);
         await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = pb.Vid }, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start && r.Arg1 == pb.Vid, Timeout, ct);
     }

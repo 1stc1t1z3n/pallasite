@@ -106,7 +106,7 @@ public sealed class TwoPathsQuestTests
         await s.Bot.AnswerQuestAsync(0, ct);
         var changed = await s.Bot.WaitForAsync<ChangeSkillGroup>(null, Timeout, ct);
         changed.SkillGroup.Should().Be(ESkillGroup.BRANCH_A);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "skill"), "the path was chosen", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "skill", "the path was chosen", ct);
 
         // a point in a skill
         await server.OnTheTickAsync(() =>
@@ -114,7 +114,7 @@ public sealed class TwoPathsQuestTests
             s.Player.SetPoint(EPoint.SKILL, 3);
             s.Player.Skills.SkillUp(ESkill.FINGER_STRIKE);
         });
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the skill moved the step", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "hunt", "the skill moved the step", ct);
 
         // a called wolf does not count; 14 do not pay; the 15th does
         await KillWolvesAsync(server, s, 1, called: true, ct);
@@ -161,7 +161,7 @@ public sealed class TwoPathsQuestTests
         var s = await EnterAsync(server, ct);
         await using var _ = s.Bot;
         await s.Bot.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.NoticesAsked), "the ask", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => s.Player.NoticesAsked, "the ask", Timeout, ct);
 
         await s.Bot.ChatAsync("/skillgroup 1", ct);
         await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Commands.SkillGroupNotOffered.Format(Language.Pt), Timeout, ct);
@@ -174,16 +174,16 @@ public sealed class TwoPathsQuestTests
         s.Player.Player.SkillGroup.Should().Be(ESkillGroup.UNKNOWN, "the window asks: the dialog set nothing");
 
         await s.Bot.ChatAsync("/skillgroup 1", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.Player.SkillGroup == ESkillGroup.BRANCH_A), "the path", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => s.Player.Player.SkillGroup == ESkillGroup.BRANCH_A, "the path", Timeout, ct);
         // the step begins at the choice itself, not at the next talk: a point spent now counts
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "skill"), "the quest stepped on with the path", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "skill", "the quest stepped on with the path", Timeout, ct);
         await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message.Contains("janela das habilidades", StringComparison.Ordinal), Timeout, ct);
         await server.OnTheTickAsync(() =>
         {
             s.Player.SetPoint(EPoint.SKILL, 3);
             s.Player.Skills.SkillUp(ESkill.FINGER_STRIKE);
         });
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the point counted", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "hunt", "the point counted", Timeout, ct);
         await s.Bot.ChatAsync("/skillgroup 2", ct);
         await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Commands.SkillGroupChosen.Format(Language.Pt), Timeout, ct);
         s.Player.Player.SkillGroup.Should().Be(ESkillGroup.BRANCH_A, "once");
@@ -200,7 +200,7 @@ public sealed class TwoPathsQuestTests
         var s = await EnterAsync(server, ct);
         await using var _ = s.Bot;
         await s.Bot.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.NoticesAsked), "the ask", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => s.Player.NoticesAsked, "the ask", Timeout, ct);
         var opened = s.Bot.WaitForAsync<Notice>(n => n.Kind == Notice.KindSkillPathOpen, Timeout, ct);
         await TalkAsync(s, "Capitão", ct); // the offer
         await s.Bot.AnswerQuestAsync(0, ct); // accepted: the choice comes at once
@@ -252,7 +252,7 @@ public sealed class TwoPathsQuestTests
         await ToTheConfirmationAsync(s, 0, ct);
         await s.Bot.AnswerQuestAsync(0, ct);
         (await s.Bot.WaitForAsync<ChangeSkillGroup>(null, Timeout, ct)).SkillGroup.Should().Be(ESkillGroup.BRANCH_A);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "skill"), "the step", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "skill", "the step", ct);
     }
 
     [Fact]
@@ -367,7 +367,7 @@ public sealed class TwoPathsQuestTests
 
         await TalkAsync(s, "Capitão", ct);
         await s.Bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the point counted", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "hunt", "the point counted", Timeout, ct);
     }
 
     [Fact]
@@ -386,7 +386,7 @@ public sealed class TwoPathsQuestTests
         });
         await TalkAsync(s, "Capitão", ct);
         await s.Bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the point counted", Timeout, ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "hunt", "the point counted", Timeout, ct);
         var told = new List<string>();
         try
         {

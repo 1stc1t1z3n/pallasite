@@ -156,7 +156,7 @@ public sealed class PartyRequestTests(TestServer server) : IClassFixture<TestSer
             await leader.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {pa.Vid}", Timeout, ct);
         }
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Saiu") is null), "he left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Saiu") is null, "he left", ct);
         var (again, back) = await EnterAsync("Saiu", ct);
         await using var ___ = again;
 

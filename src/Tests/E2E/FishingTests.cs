@@ -80,7 +80,7 @@ public sealed class FishingTests
         var rod = await server.GiveItemAsync(player, TestServer.FishingRod1);
         var bait = await server.GiveItemAsync(player, TestServer.FishingBait, i => i.Count = 3);
         await bot.SendAsync(new ItemUse { Window = rod.Window, Position = (ushort)rod.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Weapon is { } w && w.ItemId == TestServer.FishingRod1), "the rod is worn", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.Weapon is { } w && w.ItemId == TestServer.FishingRod1, "the rod is worn", ct);
         var worn = player.Inventory.EquipmentWindow.Weapon!;
         return (server, bot, player, worn, bait);
     }
@@ -91,8 +91,8 @@ public sealed class FishingTests
 
     internal static Task CastAsync(HeadlessClient bot, CancellationToken ct, byte rotation = 0) => bot.SendAsync(new FishingAction { Rotation = rotation }, ct);
 
-    internal static Task WaitForBaitAsync(PlayerEntity player, int strength, CancellationToken ct) =>
-        TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.BaitSocket] == strength), $"bait strength {strength}", ct);
+    internal static Task WaitForBaitAsync(TestServer server, PlayerEntity player, int strength, CancellationToken ct) =>
+        server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.BaitSocket] == strength, $"bait strength {strength}", ct);
 
     [Fact]
     public async Task ARodWithBait_CastAtWater_BitesAndAPullInTimeCatchesAFishAsync()
@@ -102,7 +102,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         bait.Count.Should().Be(2);
 
         await CastAsync(bot, ct);
@@ -141,7 +141,7 @@ public sealed class FishingTests
         });
 
         await DoubleClickAsync(bot, rod, ct); // takes it off
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Weapon is null), "the rod is off", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.Weapon is null, "the rod is off", ct);
         var needsRod = SaidAsync(bot, Pallasite.Game.Texts.Angling.BaitNeedsRod, ct);
         await DoubleClickAsync(bot, bait, ct);
         await needsRod;
@@ -174,7 +174,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Start, Wait, ct);
         await CastAsync(bot, ct);
@@ -193,7 +193,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.React, Wait, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Fail && n.Info == player.Vid, Wait, ct);
@@ -210,7 +210,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct, rotation: 36); // 180 degrees: away from the water
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Angling.NoWater.Format(Language.Pt), Wait, ct);
 
@@ -226,7 +226,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Angling.NoFish.Format(Language.Pt), Wait, ct);
 
@@ -242,7 +242,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Start, Wait, ct);
         await server.OnTheTickAsync(() => player.PositionX += 300);
@@ -260,7 +260,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Map is not null), "the dog is on the map", ct);
+        await server.WaitOnTheTickAsync(() => dog.Map is not null, "the dog is on the map", ct);
         var before = dog.Health;
         for (var i = 0; i < 3; i++) await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
         await bot.SyncAsync(ct);
@@ -276,7 +276,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Angling.NoFish.Format(Language.Pt), Wait, ct);
         await bot.SyncAsync(ct);
@@ -372,7 +372,7 @@ public sealed class FishingTests
         await using var _ = server;
         var accountId = player.Player.AccountId;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.React, Wait, ct);
         await CastAsync(bot, ct);
@@ -403,7 +403,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Start, Wait, ct);
         await CastAsync(bot, ct); // the pull
@@ -442,7 +442,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Start, Wait, ct);
         await server.OnTheTickAsync(() => player.Health -= 1);
@@ -460,7 +460,7 @@ public sealed class FishingTests
         await using var _ = server;
         await using var __ = bot;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Start, Wait, ct);
         await server.OnTheTickAsync(() =>
@@ -485,7 +485,7 @@ public sealed class FishingTests
         await using var _ = server;
         var accountId = player.Player.AccountId;
         await UseBaitAsync(bot, bait, rod, ct);
-        await WaitForBaitAsync(player, 10, ct);
+        await WaitForBaitAsync(server, player, 10, ct);
         await CastAsync(bot, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.React, Wait, ct);
         // in one tick: the rod goes to the bag, and the pull comes right after

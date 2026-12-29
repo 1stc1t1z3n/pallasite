@@ -249,12 +249,12 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         proto.AiFlag |= EAiFlags.AGGRESSIVE;
         proto.AggressiveSight = 2000;
         var dog = server.SpawnMonster(TestServer.WildDog, pa.PositionX + 300, pa.PositionY);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target is not null), "the dog takes a target", ct);
+        await server.WaitOnTheTickAsync(() => dog.Target is not null, "the dog takes a target", ct);
         await server.OnTheTickAsync(() => dog.Target = pa);
         var counted = ((Pallasite.Game.World.Map)pa.Map!).PlayerCount;
 
         await WatchAsync(a, pa, b, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != pa), "the dog lets him go", ct);
+        await server.WaitOnTheTickAsync(() => dog.Target != pa, "the dog lets him go", ct);
         var health = pa.Health;
         await server.OnTheTickAsync(() =>
         {

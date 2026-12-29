@@ -48,7 +48,7 @@ public sealed class SingleSessionTests
         var accountId = (await SavedAsync(server, character.Id)).AccountId;
         var old = ConnectionOf(server, accountId);
         // the client gets the LOADING phase before the server has loaded the player
-        await TestServer.WaitUntilAsync(() => Task.FromResult(old.Player is not null), "the player was loaded", ct);
+        await server.WaitOnTheTickAsync(() => old.Player is not null, "the player was loaded", ct);
         await server.Services.GetRequiredService<ICacheManager>().Shared.DelAsync($"account:token:{accountId}");
 
         // the new session earns gold and leaves
@@ -116,7 +116,7 @@ public sealed class SingleSessionTests
         await bot.CreateOrSelectCharacterAsync("Carrega", EPlayerClassGendered.SURA_MALE, ct);
         var old = ConnectionOf(server, (await SavedAsync(server, character.Id)).AccountId);
         // the client gets the LOADING phase before the server has loaded the player
-        await TestServer.WaitUntilAsync(() => Task.FromResult(old.Player is not null), "the player was loaded", ct);
+        await server.WaitOnTheTickAsync(() => old.Player is not null, "the player was loaded", ct);
         var player = (PlayerEntity)old.Player!;
 
         var saved = (await SavedAsync(server, character.Id)).Gold;

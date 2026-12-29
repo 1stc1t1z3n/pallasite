@@ -247,12 +247,12 @@ public sealed class EmotionTests(TestServer server) : IClassFixture<TestServer>
         await BesideAsync(pa, pb);
         await server.OnTheTickAsync(() => pb.GiveHorse(11));
         await server.OnTheTickAsync(() => pb.GetOnHorse(anywhere: true));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(pb.MountVnum != 0), "Nao2 is in the saddle", ct);
+        await server.WaitOnTheTickAsync(() => pb.MountVnum != 0, "Nao2 is in the saddle", ct);
         await RefusedAsync("/slap", Texts.Emotes.OtherBusy, "Nao2");
         await BesideAsync(pb, pa);
         await server.OnTheTickAsync(() => pa.GiveHorse(11));
         await server.OnTheTickAsync(() => pa.GetOnHorse(anywhere: true));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(pa.MountVnum != 0), "Nao1 is in the saddle", ct);
+        await server.WaitOnTheTickAsync(() => pa.MountVnum != 0, "Nao1 is in the saddle", ct);
         await RefusedAsync("/slap", Texts.Horse.NotInTheSaddle);
 
         await b.SyncAsync(ct);

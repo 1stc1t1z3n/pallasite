@@ -121,7 +121,7 @@ public sealed class PrivateShopPlaceTests
 
         var worn = player.Inventory.EquipmentWindow.Body!.Position; // the armour off again: the shop opens here
         await bot.SendAsync(new ItemUse { Window = WindowType.INVENTORY, Position = (ushort)worn }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Body is null), "the armour taken off", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.Body is null, "the armour taken off", ct);
         await OpenAsync(bot, sword, ct);
         await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign == "Loja", Timeout, ct);
     }

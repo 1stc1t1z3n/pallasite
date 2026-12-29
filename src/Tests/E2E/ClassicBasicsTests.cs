@@ -127,7 +127,7 @@ public sealed class ClassicBasicsTests
         await AskAsync(bot, keeper, ct); // cannot pay: refused for the fee
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Storage.IsActive), "the window closed", ct);
+        await server.WaitOnTheTickAsync(() => !player.Storage.IsActive, "the window closed", ct);
         await Task.Delay(300, ct); // the lock of the account is let go in the background
 
         await AskAsync(bot, keeper, ct); // at once again: no wait, because nothing was opened
@@ -169,7 +169,7 @@ public sealed class ClassicBasicsTests
         await server.OnTheTickAsync(() => server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20));
 
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("PotionsCl") is null), "left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("PotionsCl") is null, "left", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (again, _) = await server.EnterGameAsync("potionscl", "PotionsCl", ct);
         await using var _ = again;
@@ -190,7 +190,7 @@ public sealed class ClassicBasicsTests
         var (first, _) = await server.EnterGameAsync("ligadocl", "LigadoCl", ct);
         await server.GiveItemAsync(server.Player("LigadoCl"), TestServer.NewcomerPotion);
         await first.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("LigadoCl") is null), "left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("LigadoCl") is null, "left", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (bot, _) = await server.EnterGameAsync("ligadocl", "LigadoCl", ct);
         await using var _ = bot;
@@ -441,7 +441,7 @@ public sealed class ClassicBasicsTests
 
         // a death left alone: in the town by himself
         await server.OnTheTickAsync(() => player.Die());
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Dead), "up in town by himself", ct);
+        await server.WaitOnTheTickAsync(() => !player.Dead, "up in town by himself", ct);
     }
 
     /// <summary>A storage that holds items and has no settings row (its password never changed nor failed) is in use: it opens with no charge and gets its row</summary>
