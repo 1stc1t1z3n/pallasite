@@ -521,14 +521,6 @@ public sealed class TestServer : IAsyncLifetime
                 // of another test class): try again with other ports
                 await DiscardFailedHostAsync(cts.Token);
             }
-            catch (FatalLoadException e) when (_keptCache is not null && (e.Message.Contains("holds the map", StringComparison.Ordinal) || e.Message.Contains("runs the core", StringComparison.Ordinal)))
-            {
-                // the killed server's lease on its core id (15 s) and its claim on its maps (30 s) run out by themselves: as a supervisor that
-                // starts the process again until it stays up
-                await DiscardFailedHostAsync(cts.Token);
-                await Task.Delay(TimeSpan.FromSeconds(2), cts.Token);
-                attempt--;
-            }
         }
 
         // the tick thread starts after the game server listens: a test that spawns something at once would run it on its own thread
@@ -551,7 +543,7 @@ public sealed class TestServer : IAsyncLifetime
         {
             await host.StopAsync(cancellationToken);
         }
-        catch (Exception e) when (IsAddressInUse(e) || e is SocketException || e is FatalLoadException ||
+        catch (Exception e) when (IsAddressInUse(e) || e is SocketException ||
                                   e is AggregateException { InnerExceptions: var inner } &&
                                   inner.All(x => x is SocketException))
         {
