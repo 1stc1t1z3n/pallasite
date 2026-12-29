@@ -1,0 +1,116 @@
+using System.Collections.Concurrent;
+using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Packets.Guild;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.Caching;
+using Pallasite.Caching.InMemory;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>A member's level and share of experience, as a member on another process learns them</summary>
+public sealed class GuildLevelChannelsTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    // the tests ship no guild experience table, and without one a guild takes no donation
+    private sealed class SmallTable : IGuildExperienceManager, ILoadable
+    {
+        public byte MaxLevel => 3;
+        public uint GetNeededExperience(byte level) => level switch { 1 => 300u, 2 => 500u, _ => 0u };
+        public Task LoadAsync(CancellationToken token = default) => Task.CompletedTask;
+    }
+
+    private static TestServer Channel(int channel, IRedisStore realm) => new()
+    {
+        Configuration = new Dictionary<string, string?>
+        {
+            ["Hosting:ChannelId"] = channel == 1 ? "1" : "2",
+            ["Game:Channels:0:Id"] = "1", ["Game:Channels:0:Name"] = "CH1",
+            ["Game:Channels:1:Id"] = "2", ["Game:Channels:1:Name"] = "CH2",
+        },
+        ReplaceServices = services =>
+        {
+            services.RemoveAllKeyed<IRedisStore>(CacheStoreType.SHARED);
+            services.AddKeyedSingleton<IRedisStore>(CacheStoreType.SHARED, realm);
+            services.RemoveAll<IGuildExperienceManager>();
+            services.AddSingleton<IGuildExperienceManager, SmallTable>();
+        },
+    };
+
+    [Fact]
+    public async Task ALevelAndAShare_ReachTheMembersOnAnotherProcessAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var realm = new InMemoryRedisStore();
+        await using var one = Channel(1, realm);
+        await using var two = Channel(2, realm);
+        await one.InitializeAsync();
+        await two.InitializeAsync();
+
+        // the database of the realm is one; here each server has its own, so the guild is made on both, in one order.
+        // On channel 1 stays the one who grows, on channel 2 the one who is told
+        async Task<(HeadlessClient Bot, PlayerEntity Player, uint Guild)> GuildAsync(TestServer server, string account, string stays)
+        {
+            var (a, _) = await server.EnterGameAsync(account + "a", "Nivela", ct);
+            var (b, _) = await server.EnterGameAsync(account + "b", "Nivelb", ct);
+            var (pa, pb) = ((PlayerEntity)server.Player("Nivela"), (PlayerEntity)server.Player("Nivelb"));
+            uint id;
+            using (var scope = server.Services.CreateScope())
+            {
+                var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+                id = (await guilds.CreateGuildAsync("Nivel", pa.Player.Id, ct)).Id;
+                await guilds.AddMemberAsync(id, pb.Player.Id, 3, ct);
+            }
+
+            var (bot, player, gone, goneName) = stays == "Nivela" ? (a, pa, b, "Nivelb") : (b, pb, a, "Nivela");
+            await gone.DisposeAsync();
+            await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer(goneName) is null), goneName + " left", ct);
+            await server.OnTheTickAsync(player.RefreshGuildAsync);
+            return (bot, player, id);
+        }
+
+        var (grows, grower, guild) = await GuildAsync(one, "um", "Nivelb");
+        await using var _ = grows;
+        var (told, _, there) = await GuildAsync(two, "dois", "Nivela");
+        await using var __ = told;
+        there.Should().Be(guild);
+
+        var published = new ConcurrentQueue<GuildChangedMessage>();
+        var subscriber = realm.Subscribe();
+        subscriber.Register<GuildChangedMessage>(GuildChangedMessage.Channel, published.Enqueue);
+        subscriber.Listen();
+
+        await told.SyncAsync(ct);
+        var mark = told.PacketLog.Count;
+        await one.OnTheTickAsync(() => grower.SetPoint(EPoint.LEVEL, 2));
+        await told.WaitForAsync<GuildMemberPacket>(p => p.Members is [var m] && m.PlayerId == grower.Player.Id && m.Level == 2, Timeout, ct);
+        await told.SyncAsync(ct);
+        published.Should().ContainSingle();
+        // the line alone: who is on another process is not shown as online here
+        told.PacketLog.Skip(mark).Select(e => e.Packet).Should().NotContain(p => p is GuildMemberOnlinePacket);
+
+        // the share: the donation has the others read the guild again (the second database gets the row the one of the realm would have)
+        using (var scope = two.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.Where(x => x.PlayerId == grower.Player.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(m => m.SpentExperience, 200u), ct);
+        }
+
+        await one.OnTheTickAsync(() => grower.SetPoint(EPoint.EXPERIENCE, 250));
+        published.Clear();
+        await grows.SendAsync(new GuildExperienceInvestPacket { Amount = 200 }, ct);
+        await told.WaitForAsync<GuildMemberPacket>(p => p.Members.Any(m => m.PlayerId == grower.Player.Id && m.SpentExperience == 200), Timeout, ct);
+        published.Should().ContainSingle();
+    }
+}

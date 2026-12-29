@@ -2860,9 +2860,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>
     /// His line in the guild window of the members on this process, him too: the list packet with him alone, from his guild as it is in
     /// memory. For what changes of him while they are in the game (the level, the share of experience). While he is hidden as staff it goes to
-    /// him only. On the tick
+    /// him only. The members on other processes are told of his level, unless <paramref name="others"/> is false (they read the guild again) or
+    /// he is hidden. On the tick
     /// </summary>
-    internal void TellGuildOfMe()
+    internal void TellGuildOfMe(bool others = true)
     {
         if (GuildLineOf(Player.Id) is not { } line) return;
         line.Level = Player.Level; // the cached one is from the entry
@@ -2870,6 +2871,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             member.Connection.SendGuildMembers([line], [Player.Id]); // the list and the online sign together, as when he joins
         }
+
+        if (others && !StaffWatching && Services.GetService<IGuildSync>() is { } sync) _ = sync.AnnounceLevelAsync(Guild!.Id, Player.Id, line.Level);
+    }
+
+    /// <summary>A member on another process has a new level: his line alone, with no online sign (he is not shown as online here). On the tick</summary>
+    internal void TellGuildLevel(uint playerId, byte level)
+    {
+        if (GuildLineOf(playerId) is not { } line) return;
+        line.Level = level;
+        KeepGuildLine(line);
+        Connection.SendGuildMembers([line], []);
     }
 
     /// <summary>A copy of a member's line in his guild as it is in memory; null if he has no guild or the line is not in it</summary>

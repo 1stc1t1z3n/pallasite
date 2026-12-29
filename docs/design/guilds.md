@@ -67,6 +67,8 @@ is added there. A guild with more members than its limit keeps them and takes no
 
 Both go through one piece of code (`GuildMembership`), so they follow the same rules:
 
+- a member's new level reaches the windows of the members on other processes as his line alone, one message per level gained; his share reaches them
+  with the guild read again after a donation;
 - the database row decides who is in the guild (a window that is out of date is refreshed and refused);
 - the owner can neither leave nor be expelled (disband, or hand over the leadership);
 - to expel, the rank must have the right to remove members (`REMOVE_MEMBER`); nobody expels themself, and only the owner
