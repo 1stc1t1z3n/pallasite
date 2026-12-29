@@ -14,6 +14,23 @@ public sealed class DatabaseOffTheTickTests
 {
     private static readonly TimeSpan Held = TimeSpan.FromSeconds(1);
 
+    /// <summary>The guard of every E2E run: what the change above cannot move is noted, so the test fails</summary>
+    [Fact]
+    public async Task ASynchronousCallOnTheTick_IsNotedAsync()
+    {
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+
+        await server.OnTheTickAsync(() =>
+        {
+            using var scope = server.Services.CreateScope();
+            _ = scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildWars.Count();
+        });
+
+        server.SyncDatabaseCalls.Should().ContainSingle();
+        server.SyncDatabaseCalls.Clear(); // it was on purpose
+    }
+
     [Fact]
     public async Task ACallThatWaitsForTheDatabase_LetsTheTickGoOnAsync()
     {
@@ -27,7 +44,7 @@ public sealed class DatabaseOffTheTickTests
             file = scope.ServiceProvider.GetRequiredService<GameDbContext>().Database.GetConnectionString()!;
         }
 
-        // the three ways a write reaches the database: a command of its own, the changes of a context, and a transaction by hand
+        // two ways a write reaches the database: a command of its own, and a transaction by hand
         var writes = new (string Name, Func<GameDbContext, Task> Write)[]
         {
             ("a command", db => db.GuildWars.Where(x => x.Id == 0).ExecuteDeleteAsync(ct)),
