@@ -126,7 +126,9 @@ Decided on 2026-12-29 (our choice, no public source):
 - After a point both flags are off the map for the 10 s, also the one the other side was carrying.
 - "A warp" is any way off the map, and a copy that closes: the flag is left where the carrier was. When the war ends, by any road, nobody carries and
   no flag or base stands.
-- Mounts, polymorph and potions do not make a carrier drop the flag (section 5 refuses none of them); the speed stays held.
+- Mounts, polymorph, dash skills and potions do not make a carrier drop the flag (section 5 refuses none of them); the speed stays held.
+- The held 50 is the movement speed number, a share of the pace of the mount or form he is in: in the saddle or in another form a carrier goes at the
+  pace that mount or form has at 50, faster than on foot.
 - "Everybody" is everybody on the war's map, the watchers too.
 
 ## 9. Restart and processes

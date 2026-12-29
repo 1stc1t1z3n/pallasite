@@ -1,11 +1,16 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.GuildWars;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
@@ -117,6 +122,109 @@ public sealed partial class GuildWarMapTests
         await PutAsync("Flag1", a.Home);
         await Server.WaitOnTheTickAsync(() => !Who("Flag1").CarriesWarFlag && a.At == a.Home && a.Npc is not null, "his own is home", ct);
         await Server.OnTheTickAsync(() => war.ScoreA.Should().Be(1));
+    }
+
+    /// <summary>Everyone runs 450 units a second</summary>
+    private sealed class Runs : IAnimationManager, ILoadable
+    {
+        public Task LoadAsync(CancellationToken token = default) => Task.CompletedTask;
+
+        public Animation? GetAnimation(uint id, AnimationType type, AnimationSubType subType) =>
+            type == AnimationType.ATTACK ? null : new Animation(1, 0, -450, 0);
+    }
+
+    [Fact]
+    public async Task ACarrierInTheSaddleOrInAForm_GoesAtItsPaceAtFifty_AndTheCheckKnowsItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = GuildWarMapServer.Make(s => s.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new Runs())));
+        _own = server;
+        await server.InitializeAsync();
+        server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Horse.ToggleSeconds = 0; // on and off at once
+        var (ana, cris, war) = await FlagsUpAsync("Pace", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var b = war.Flags![1];
+
+        // the same mount and form without a flag
+        var (foot, saddle, form) = (0.0, 0.0, 0.0);
+        await server.OnTheTickAsync(() =>
+        {
+            var p = Who("Pace1");
+            foot = p.FootSpeed;
+            p.GiveHorse(25);
+            p.GetOnHorse(anywhere: true).Should().BeNull();
+            saddle = p.FootSpeed;
+            p.GetOffHorse();
+            p.AddAffect(PlayerEntity.PolymorphAffect, EApplyType.NONE, 101, 0, 600, 0, evenIfZero: true);
+            form = p.FootSpeed;
+            p.RemoveAffect(PlayerEntity.PolymorphAffect, EApplyType.NONE);
+        });
+
+        await PutAsync("Pace1", b.Home);
+        await CarriesAsync("Pace1", GuildWarFlags.EffectOfB, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var p = Who("Pace1");
+            void StillCarries(double without)
+            {
+                (p.CarriedFlagEffect, p.InWarFight, p.MovementSpeed).Should().Be((GuildWarFlags.EffectOfB, true, (byte)50));
+                p.FootSpeed.Should().BeLessThan(without);
+            }
+
+            p.GetOnHorse(anywhere: true).Should().BeNull();
+            p.MountVnum.Should().NotBe(0);
+            StillCarries(saddle);
+            p.GetOffHorse();
+            StillCarries(foot);
+            p.AddAffect(PlayerEntity.PolymorphAffect, EApplyType.NONE, 101, 0, 600, 0, evenIfZero: true);
+            p.IsPolymorphed.Should().BeTrue();
+            StillCarries(form);
+            p.RemoveAffect(PlayerEntity.PolymorphAffect, EApplyType.NONE);
+            StillCarries(foot);
+        });
+
+        // an honest client moves at the pace of 50 (two thirds of the pace at 100), on foot and in the saddle (2.6 times that), and is not set back
+        var middle = Middle(war);
+        await WalkAsync(ana, "Pace1", (middle.X, middle.Y), unitsPerSecond: 300);
+        await server.OnTheTickAsync(() => Who("Pace1").GetOnHorse(anywhere: true).Should().BeNull());
+        await WalkAsync(ana, "Pace1", (middle.X, middle.Y + 1000), unitsPerSecond: 780);
+        server.Logs.Should().NotContain(l => l.Contains("Movement of Pace1") && l.Contains("refused"));
+
+        // at the pace of 100 he is
+        await server.OnTheTickAsync(() => Who("Pace1").GetOffHorse());
+        await Task.Delay(2500, ct); // the step under way after getting off is over
+        await PutAsync("Pace1", (middle.X, middle.Y + 2000));
+        for (var i = 1; i <= 70 && !server.Logs.Any(l => l.Contains("Movement of Pace1") && l.Contains("refused")); i++)
+        {
+            await StepAsync(ana, middle.X + i * 135, middle.Y + 2000, i, ct);
+        }
+
+        server.Logs.Should().Contain(l => l.Contains("Movement of Pace1") && l.Contains("refused"));
+
+        async Task WalkAsync(HeadlessClient bot, string name, (int X, int Y) from, int unitsPerSecond)
+        {
+            await PutAsync(name, from);
+            var last = from.X;
+            for (var i = 1; i <= 55; i++) // 16 s: the check's burst (3 s) cannot cover a check at two thirds of what is sent
+            {
+                last = from.X + i * unitsPerSecond * 3 / 10;
+                await StepAsync(bot, last, from.Y, i, ct);
+            }
+
+            await server.WaitOnTheTickAsync(() => Who(name).PositionX == last, $"the server walked {name} at {unitsPerSecond}", ct);
+        }
+    }
+
+    /// <summary>One report of a walking client, 300 ms after the one before</summary>
+    private static async Task StepAsync(HeadlessClient bot, int x, int y, int step, CancellationToken ct)
+    {
+        await Task.Delay(300, ct);
+        await bot.SendAsync(new CharacterMove
+        {
+            MovementType = step % 2 == 0 ? CharacterMovementType.MOVE : CharacterMovementType.WAIT, PositionX = x, PositionY = y,
+            Time = (uint)Environment.TickCount,
+        }, ct);
     }
 
     [Fact]

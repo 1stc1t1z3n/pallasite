@@ -41,8 +41,14 @@ public sealed class GuildWarMapServer : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Server = new TestServer
+        Server = Make();
+        await Server.InitializeAsync();
+    }
+
+    internal static TestServer Make(Action<IServiceCollection>? replace = null) =>
+        new TestServer
         {
+            ReplaceServices = replace ?? (_ => { }),
             MoreMaps = [$"{Arena} 2048000 0 4 4", $"{FlagGround} 2150400 0 4 4"],
             RemoteMaps = [Elsewhere],
             Npcs = [11001, 20035, 20036, 20038], // the Battle Bailiff; the flags and their base
@@ -58,8 +64,6 @@ public sealed class GuildWarMapServer : IAsyncLifetime
                 (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (1, 1, 3); // every death by a monster would cost, off the war
             }
         };
-        await Server.InitializeAsync();
-    }
 
     public async ValueTask DisposeAsync() => await Server.DisposeAsync();
 }
@@ -68,7 +72,8 @@ public sealed class GuildWarMapServer : IAsyncLifetime
 public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<GuildWarMapServer>
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
-    private TestServer Server => fixture.Server;
+    private TestServer? _own; // a test that needs data of its own starts a server of its own
+    private TestServer Server => _own ?? fixture.Server;
     private GuildOptions Options => Server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Guild;
     private World World => (World)Server.Services.GetRequiredService<IWorld>();
 
