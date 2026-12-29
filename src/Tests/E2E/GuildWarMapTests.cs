@@ -100,6 +100,35 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         }
     }
 
+    [Fact]
+    public async Task AWarThatEndedWhileTheBailiffAsked_IsAnsweredAsClosedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Ended1", "Ended2", "EndedA", "EndedB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Ended3", "Ended3", ct);
+        await using var ___ = ben;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        var (x, y) = (0, 0);
+        await Server.OnTheTickAsync(() =>
+        {
+            (x, y) = At((PlayerEntity)Server.Player("Ended3"));
+            FreeWarsBut(war);
+        });
+        var bailiff = Server.SpawnMonster(11001, x + 300, y);
+        await Server.WaitOnTheTickAsync(() => Server.Player("Ended3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
+        await ben.SendAsync(new ClickNpc { Vid = bailiff.Vid }, ct);
+        await ben.WaitForAsync<QuestScript>(s => s.Source.Contains("EndedA - EndedB", StringComparison.Ordinal), Timeout, ct);
+
+        await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow.AddSeconds(-1));
+        await Server.WaitOnTheTickAsync(() => wars.Wars.All(w => w.Id != war.Id), "the war over", ct);
+        await ben.AnswerQuestAsync(0, ct);
+
+        await HearsAsync(ben, Texts.War.JoinClosed.Format(Language.Pt), ct);
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Ended3")).WarWatching.Should().BeFalse());
+    }
+
     // more wars than one page of the bailiff's menu, on a server of its own
     [Fact]
     public async Task TheNinthWar_IsReachedByTheBailiffsMoreLineAsync()
@@ -130,6 +159,10 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
             var first = await AskedAsync("NineA1 - NineB1");
             first.Source.Should().Contain("NineA8 - NineB8").And.NotContain("NineA9");
             await ben.AnswerQuestAsync(8, ct); // "more", after the eight
+            await AskedAsync("NineA9 - NineB9");
+            await ben.AnswerQuestAsync(1, ct); // "more" on the last page turns back to the first
+            await AskedAsync("NineA1 - NineB1");
+            await ben.AnswerQuestAsync(8, ct);
             await AskedAsync("NineA9 - NineB9");
             await ben.AnswerQuestAsync(0, ct);
             await Server.FollowWarpAsync("NineW", ben, "NineW", ct);
@@ -1113,6 +1146,21 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         await ana.ChatAsync("/war_watchers", ct);
         await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm3", Server.Player("Gm3").Player.Level), ct);
         await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm4", Server.Player("Gm4").Player.Level), ct);
+
+        // without the permission: refused, and nothing of it is told
+        await cris.ChatAsync("/war_watchers GmA", ct);
+        await HearsAsync(cris, Pallasite.Game.Commands.CommandTexts.NoPermission.Format(Language.Pt), ct);
+        await cris.SyncAsync(ct);
+        cris.PacketLog.Should().NotContain(e => e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message == Texts.War.WatchersOf.Format(Language.Pt, "GmA", "GmB", 2));
+
+        // the war is over and its map closing, the watchers still on it: it is no war to look at any more
+        await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow.AddSeconds(-1));
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.WaitOnTheTickAsync(() => wars.Wars.All(w => w.Id != war.Id), "the war over", ct);
+        await helper.ChatAsync("/war_watchers GmB", ct);
+        await HearsAsync(helper, Texts.War.NoMapWarOfGuild.Format(Language.Pt, "GmB"), ct);
+        await ana.ChatAsync("/war_watchers", ct);
+        await HearsAsync(ana, Texts.War.NoWarToLookAt.Format(Language.Pt), ct);
     }
 
     [Fact]

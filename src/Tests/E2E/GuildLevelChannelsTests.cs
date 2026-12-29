@@ -12,6 +12,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.Caching;
 using Pallasite.Caching.InMemory;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -48,16 +49,10 @@ public sealed class GuildLevelChannelsTests
         },
     };
 
-    [Fact]
-    public async Task ALevelAndAShare_ReachTheMembersOnAnotherProcessAsync()
+    /// <summary>Nivelb stays on channel 1 and grows, Nivela stays on channel 2 and is told</summary>
+    private static async Task<(HeadlessClient Grows, PlayerEntity Grower, HeadlessClient Told, uint Guild)> GuildOnTwoAsync(TestServer one,
+        TestServer two, CancellationToken ct)
     {
-        var ct = TestContext.Current.CancellationToken;
-        var realm = new InMemoryRedisStore();
-        await using var one = Channel(1, realm);
-        await using var two = Channel(2, realm);
-        await one.InitializeAsync();
-        await two.InitializeAsync();
-
         // the database of the realm is one; here each server has its own, so the guild is made on both, in one order.
         // On channel 1 stays the one who grows, on channel 2 the one who is told
         async Task<(HeadlessClient Bot, PlayerEntity Player, uint Guild)> GuildAsync(TestServer server, string account, string stays)
@@ -81,10 +76,86 @@ public sealed class GuildLevelChannelsTests
         }
 
         var (grows, grower, guild) = await GuildAsync(one, "um", "Nivelb");
-        await using var _ = grows;
         var (told, _, there) = await GuildAsync(two, "dois", "Nivela");
-        await using var __ = told;
         there.Should().Be(guild);
+        return (grows, grower, told, guild);
+    }
+
+    [Fact]
+    public async Task ALevelByAStaffCommand_IsTold_ButNotWhileHeIsHidden_NorToWhoNoLongerHasHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var realm = new InMemoryRedisStore();
+        await using var one = Channel(1, realm);
+        await using var two = Channel(2, realm);
+        await one.InitializeAsync();
+        await two.InitializeAsync();
+        var (grows, grower, told, _) = await GuildOnTwoAsync(one, two, ct);
+        await using var __ = grows;
+        await using var ___ = told;
+        await one.OnTheTickAsync(() => grower.Groups.Add(PermGroup.OperatorGroup));
+        var published = new ConcurrentQueue<GuildChangedMessage>();
+        var subscriber = realm.Subscribe();
+        subscriber.Register<GuildChangedMessage>(GuildChangedMessage.Channel, published.Enqueue);
+        subscriber.Listen();
+        Task LineAsync(byte level) =>
+            told.WaitForAsync<GuildMemberPacket>(p => p.Members is [var m] && m.PlayerId == grower.Player.Id && m.Level == level, Timeout, ct);
+        async Task<int> ToldOfHimAsync(int mark)
+        {
+            await two.OnTheTickAsync(() => { });
+            await told.SyncAsync(ct);
+            return told.PacketLog.Skip(mark).Count(e => e.Packet is GuildMemberPacket p && p.Members.Any(m => m.PlayerId == grower.Player.Id));
+        }
+
+        await told.SyncAsync(ct);
+        await grows.ChatAsync("/level 5", ct); // the last level of the test data
+        await LineAsync(5);
+        await grows.ChatAsync("/level 2", ct); // and down
+        await LineAsync(2);
+
+        // hidden as staff: nothing is said of him, until he shows himself
+        await grows.ChatAsync("/invisible", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(grower.StaffWatching), "he watches", ct);
+        published.Clear();
+        await told.SyncAsync(ct);
+        var before = told.PacketLog.Count;
+        await grows.ChatAsync("/level 4", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(grower.Player.Level == 4), "level 4", ct);
+        published.Should().BeEmpty();
+        (await ToldOfHimAsync(before)).Should().Be(0);
+        await grows.ChatAsync("/invisible", ct);
+        await LineAsync(4);
+
+        // no longer of the guild where the message arrives: nothing to say of him there
+        using (var scope = two.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.Where(x => x.PlayerId == grower.Player.Id)
+                .ExecuteDeleteAsync(ct);
+        }
+
+        var stays = (PlayerEntity)two.Player("Nivela");
+        await two.OnTheTickAsync(stays.RefreshGuildAsync);
+        await told.SyncAsync(ct);
+        before = told.PacketLog.Count;
+        published.Clear();
+        await grows.ChatAsync("/level 3", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!published.IsEmpty), "the level published", ct);
+        (await ToldOfHimAsync(before)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ALevelAndAShare_ReachTheMembersOnAnotherProcessAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var realm = new InMemoryRedisStore();
+        await using var one = Channel(1, realm);
+        await using var two = Channel(2, realm);
+        await one.InitializeAsync();
+        await two.InitializeAsync();
+
+        var (grows, grower, told, guild) = await GuildOnTwoAsync(one, two, ct);
+        await using var _ = grows;
+        await using var __ = told;
 
         var published = new ConcurrentQueue<GuildChangedMessage>();
         var subscriber = realm.Subscribe();
