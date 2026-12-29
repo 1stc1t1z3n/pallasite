@@ -132,7 +132,7 @@ closes the connection like any unknown header.
 
 ## Packets the client says about itself (S2-21)
 
-Headers 116 (0x74) and 201 to 204 (0xC9 to 0xCC) are the client's own anti-cheat and foreign-login answers. There is no
+Headers 116 (0x74) and 201 to 204 (0xC9 to 0xCC) are the answers of the client's anti-cheat (203, 204) and of foreign logins (116, 201, 202). There is no
 packet 200 in the client: 0xC8 stays an unknown header.
 
 | Header | What it claims | Size read |
@@ -143,7 +143,7 @@ packet 200 in the client: 0xC8 stays an unknown header.
 | 203 / 0xCB | The answer of a HackShield check (400 bytes and a length) | 403 |
 | 204 / 0xCC | The answer of an XTrap check (128 bytes) | 129 |
 
-Decision for every one of them: **read, count, drop**. The client only answers a question the server asks first, and this
+Decision for every one of them: **read, count, drop** (our choice). The client only answers a question the server asks first, and this
 server never asks. Anything such a packet says is written by the client, so a changed client can write it as well as
 the real one: it proves nothing about the player. What holds is the server's own checks (movement, range, rate,
 cooldowns, quantities), which do not depend on these packets. So:
@@ -152,12 +152,11 @@ cooldowns, quantities), which do not depend on these packets. So:
   connected;
 - each one counts in the limits of the connection and of its header like any other packet, so a flood of them is
   dropped and, kept up, closes the connection;
-- the content is never read, never logged and never a reason to punish anybody. The only line is a debug line with
-  the header and the size.
+- the content is never read, never logged and never a reason to punish anybody. The only line the reader writes is a debug line
+  with the header and the size (the limiter's lines may name the header, never the content).
 
 The sizes follow the client's structs: login5 is 1 + 33 + 16 and a sequence byte; the matrix and pass-pod answers are
-a header, the text with its end byte and a sequence byte. The HackShield and XTrap answers are sent without a sequence
-byte. A size that disagrees with a real client would show as a closed connection (an unknown header after the skip); the
+a header, the text with its end byte and a sequence byte. The sizes and the missing sequence byte of 0xCB and 0xCC (HackShield and XTrap) have no public source. A size that disagrees with a real client would show as a closed connection (an unknown header after the skip); the
 checklist of a capture session (S0-02) is the place to confirm 0xCB and 0xCC, which a client sends only after a request.
 
 ## What each packet means (new in S2-18)
