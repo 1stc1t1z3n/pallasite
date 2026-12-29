@@ -39,14 +39,14 @@ internal static class GuildMembership
         ArgumentNullException.ThrowIfNull(player);
         if (Paced(player)) return;
         var guilds = player.Services.GetRequiredService<IGuildManager>();
-        if (player.Player.GuildId is null)
+        if (player.Player.GuildId is not { } guildId)
         {
             player.SendText(Texts.Guild.DisbandNoGuild);
             return;
         }
 
         if (!await player.IsStillMemberAsync(guilds, token)) return;
-        var guild = await guilds.GetGuildByIdAsync(player.Player.GuildId.Value, token);
+        var guild = await guilds.GetGuildByIdAsync(guildId, token);
         if (guild is null) return;
         if (guild.OwnerId == player.Player.Id)
         {
@@ -119,14 +119,14 @@ internal static class GuildMembership
         ArgumentNullException.ThrowIfNull(actor);
         if (Paced(actor)) return;
         var guilds = actor.Services.GetRequiredService<IGuildManager>();
-        if (actor.Player.GuildId is null)
+        if (actor.Player.GuildId is not { } guildId)
         {
             actor.SendText(Texts.Guild.DisbandNoGuild);
             return;
         }
 
         if (!await actor.IsStillMemberAsync(guilds, token)) return;
-        var guild = await guilds.GetGuildByIdAsync(actor.Player.GuildId.Value, token);
+        var guild = await guilds.GetGuildByIdAsync(guildId, token);
         if (guild is null) return;
         var target = guild.Members.FirstOrDefault(x => x.Id == targetId);
         if (guild.OwnerId != actor.Player.Id) actor.SendText(Texts.Guild.GradeNoRight);

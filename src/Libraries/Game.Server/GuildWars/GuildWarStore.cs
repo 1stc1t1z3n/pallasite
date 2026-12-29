@@ -30,7 +30,8 @@ internal enum AcceptResult
 /// The database side of the guild wars. Every call is awaited off the tick (the continuation comes back to it) and uses
 /// its own scope, so a call never shares a context with a packet handler. Every change of a war's state is a
 /// conditional update (the row must be in the state the change leaves), so of two processes doing the same change
-/// exactly one wins.
+/// exactly one wins. Every flow that takes the rows of two guilds takes them lower id first, so no two of them wait for each
+/// other.
 /// </summary>
 internal sealed class GuildWarStore(IServiceScopeFactory scopes)
 {
@@ -86,13 +87,14 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
         var (a, b) = first < second ? (first, second) : (second, first);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        // before the transaction: the old rows need no guild's row, and are not waited for while one is held
+        var old = now - wait;
+        await db.GuildWars.Where(x => x.Status == GuildWarStatus.Dropped && x.EndedAt <= old).ExecuteDeleteAsync(token);
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         // the two guilds' rows, lowest id first as an accept takes them: of two declarations that ask one guild, the second
         // counts what the first wrote
         await Guild.LockAsync(db, a, token);
         await Guild.LockAsync(db, b, token);
-        var old = now - wait;
-        await db.GuildWars.Where(x => x.Status == GuildWarStatus.Dropped && x.EndedAt <= old).ExecuteDeleteAsync(token);
         if (await db.Guilds.CountAsync(x => x.Id == a || x.Id == b, token) != 2 ||
             await db.GuildWars.AnyAsync(x => x.GuildAId == a && x.GuildBId == b && x.Status < GuildWarStatus.Ended, token))
         {
@@ -230,6 +232,8 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
         if (changed != 1) return null; // the transaction is never committed: nothing was written
 
         var war = await db.GuildWars.AsNoTracking().FirstAsync(x => x.Id == id, token);
+        await Guild.LockAsync(db, Math.Min(war.GuildAId, war.GuildBId), token); // whoever won, lower id first
+        await Guild.LockAsync(db, Math.Max(war.GuildAId, war.GuildBId), token);
         var result = outcome ?? LadderRules.Outcome(scoreA, scoreB);
         uint? winner = result == 0 ? null : result > 0 ? war.GuildAId : war.GuildBId;
         var (gain, loss) = (0, 0);

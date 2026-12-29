@@ -350,6 +350,30 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         (await RowsAsync()).Should().ContainSingle();
     }
 
+    // not on SQLite, which has one writer at a time: nothing there can wait for one row while it holds another
+    [Theory]
+    [InlineData(DatabaseProvider.MYSQL)]
+    [InlineData(DatabaseProvider.POSTGRESQL)]
+    public async Task TheEndOfAWar_TakesTheGuildRowsLowestFirstAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await StartWarAsync();
+        var war = (await RowsAsync()).Single();
+        await using var scope = _services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        await using var other = await db.Database.BeginTransactionAsync(ct); // a flow that takes both rows, as a declaration does
+        await Guild.LockAsync(db, _alpha, ct);
+        var store = new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>());
+
+        // Bravo wins: the guild of the higher id is the first the ladder writes
+        var end = Task.Run(() => store.EndAsync(war.Id, 0, 10, 0, 10, 1, _time.GetUtcNow().UtcDateTime, TimeSpan.FromDays(1), token: ct), ct);
+        await Task.Delay(TimeSpan.FromSeconds(1), ct); // until the end waits for a row
+        await Guild.LockAsync(db, _bravo, ct);
+        await other.CommitAsync(ct);
+
+        (await end).Should().NotBeNull($"{provider}: neither waits for the other");
+    }
+
     [Fact]
     public async Task Declare_TwiceFromTheSameGuild_IsRefusedWhileTheFirstWaitsAsync()
     {
