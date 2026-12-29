@@ -3,8 +3,8 @@ using Pallasite.API.Game.Types;
 namespace Pallasite.API.PluginTypes;
 
 /// <summary>
-/// Phases in which the dispatcher (<c>ServerBase.CallListenerAsync</c>) hands the packet to this handler, like
-/// the per-phase input processors of the original server. A handler without it is accepted only in
+/// Phases in which the dispatcher (<c>ServerBase.CallListenerAsync</c>) hands the packet to this handler
+/// (the client's phases). A handler without it is accepted only in
 /// <see cref="EPhase.GAME"/>. Out of phase: before login the connection is closed, after login the packet is
 /// dropped (the client can still have packets in flight across a phase change).
 /// A plugin handler without it that replaces one with it keeps the phases of the replaced handler.
