@@ -104,7 +104,9 @@ internal static class PartyRules
 
         if (created)
         {
-            Link(party!, leader, world);
+            // his own line only: linking the guest, below, shows each of the two to the other
+            leader.SetParty(party);
+            leader.Connection.Send(new PartyAdd { Pid = leader.Player.Id, Name = leader.Player.Name });
         }
         else
         {
@@ -113,6 +115,7 @@ internal static class PartyRules
         }
 
         Link(party!, invitee, world);
+        if (created) leader.Connection.Send(new PartyParameterOut { DistributeMode = party!.DistributeMode });
         if (created) (leader as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.PartyJoin));
         (invitee as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.PartyJoin));
         return PartyJoinError.None;
