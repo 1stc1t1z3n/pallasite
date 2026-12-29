@@ -1,3 +1,4 @@
+using System.Reflection;
 using Pallasite.Game.World;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.Quest;
@@ -126,6 +127,30 @@ public sealed class DungeonBossTests
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("chefe1", two.A, "Chefe1", ct), server.FollowWarpAsync("chefe2", two.B, "Chefe2", ct));
         await WaitForRowsAsync(server, two.Leader, 1, ct);
+    }
+
+    /// <summary>
+    /// The checks before the take make this impossible today, so the step that takes is called with a leader who has too few (by reflection,
+    /// no seam in the server): a later change that let him through would at least be written down
+    /// </summary>
+    [Fact]
+    public async Task AnEntryThatTookLessThanAsked_IsLoggedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await NewServerAsync(File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 5 }}"));
+        await using var two = await PartyByTheGuardAsync(server, "pouco1", "pouco2", ct);
+        await server.GiveItemAsync(two.Leader, TestServer.RefineMaterial, i => i.Count = 2);
+        var dungeons = server.Services.GetRequiredService<DungeonManager>();
+        var take = typeof(DungeonManager).GetMethod("TakeAtEntryAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        await server.OnTheTickAsync(() =>
+        {
+            var map = (Map)two.Leader.Map!;
+            two.Leader.Teleport(TestServer.StartX + 100, TestServer.StartY); // the take is only of those on their way
+            return (Task)take.Invoke(dungeons, [two.Leader, dungeons.Get("boss_cave")!, map, new List<PlayerEntity> { two.Leader }, null])!;
+        });
+
+        server.Logs.Should().Contain(l => l.Contains($"the entry took 2 of 5 of the item {TestServer.RefineMaterial} from Pouco1", StringComparison.Ordinal));
     }
 
     /// <summary>The leader who pays cannot go: nobody goes, nothing is taken, the others are told, and the next try works</summary>
@@ -986,6 +1011,9 @@ public sealed class DungeonBossTests
         var (again, _) = await server.EnterGameAsync("espera2", "Espera2", ct);
         await using var _again = again;
         (await server.ReadAsync(() => Saved((PlayerEntity)server.Player("Espera2")))).Should().BeInRange(Now() - 1, Now(), "a place that ended while away");
+        var late = (PlayerEntity)server.Player("Espera2");
+        (await server.ReadAsync(() => (late.CopyPlace, late.SpawnedOn!.Name, late.PositionX, late.PositionY)))
+            .Should().Be((null, "metin2_map_a1", 475_000, 966_100), "back too late: at the exit, on the shared map");
 
         await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Espera1")).Summon(TestServer.StartX, TestServer.StartY));
         await server.FollowWarpAsync("espera1", two.A, "Espera1", ct);
@@ -994,6 +1022,96 @@ public sealed class DungeonBossTests
         clock.Advance(TimeSpan.FromMinutes(28));
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await two.A.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Espera1 só pode voltar a entrar daqui a 0 h e ", StringComparison.Ordinal), Timeout, ct);
+    }
+
+    /// <summary>
+    /// The server is killed with two inside: both log in at the exit, what the entry took stays taken,
+    /// no copy or place is left, and the wait runs out as usual
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the cache outlives the server: what the killed one left there neither shuts them out nor pays again
+    public async Task KilledWithPlayersInside_TheyWakeAtTheExit_NothingIsGivenBack_AndTheWayInOpensAgainAsync(bool keepCache)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        var file = File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 2 }}, \"waitMinutes\": 30").Replace("\"minPlayers\": 2", "\"minPlayers\": 1");
+        await using var server = await NewServerAsync(file, clock);
+        uint leaderId, memberId;
+        await using (var two = await PartyByTheGuardAsync(server, "morta1", "morta2", ct))
+        {
+            await server.GiveItemAsync(two.Leader, TestServer.RefineMaterial, i => i.Count = 4);
+            await server.GiveItemAsync(two.Member, TestServer.RefineMaterial, i => i.Count = 4);
+            await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+            await Task.WhenAll(server.FollowWarpAsync("morta1", two.A, "Morta1", ct), server.FollowWarpAsync("morta2", two.B, "Morta2", ct));
+            (leaderId, memberId) = (two.Leader.Player.Id, two.Member.Player.Id);
+            await WaitForRowsAsync(server, two.Leader, 2, ct);
+            await WaitForRowsAsync(server, two.Member, 2, ct);
+            await TestServer.WaitUntilAsync(async () =>
+            {
+                using var scope = server.Services.CreateScope();
+                return await scope.ServiceProvider.GetRequiredService<GameDbContext>().PlayerQuestFlags.AsNoTracking()
+                    .CountAsync(f => (f.PlayerId == leaderId || f.PlayerId == memberId) && f.Name == "in.boss_cave", ct) == 2;
+            }, "the waits saved", ct);
+
+            await server.KillAndRestartAsync(keepCache);
+        }
+
+        var world = (World)server.World;
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("morta1", "Morta1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("morta2", "Morta2", ct);
+        await using var _b = b;
+        foreach (var name in new[] { "Morta1", "Morta2" })
+        {
+            var p = (PlayerEntity)server.Player(name);
+            (await server.ReadAsync(() => (p.CopyPlace, p.SpawnedOn!.Name, p.PositionX, p.PositionY, p.SpendableOf(TestServer.RefineMaterial))))
+                .Should().Be((null, "metin2_map_a1", 475_000, 966_100, 2), name + " at the exit of the file");
+        }
+
+        (await server.ReadAsync(() => (world.Copies.Count, world.PlaceCount))).Should().Be((0, 0));
+
+        // the wait saved when they went up still runs: told so, and after it he goes up again with what is left, alone
+        var alone = (PlayerEntity)server.Player("Morta1");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => alone.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Morta1 só pode voltar a entrar daqui a 0 h e ", StringComparison.Ordinal), Timeout, ct);
+        clock.Advance(TimeSpan.FromMinutes(31));
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("morta1", a, "Morta1", ct);
+        var again = (PlayerEntity)server.Player("Morta1");
+        (await server.ReadAsync(() => (again.CopyPlace is not null, again.SpendableOf(TestServer.RefineMaterial), world.Copies.Count))).Should().Be((true, 0, 1));
+    }
+
+    /// <summary>The dungeon's own time to come back (<c>absentSeconds</c>) holds over the server's: back after the server's, still in the copy</summary>
+    [Fact]
+    public async Task ADungeonsOwnTimeToComeBack_KeepsThePlacePastTheServersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string>
+            {
+                ["boss_cave.json"] = File("").Replace("\"minPlayers\": 2", "\"minPlayers\": 1").Replace("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 600, \"absentSeconds\": 60"),
+            },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Portals.WarpSeconds, o.Dungeons.AbsentSeconds) = (0, 0, 10),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("tempo1", "Tempo1", ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Tempo1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("tempo1", a, "Tempo1", ct);
+        var copy = ((PlayerEntity)server.Player("Tempo1")).SpawnedOn;
+
+        await a.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("tempo1", ct);
+        await Task.Delay(TimeSpan.FromSeconds(13), ct); // past the server's 10, inside the file's 60
+
+        var (again, _) = await server.EnterGameAsync("tempo1", "Tempo1", ct);
+        await using var _again = again;
+        (await server.ReadAsync(() => ((PlayerEntity)server.Player("Tempo1")).SpawnedOn)).Should().BeSameAs(copy);
     }
 
     [Fact]

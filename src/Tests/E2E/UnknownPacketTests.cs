@@ -39,6 +39,30 @@ public sealed class UnknownPacketTests(TestServer server) : IClassFixture<TestSe
     }
 
     [Fact]
+    public async Task S221_ClientAntiCheatAnswers_AreSkippedAndTheConnectionStaysAsync()
+    {
+        // S2-21: the answers of the original client's anti-cheat and foreign logins (116, 201 to 204) are read by their
+        // size, counted and dropped: a normal client that sends them all is not disconnected and the next packet runs
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("anticheat", "Anticheat", ct);
+        await using var _ = bot;
+        var player = server.Player("Anticheat");
+        await server.GiveItemAsync(player, TestServer.Sword);
+        var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout,
+            ct);
+        var to = (ushort)(slot.Position + 10);
+        byte[] answers = [0x74, 0xC9, 0xCA, 0xCB, 0xCC];
+
+        await bot.SendRawAsync(answers.SelectMany(Original).Concat(Move(slot, to)).ToArray(), ct);
+
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword && i.Position == to,
+            HeadlessClient.DefaultTimeout, ct);
+        player.GetItem(slot.Window, to).Should().NotBeNull();
+        await bot.ChatAsync("/depois", ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("depois"), HeadlessClient.DefaultTimeout, ct);
+    }
+
+    [Fact]
     public async Task Sec03_UnknownHeader_ClosesTheConnectionAsync()
     {
         var ct = TestContext.Current.CancellationToken;

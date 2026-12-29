@@ -122,7 +122,7 @@ public sealed class PolymorphTests
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => player.PolymorphVnum) == TestServer.WildDog, "the form", ct);
 
         await bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Volta") is null), "he left the world", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Volta") is null, "he left the world", ct);
         await server.Services.GetRequiredService<Pallasite.Game.Persistence.WriteBehindQueue>().FlushAsync();
         var (bot2, _) = await server.EnterGameAsync("volta", "Volta", ct);
         await using var _b = bot2;

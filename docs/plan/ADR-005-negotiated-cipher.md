@@ -67,9 +67,10 @@ An ECDH without a known key does not protect against an active attacker, so the 
   The PR 2 implementation has **one `KeyFile` per service**; the configuration is `Hosting:Cipher` (base) with `Hosting:auth:Cipher` and
   `Hosting:game:Cipher` on top, and a section nobody reads, an unknown key or a `Mode` that is not one of the names
   (number included, or two names separated by a comma) fails startup.
-- **Rotation:** the designed one has `current` (signs) and `next`: the server starts signing with `next` when the clients already
-  know it (update window); the old one leaves the manifest afterwards. Until there is a manifest (S2-28) rotation is swapping the `KeyFile`,
-  after the new public key is published. Compromised key: it leaves the manifest and the service changes key.
+- **Rotation:** the manifest (S2-28) lists one or two public keys per service, the current one and the next, and the client picks by the
+  `fingerprint` of the `CipherAccept`. The server signs with the one key of its `KeyFile`, so rotating is: publish a manifest with both keys,
+  wait for the clients to have it (update window), change the `KeyFile` to the next one and restart, then publish a manifest without the old
+  one. Compromised key: it leaves the manifest and the service changes key.
 - **The client learns the keys from the signed manifest of S2-28** (a list of `fingerprint` + public key per service and realm, a flag
   "cipher mandatory"), signed by an offline root key that the client carries from the start. The manifest has a **version number
   that only goes up** (the client keeps the highest seen and refuses an older one) and a **short validity**, so that withdrawing a key also holds
@@ -232,7 +233,9 @@ off, `clearArray` is false and nothing is paid), the `Mode` with two names that 
 (`Game.Benchmarks`, `CipherBenchmark`) and the E2Es of the per-address limit and of leaving and re-entering.
 
 - On the client: realm memory. The key list already comes from the signed manifest (S2-28, ADR-006) in the headless client.
-- Rotation with `next`: only after the manifest.
+- Rotation with `next`: the manifest and the headless client take the two keys, and the rotation is the steps of the "Rotation" point
+  above. Missing: the server does not load a `next` key (one `KeyFile` per service, read at startup, so the change needs a restart), and no
+  test goes through a rotation.
 
 ## Open
 

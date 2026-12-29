@@ -23,7 +23,10 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
 {
     // EUseSubTypes
     private const byte USE_SPECIAL = 10, USE_DETACHMENT = 14, USE_CHANGE_ATTRIBUTE = 18, USE_ADD_ATTRIBUTE = 19,
-        USE_ADD_ATTRIBUTE2 = 22;
+        USE_ADD_ATTRIBUTE2 = 22,
+        USE_CLEAN_SOCKET = 17;
+
+    private const uint EXTRACTION_SCROLL = 25100, CORRECTION_SCROLL = 39033, SHOP_CORRECTION_SCROLL = 71109;
 
     private const int SASH_CLEAN = 7; // the VALUE0 that marks a sash cleaner: a detachment with VALUE0 7 (85009)
     private const uint ADD_RARE = 71051, CHANGE_RARE = 71052, CHANGE_76014 = 76014;
@@ -141,6 +144,18 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             return;
         }
 
+        if (source.ItemId is EXTRACTION_SCROLL or CORRECTION_SCROLL or SHOP_CORRECTION_SCROLL)
+        {
+            await TakeStonesOutAsync(player, source, target, targetProto);
+            return;
+        }
+
+        if (sourceProto.IsType(EItemType.USE) && sourceProto.Subtype == USE_CLEAN_SOCKET)
+        {
+            await CleanSocketAsync(player, source, target, targetProto);
+            return;
+        }
+
         if (sourceProto.IsType(EItemType.USE))
         {
             await UseBonusItemAsync(player, source, sourceProto, target, targetProto);
@@ -198,11 +213,11 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
     }
 
     /// <summary>The USE items that do something when dragged onto another item; the handler below has a branch for each</summary>
-    private bool WorksOnAnItem(uint vnum, ItemData proto) => refine?.Scrolls.ContainsKey(vnum) == true || proto.Subtype switch
+    private bool WorksOnAnItem(uint vnum, ItemData proto) => refine?.Scrolls.ContainsKey(vnum) == true || vnum is EXTRACTION_SCROLL or CORRECTION_SCROLL or SHOP_CORRECTION_SCROLL || proto.Subtype switch
     {
         USE_DETACHMENT => proto.Values.ElementAtOrDefault(0) == SASH_CLEAN,
         USE_SPECIAL => vnum is ADD_RARE or CHANGE_RARE,
-        USE_CHANGE_ATTRIBUTE or USE_ADD_ATTRIBUTE or USE_ADD_ATTRIBUTE2 or JewelleryRules.UseOpenPlace or JewelleryRules.UseOre => true,
+        USE_CLEAN_SOCKET or USE_CHANGE_ATTRIBUTE or USE_ADD_ATTRIBUTE or USE_ADD_ATTRIBUTE2 or JewelleryRules.UseOpenPlace or JewelleryRules.UseOre => true,
         _ => false,
     };
 
@@ -311,6 +326,69 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         sockets[Sash.ABSORBED_SOCKET] = 0;
         await player.UseOneOnAsync(scroll, sash, sockets, new ItemAttribute[ItemInstance.ATTRIBUTE_COUNT]);
         player.SendText(Texts.Items.SashCleaned);
+    }
+
+    /// <summary>
+    /// The extraction scroll gives back every whole stone of a weapon or an armour and leaves a broken one in each place; the scroll of correction gives
+    /// back the last and leaves its place open (docs/design/items-use.md). The stones, the piece and the scroll are written in one unit, and with no
+    /// room for the stones nothing is spent
+    /// </summary>
+    private async Task TakeStonesOutAsync(PlayerEntity player, ItemInstance scroll, ItemInstance piece, ItemData pieceProto)
+    {
+        var all = scroll.ItemId == EXTRACTION_SCROLL;
+        var sockets = (int[])piece.Sockets.Clone();
+        var stones = new List<ItemInstance>();
+        for (var i = sockets.Length - 1; i >= 0 && MetinStones.TakesStones(pieceProto) && (all || stones.Count == 0); i--)
+        {
+            if (MetinStones.Stone(itemManager, piece.Sockets[i]) is not { } stone) continue;
+            var taken = itemManager.CreateItem(stone, 1);
+            taken.Bound = piece.Bound; // what comes out of a bound piece does not change hands either
+            stones.Add(taken);
+            sockets[i] = all ? (int)MetinStones.BROKEN_STONE : 1;
+        }
+
+        if (stones.Count == 0)
+        {
+            player.SendText(Texts.Items.NoStoneToTake);
+            return;
+        }
+
+        var before = piece.Sockets;
+        PlayerEntity.Granted granted;
+        player.Bag.Mark(piece);
+        try
+        {
+            granted = await player.GrantAsync(new PlayerEntity.Grant(stones, Spend: scroll, InUnit: () =>
+            {
+                piece.Sockets = sockets;
+                player.QueueItem(piece);
+            }, Undo: () => piece.Sockets = before));
+        }
+        finally
+        {
+            player.Bag.Unmark(piece);
+        }
+
+        if (granted.Outcome == PlayerEntity.GrantOutcome.NoSpace) player.SendText(Texts.Boxes.NoSpace);
+        if (!granted.Done || !granted.Shown) return;
+        player.SendItem(piece);
+        player.SendText(Texts.Items.StonesTaken);
+    }
+
+    /// <summary>A stone handbook takes one broken stone out of a weapon or an armour and the socket is open again (docs/design/items-use.md)</summary>
+    private static async Task CleanSocketAsync(PlayerEntity player, ItemInstance book, ItemInstance piece, ItemData pieceProto)
+    {
+        var broken = MetinStones.TakesStones(pieceProto) ? Array.IndexOf(piece.Sockets, (int)MetinStones.BROKEN_STONE) : -1;
+        if (broken < 0)
+        {
+            player.SendText(Texts.Items.NoBrokenStone);
+            return;
+        }
+
+        var sockets = (int[])piece.Sockets.Clone();
+        sockets[broken] = 1; // open, as before the stone that broke
+        await player.UseOneOnAsync(book, piece, sockets, piece.Attributes);
+        player.SendText(Texts.Items.SocketCleaned);
     }
 
     private static bool UpToLevel40Target(ItemData proto) =>

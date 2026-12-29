@@ -56,7 +56,7 @@ public class RiderStepTimeTests
 
         await Task.Delay(2200, ct); // two seconds between getting on and off
         await rider.ChatAsync("/user_horse_ride", ct); // in the saddle the key gets him off
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.MountVnum == 0), "he is on foot", ct);
+        await server.WaitOnTheTickAsync(() => player.MountVnum == 0, "he is on foot", ct);
         await Task.Delay(2500, ct); // the step under way after getting off is over
         var (fx, fy) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
         await rider.SendAsync(Step(fx + 650, fy), ct);

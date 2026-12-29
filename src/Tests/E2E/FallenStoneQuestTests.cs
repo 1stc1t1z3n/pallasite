@@ -111,7 +111,7 @@ public sealed class FallenStoneQuestTests
         var captain = server.SpawnGuard(TestServer.WildDog, a.PositionX + 100, a.PositionY + 100, FallenStone.Captain);
         await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == "done"), "the reward", ct);
+        await server.WaitOnTheTickAsync(() => StateOf(a) == "done", "the reward", ct);
         await server.OnTheTickAsync(() => a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm));
     }
 
@@ -131,7 +131,7 @@ public sealed class FallenStoneQuestTests
         await aBot.ContinueQuestAsync(ct); // the story, then the group
         (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("grupo");
         await aBot.AnswerQuestAsync(0, ct); // the offer asks: accepted
-        await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == "stone"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => StateOf(a) == "stone", "the quest is accepted", ct);
 
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         QuestPage again;
@@ -173,7 +173,7 @@ public sealed class FallenStoneQuestTests
         if (mate == Mate.Offline)
         {
             await bBot.DisposeAsync();
-            await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Beta") is null), "Beta left", ct);
+            await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Beta") is null, "Beta left", ct);
         }
 
         await server.OnTheTickAsync(() =>
@@ -277,7 +277,7 @@ public sealed class FallenStoneQuestTests
         (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain(said);
         await aBot.ContinueQuestAsync(ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == after), "the state after the talk", ct);
+        await server.WaitOnTheTickAsync(() => StateOf(a) == after, "the state after the talk", ct);
         if (after == "done") await server.OnTheTickAsync(() => a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm));
     }
 

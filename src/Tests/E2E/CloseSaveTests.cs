@@ -220,7 +220,7 @@ public sealed class CloseSaveTests
     {
         var player = server.Player(name);
         await bot.MoveToAsync(X, Y, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.PositionX == X && player.PositionY == Y),
+        await server.WaitOnTheTickAsync(() => player.PositionX == X && player.PositionY == Y,
             $"the server moved {name}", ct);
     }
 

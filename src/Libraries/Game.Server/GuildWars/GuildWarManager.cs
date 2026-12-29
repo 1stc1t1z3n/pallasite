@@ -476,6 +476,11 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         }
     }
 
+    /// <summary>For the staff: the war of the guild named, or else the one on whose copy <paramref name="map"/> is, when its copy is on this process</summary>
+    internal War? WarToLookAt(IMap? map, string? guild) => _book.Wars.Find(w => w.Copy is not null && (string.IsNullOrEmpty(guild)
+        ? w.Copy == map
+        : string.Equals(w.NameA, guild, StringComparison.OrdinalIgnoreCase) || string.Equals(w.NameB, guild, StringComparison.OrdinalIgnoreCase)));
+
     // a short wait between two entries of one character (docs/design/guild-war-maps.md, section 6)
     private static readonly TimeSpan WatchAgain = TimeSpan.FromSeconds(10);
     private readonly Dictionary<uint, DateTime> _watchAgainAt = [];

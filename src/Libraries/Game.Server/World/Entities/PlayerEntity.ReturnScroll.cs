@@ -85,23 +85,30 @@ public partial class PlayerEntity
         _itemManager.GetItem(scroll.ItemId) is { } proto &&
         proto.Limits.Any(l => (ELimitType)l.Type is ELimitType.REAL_TIME or ELimitType.REAL_TIME_START_FIRST_USE or ELimitType.TIMER_BASED_ON_WEAR);
 
+    /// <summary>One of a pile, split off into the first free place of the bag; null with no room</summary>
+    private async Task<ItemInstance?> SplitOneOffAsync(ItemInstance stack)
+    {
+        var part = new ItemInstance { ItemId = stack.ItemId, Count = 1 };
+        var place = -1;
+        for (var position = 0; position < Inventory.Size && place < 0; position++)
+        {
+            if (Inventory.IsSpaceAvailable(part, (ushort)position)) place = position;
+        }
+
+        return place < 0 || !await SplitStackAsync(stack, (ushort)place, 1)
+            ? null
+            : Inventory.Items.FirstOrDefault(i => !ReferenceEquals(i, stack) && i.Window == WindowType.INVENTORY && i.Position == place &&
+                                                  i.ItemId == stack.ItemId);
+    }
+
     private async Task MarkScrollAsync(ItemInstance scroll)
     {
         if (Dead || !CanReceiveReward) return;
         var target = scroll;
         if (scroll.Count > 1)
         {
-            // a mark goes on one scroll: one is split off the stack to the first free place, and that one is marked
-            var part = new ItemInstance { ItemId = scroll.ItemId, Count = 1 };
-            var place = -1;
-            for (var position = 0; position < Inventory.Size && place < 0; position++)
-            {
-                if (Inventory.IsSpaceAvailable(part, (ushort)position)) place = position;
-            }
-
-            if (place < 0 || !await SplitStackAsync(scroll, (ushort)place, 1) ||
-                Inventory.Items.FirstOrDefault(i => !ReferenceEquals(i, scroll) && i.Window == WindowType.INVENTORY && i.Position == place &&
-                                                    i.ItemId == scroll.ItemId) is not { } split)
+            // a mark goes on one scroll: one is split off the stack, and that one is marked
+            if (await SplitOneOffAsync(scroll) is not { } split)
             {
                 this.SendText(Texts.Items.ScrollNoRoom);
                 return;

@@ -59,7 +59,7 @@ public sealed class MiningTests
         var player = (PlayerEntity)server.Player("Miner");
         var pickaxe = await server.GiveItemAsync(player, TestServer.Pickaxe0 + (uint)grade);
         await bot.SendAsync(new ItemUse { Window = pickaxe.Window, Position = (ushort)pickaxe.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Weapon is { } w && w.ItemId == TestServer.Pickaxe0 + (uint)grade), "the pickaxe is worn", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.Weapon is { } w && w.ItemId == TestServer.Pickaxe0 + (uint)grade, "the pickaxe is worn", ct);
         return (server, bot, player, mining);
     }
 

@@ -60,7 +60,8 @@ public interface IEntity
     void Wait(int x, int y);
 
     void Attack(IEntity victim);
-    int Damage(IEntity attacker, EDamageType damageType, int damage);
+    /// <summary>A hit. <paramref name="attacker"/> is null only for a tick of poison or fire whose giver is gone</summary>
+    int Damage(IEntity? attacker, EDamageType damageType, int damage);
 
     void Move(int x, int y);
     void Stop();

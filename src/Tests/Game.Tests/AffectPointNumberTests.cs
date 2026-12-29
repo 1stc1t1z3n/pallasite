@@ -21,6 +21,7 @@ public class AffectPointNumberTests
     [InlineData(EApplyType.PENETRATE_PCT, 41)]
     [InlineData(EApplyType.STR, 12)]
     [InlineData(EApplyType.NONE, 0)]
+    [InlineData(EApplyType.CAST_SPEED, 21)]
     public void TheNumberSentIsThePoint(EApplyType apply, int point) => ItemEffects.PointOf(apply).Should().Be((byte)point);
 
     [Fact]

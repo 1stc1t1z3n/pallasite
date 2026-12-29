@@ -525,9 +525,9 @@ public sealed partial class DungeonPhaseTests : IDisposable
         OwedAfter((p, _) => p.Worked(10), level: 50).Should().BeTrue();
     }
 
-    private (DungeonManager Manager, DungeonRun Run, Map Copy, PlayerEntity Away) WonWithAnAbsent()
+    private (DungeonManager Manager, DungeonRun Run, Map Copy, PlayerEntity Away) WonWithAnAbsent(string field = "")
     {
-        var json = File($$"""
+        var json = File(field + $$"""
             "timeLimitSeconds": 600,
             "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
             "prize": { "perDay": 1, "yang": 10 }
@@ -733,8 +733,8 @@ public sealed partial class DungeonPhaseTests : IDisposable
         var (manager, _, _, away) = WonWithAnAbsent();
         var Absent = away.Player.Id;
         manager.OwedCharacters.Should().Contain(Absent);
-        _tick.Tick(100_000, ctx => manager.Update(ctx));
-        manager.OwedCharacters.Should().Contain(Absent, "100 s after the win: the wait is 120");
+        _tick.Tick(160_000, ctx => manager.Update(ctx));
+        manager.OwedCharacters.Should().Contain(Absent, "160 s after the win: the wait is the place's, 180");
         _tick.Tick(30_000, ctx => manager.Update(ctx));
         manager.OwedCharacters.Should().NotContain(Absent, "past the wait and away: dropped, with a line in the log");
     }

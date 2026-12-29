@@ -69,7 +69,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     private const uint DIAMOND = 81001, COPPER_ORE = 81002, JADE_ORE = 81003, BRACELET = 81004, BRACELET_UP = 81005, TIMED_BRACELET = 81006; // ore in jewellery
     private const uint QUICK_POTION = 27011; // USE_POTION_NODELAY: 100 HP at once
     private const uint SASH = 85004; // F2-04, grade 4
-    private const uint RING_A = 71010, RING_B = 71011, RING_REAL = 71012, RING_NO_TYPE = 71013, ALIGNMENT_RING = 70050; // the special places
+    private const uint RING_A = 71010, RING_B = 71011, RING_REAL = 71012, RING_NO_TYPE = 71014, ALIGNMENT_RING = 70050; // the special places
 
     private ServiceProvider _services = null!;
     private AsyncServiceScope _scope;
@@ -1720,7 +1720,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
             ? move
             : Task.CompletedTask;
         var give = new GiveItemCommand(_itemManager, _scope.ServiceProvider.GetRequiredService<IItemRepository>(),
-                _world)
+                _world, _scope.ServiceProvider.GetRequiredService<CreationBonuses>())
             .ExecuteAsync(new CommandContext<GiveCommandOptions>(_player, new GiveCommandOptions { ItemId = given }));
 
 #pragma warning disable VSTHRD003 // both started above, on purpose one while the other waits

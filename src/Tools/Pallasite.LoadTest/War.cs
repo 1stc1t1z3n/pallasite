@@ -29,7 +29,7 @@ internal static class WarServe
     private const int EnteredPerTick = 5;
 
     // Sword Spin with a small fixed hit, so that the fight lasts: around its user, 5 victims within 500
-    private const string SkillTable =
+    internal const string SkillTable =
         "2\tSwordSpin\t1\t1\t40\t0\tNONE\t-100\t0\t0\t0\t0\t-100\t0\tATTACK,SELF_ONLY,SPLASH\t\tNONE\t0\t0\t\t0\t0\tMELEE\t5\t1\t0\t500\n";
 
     public static string Atlas => $"{Access} 2048000 0 4 4\n{Holy} 2252800 0 4 4\n";
@@ -149,7 +149,7 @@ internal static class WarRun
 {
     private static readonly TimeSpan WarpTimeout = TimeSpan.FromMinutes(3);
 
-    private sealed class Fighter(LoadRun.Bot bot)
+    internal sealed class Fighter(LoadRun.Bot bot)
     {
         public LoadRun.Bot Bot { get; } = bot;
         public (int X, int Y) Home { get; set; }
@@ -180,24 +180,7 @@ internal static class WarRun
         // the bots wait for their warp while the server moves them: the step's window ends when all have arrived
         async Task MoveAsync(string name)
         {
-            var warps = fighters.Where(f => !f.Out).Select(async f =>
-            {
-                try
-                {
-                    var warp = await f.Bot.Client!.FollowWarpAsync(WarpTimeout);
-                    Arrived(f, warp.PositionX, warp.PositionY);
-                    return true;
-                }
-                catch (Exception e)
-                {
-                    // what the server told him says why it did not move him
-                    var said = "";
-                    while (f.Bot.Client!.TryTake<ChatOutcoming>(null, out var line)) said = line.Message;
-                    await Console.Error.WriteLineAsync($"bot {f.Bot.Index}, {name}: {e.Message} [{said}]");
-                    f.Out = true;
-                    return false;
-                }
-            }).ToArray();
+            var warps = fighters.Where(f => !f.Out).Select(f => FollowAsync(f, name)).ToArray();
             await StepAsync(name);
             failures += (await Task.WhenAll(warps)).Count(arrived => !arrived);
         }
@@ -212,7 +195,7 @@ internal static class WarRun
 
         server.Send("MARK fight");
         using var stop = new CancellationTokenSource();
-        var fights = fighters.Where(f => !f.Out).Select(f => FightAsync(f, fighters, o, stop.Token)).ToArray();
+        var fights = fighters.Where(f => !f.Out).Select(f => FightAsync(f, fighters, i => i % 3, o, stop.Token)).ToArray();
         await Task.Delay(TimeSpan.FromSeconds(o.FightSeconds));
         await StepAsync("round2");
         await Task.Delay(TimeSpan.FromSeconds(Math.Max(5, o.FightSeconds / 2)));
@@ -226,6 +209,26 @@ internal static class WarRun
         return failures == 0 && result is { Errors: 0 } ? 0 : 1;
     }
 
+    /// <summary>The bot waits to be moved and arrives; false, and out of the scenario, when it is not</summary>
+    internal static async Task<bool> FollowAsync(Fighter f, string step)
+    {
+        try
+        {
+            var warp = await f.Bot.Client!.FollowWarpAsync(WarpTimeout);
+            Arrived(f, warp.PositionX, warp.PositionY);
+            return true;
+        }
+        catch (Exception e)
+        {
+            // what the server told him says why it did not move him
+            var said = "";
+            while (f.Bot.Client!.TryTake<ChatOutcoming>(null, out var line)) said = line.Message;
+            await Console.Error.WriteLineAsync($"bot {f.Bot.Index}, {step}: {e.Message} [{said}]");
+            f.Out = true;
+            return false;
+        }
+    }
+
     private static void Arrived(Fighter fighter, int x, int y)
     {
         var bot = fighter.Bot;
@@ -235,7 +238,7 @@ internal static class WarRun
 
 #pragma warning disable CA5394 // seeded per bot on purpose: the same scenario on every run
     /// <summary>Once a second or so: a step near where it arrived and a Sword Spin with its hits, as the client reports them; up again after a fall. False when something failed</summary>
-    private static async Task<bool> FightAsync(Fighter fighter, Fighter[] all, Options o, CancellationToken ct)
+    internal static async Task<bool> FightAsync(Fighter fighter, Fighter[] all, Func<int, int> side, Options o, CancellationToken ct)
     {
         var bot = fighter.Bot;
         var rng = new Random(bot.Index);
@@ -269,11 +272,11 @@ internal static class WarRun
                 bot.Position = (x, y);
                 await bot.Client.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWORD_SPIN, TargetVid = 0 }, ct);
 
-                // up to 5 of the other kingdoms, and one monster it sees
+                // up to 5 of the other side, and one monster it sees
                 for (var (left, tries) = (5, 0); left > 0 && tries < 20; tries++)
                 {
                     var target = all[rng.Next(all.Length)];
-                    if (target.Out || target.Bot.Index % 3 == bot.Index % 3) continue;
+                    if (target.Out || side(target.Bot.Index) == side(bot.Index)) continue;
                     await bot.Client.SendAsync(new Attack { Vid = target.Bot.Vid, SkillMotion = ESkill.SWORD_SPIN }, ct);
                     left--;
                 }
@@ -306,16 +309,22 @@ internal static class WarRun
             return;
         }
 
-        Console.WriteLine("| Step | Seconds | Ticks | Tick ms p50 / p95 / p99 / max | Sent MB | Sent KB a tick | Allocated KB a tick | GC pause ms |");
-        Console.WriteLine("|---|---|---|---|---|---|---|---|");
+        PrintWindows(result);
+        Console.WriteLine($"Damage packets seen: {hits}. Falls: {falls}. Bots that failed a step: {failures}. Server warnings {result.Warnings}, errors {result.Errors}, slow ticks {result.SlowTicks}.");
+        foreach (var entry in result.Logs) Console.WriteLine($"  {entry.Count}x {entry.Key}");
+    }
+
+    /// <summary>A line for each step of a war: the tick, and what was sent and allocated</summary>
+    internal static void PrintWindows(ServerResult result)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        Console.WriteLine("| Step | Seconds | Ticks | Tick ms p50 / p95 / p99 / max | Sent MB | Sent MB/s | Sent KB a tick | Allocated MB/s | Allocated KB a tick | CPU % of a core | GC pause ms |");
+        Console.WriteLine("|---|---|---|---|---|---|---|---|---|---|---|");
         foreach (var w in result.Windows)
         {
             var ticks = Math.Max(1, w.TickDuration.Count);
             Console.WriteLine(string.Create(inv,
-                $"| {w.Name} | {w.Seconds:0.0} | {w.TickDuration.Count} | {w.TickDuration.Ms} | {w.BytesSent / 1048576.0:0.00} | {w.BytesSent / 1024.0 / ticks:0.0} | {w.AllocatedMbPerSecond * w.Seconds * 1024 / ticks:0.0} | {w.GcPauseMs:0.0} |"));
+                $"| {w.Name} | {w.Seconds:0.0} | {w.TickDuration.Count} | {w.TickDuration.Ms} | {w.BytesSent / 1048576.0:0.00} | {w.BytesSent / 1048576.0 / w.Seconds:0.00} | {w.BytesSent / 1024.0 / ticks:0.0} | {w.AllocatedMbPerSecond:0.0} | {w.AllocatedMbPerSecond * w.Seconds * 1024 / ticks:0.0} | {w.CpuPercent:0} | {w.GcPauseMs:0.0} |"));
         }
-
-        Console.WriteLine($"Damage packets seen: {hits}. Falls: {falls}. Bots that failed a step: {failures}. Server warnings {result.Warnings}, errors {result.Errors}, slow ticks {result.SlowTicks}.");
-        foreach (var entry in result.Logs) Console.WriteLine($"  {entry.Count}x {entry.Key}");
     }
 }

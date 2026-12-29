@@ -82,7 +82,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
         await QuestionAsync(member, ct);
         await member.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(Math.Abs(m.PositionX - l.PositionX) <= 400 && Math.Abs(m.PositionY - l.PositionY) <= 400), "the member stands beside the leader", ct);
+        await server.WaitOnTheTickAsync(() => Math.Abs(m.PositionX - l.PositionX) <= 400 && Math.Abs(m.PositionY - l.PositionY) <= 400, "the member stands beside the leader", ct);
         var armed = true;
         await server.OnTheTickAsync(() => armed = m.CallTimeoutArmed); // on the tick: the move is seen before the answer's own tick has ended
         armed.Should().BeFalse("the timer of a question ends with it, so an old one never closes a later question");

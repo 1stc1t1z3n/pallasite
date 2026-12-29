@@ -80,7 +80,7 @@ public sealed class WhisperChannelsTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var (bot, character) = await server.EnterGameAsync("d" + name, name, ct);
         await bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer(name) is null), name + " left", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer(name) is null, name + " left", ct);
         using var scope = server.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         db.PermissionUsers.Add(new PermUser { GroupId = group, PlayerId = character.Id });

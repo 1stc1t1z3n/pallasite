@@ -214,7 +214,7 @@ public sealed class ShopBundleTests
         await server.GiveItemAsync(player, TestServer.Armour);
         var armour = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Armour, Timeout, ct);
         await DoubleClickAsync(bot, armour, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Body is not null), "the armour worn", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.Body is not null, "the armour worn", ct);
 
         var told = ToldAsync(bot, Texts.PrivateShops.ArmourOn, ct);
         await DoubleClickAsync(bot, bundle, ct);

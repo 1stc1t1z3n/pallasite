@@ -19,8 +19,9 @@ using Pallasite.LoadTest;
 Options options;
 try
 {
-    options = Options.Parse(args.Length > 0 && args[0] is "serve" or "war" ? args[1..] : args);
+    options = Options.Parse(args.Length > 0 && args[0] is "serve" or "war" or "guildwar" ? args[1..] : args);
     if (args.Length > 0 && args[0] == "war") options = options with { War = true };
+    if (args.Length > 0 && args[0] == "guildwar") options = options.ForGuildWar(args);
 }
 catch (ArgumentException e)
 {
@@ -30,7 +31,9 @@ catch (ArgumentException e)
 
 return args.Length > 0 && args[0] == "serve"
     ? await Serve.RunAsync(options)
-    : options.War
+    : options.GuildWar
+        ? await GuildWarRun.RunAsync(options)
+        : options.War
         ? await WarRun.RunAsync(options)
         : await LoadRun.RunAsync(options);
 
@@ -51,6 +54,8 @@ namespace Pallasite.LoadTest
               --concurrent-logins N: at most N logins at the same time (0 = no limit)
               war:        the measurement of the kingdom war (docs/design/kingdom-war.md):
                           war [--bots 300] [--ground-monsters 500] [--land-monsters 200] [--fight-seconds 60] [--idle-seconds 15]
+              guildwar:   the measurement of the guild war on a map of its own (docs/design/guild-war-maps.md, WM-8):
+                          guildwar [--bots 200] [--watchers 100] [--fight-seconds 60] [--idle-seconds 15]
               serve:      only the server, with the accounts <prefix>0..N-1; writes MARK/STOP to the console
             """;
 
@@ -88,6 +93,21 @@ namespace Pallasite.LoadTest
         /// <summary>The measurement of the kingdom war instead of the usual scenario</summary>
         public bool War { get; init; }
 
+        /// <summary>The measurement of the guild war on a map of its own; the bots are its fighters, half in each guild</summary>
+        public bool GuildWar { get; init; }
+
+        /// <summary>Bots that watch the guild war, beside the fighters</summary>
+        public int Watchers { get; init; } = 100;
+
+        /// <summary>The accounts the server makes: the watchers of a guild war are bots too</summary>
+        public int Accounts => GuildWar ? Bots + Watchers : Bots;
+
+        /// <summary>The guild war's own numbers where the command line gives none: 200 fighters, and a few dogs to stand for the Battle Bailiff</summary>
+        public Options ForGuildWar(string[] args) => this with
+        {
+            GuildWar = true, Bots = args.Contains("--bots") ? Bots : 200, Monsters = 5
+        };
+
         public int GroundMonsters { get; init; } = 500;
         public int LandMonsters { get; init; } = 200;
         public int FightSeconds { get; init; } = 60;
@@ -111,6 +131,8 @@ namespace Pallasite.LoadTest
                     "--shop-ms" => o with { ShopMs = int.Parse(v, inv) },
                     "--mix" => o with { Mix = Mix.Parse(v) },
                     "--war" => o with { War = v == "1" },
+                    "--guild-war" => o with { GuildWar = v == "1" },
+                    "--watchers" => o with { Watchers = int.Parse(v, inv) },
                     "--ground-monsters" => o with { GroundMonsters = int.Parse(v, inv) },
                     "--land-monsters" => o with { LandMonsters = int.Parse(v, inv) },
                     "--fight-seconds" => o with { FightSeconds = int.Parse(v, inv) },
@@ -128,6 +150,7 @@ namespace Pallasite.LoadTest
 
             if (o.Bots < 1 || o.Ramp <= 0 || o.ConcurrentLogins < 0 || o.Monsters < 0)
                 throw new ArgumentException("--bots and --ramp must be positive, --concurrent-logins and --monsters not negative");
+            if (o.Watchers is < 0 or > 100) throw new ArgumentException("--watchers goes from 0 to 100, the most a war takes");
             if (o.GroundMonsters is < 1 or > 1000 || o.LandMonsters is < 1 or > 1000 || o.FightSeconds < 1 || o.IdleSeconds < 0)
                 throw new ArgumentException("--ground-monsters and --land-monsters go from 1 to 1000, --fight-seconds 1 or more");
             // a real player's pace: under the chat limit (S2-10) and the packet limit (S2-35) whatever the mix
@@ -275,7 +298,7 @@ namespace Pallasite.LoadTest
                 client.PacketLogLimit = 1_000; // hundreds of bots for an hour
                 var classes = Enum.GetValues<EPlayerClassGendered>();
                 bot.Character = await client.CreateOrSelectCharacterAsync($"Lt{bot.Index}",
-                    o.War ? EPlayerClassGendered.WARRIOR_MALE : classes[bot.Index % classes.Length]);
+                    o.War || o.GuildWar ? EPlayerClassGendered.WARRIOR_MALE : classes[bot.Index % classes.Length]);
                 // sent at the selection: the bot's own VID, to tell its death from the others'
                 bot.Vid = (await client.WaitForAsync<CharacterDetails>(null,
                     HeadlessClient.HeadlessClient.DefaultTimeout)).Vid;
@@ -645,6 +668,7 @@ namespace Pallasite.LoadTest
                          "serve", "--bots", o.Bots.ToString(CultureInfo.InvariantCulture), "--port", "0",
                          "--game-port", "0", "--prefix", o.Prefix, "--password", o.Password,
                          "--monsters", o.MonsterCount.ToString(CultureInfo.InvariantCulture), "--war", o.War ? "1" : "0",
+                         "--guild-war", o.GuildWar ? "1" : "0", "--watchers", o.Watchers.ToString(CultureInfo.InvariantCulture),
                          "--ground-monsters", o.GroundMonsters.ToString(CultureInfo.InvariantCulture),
                          "--land-monsters", o.LandMonsters.ToString(CultureInfo.InvariantCulture)
                      })

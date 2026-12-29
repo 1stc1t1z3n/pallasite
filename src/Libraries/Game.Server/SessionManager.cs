@@ -84,7 +84,7 @@ public sealed class SessionManager : ILoadable, IDisposable, IAsyncDisposable
         var sharedSubscriber = _cacheManager.Shared.Subscribe();
         var serverSubscriber = _cacheManager.Server.Subscribe();
 
-        await DropOwnSessionsAsync();
+        await DropOwnSessionsAsync(token);
 
         // Register the session message handlers
         sharedSubscriber.Register<Guid>("account:drop-connection", OnAuthDrop);
@@ -148,7 +148,7 @@ public sealed class SessionManager : ILoadable, IDisposable, IAsyncDisposable
     /// this core may not be its own (an unspecified address), nothing is freed: the keys wait for their TTL. S2-55:
     /// another live process with the same id on this cache stops this one at the start.
     /// </summary>
-    private async Task DropOwnSessionsAsync()
+    private async Task DropOwnSessionsAsync(CancellationToken stop)
     {
         var address = _core.AdvertisedIpAddress;
         if (address is null || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
@@ -162,7 +162,7 @@ public sealed class SessionManager : ILoadable, IDisposable, IAsyncDisposable
         // S2-55: one process per id on a cache, taken in one step (two starting at once: one wins). Two copies of one
         // channel each keep their own world in memory and save over each other's players
         var aliveKey = AliveKey(_core);
-        if (!await _cacheManager.Shared.SetIfAbsentAsync(aliveKey, _instance, AliveTtl))
+        if (!await Channels.Leases.TakeAsync(_cacheManager.Shared, aliveKey, _instance, AliveTtl, _logger, stop))
         {
             throw new FatalLoadException(
                 $"another process runs the core {CoreId(_core)} on this cache. Stop it, or give this one its own " +

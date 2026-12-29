@@ -6,6 +6,7 @@ using Pallasite.API;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
 
@@ -29,6 +30,12 @@ public interface IGuildSync
     /// An implementation that does not know it only refreshes them.
     /// </summary>
     Task AnnounceCastAsync(uint guildId, GuildSkillCast cast) => AnnounceChangedAsync(guildId, 0);
+
+    /// <summary>
+    /// A member has a new level: the members on the other processes get his line of the guild window.
+    /// An implementation that does not know it tells nothing.
+    /// </summary>
+    Task AnnounceLevelAsync(uint guildId, uint playerId, byte level) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -87,12 +94,31 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
         await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, Cast = cast });
     }
 
+    /// <inheritdoc />
+    public async Task AnnounceLevelAsync(uint guildId, uint playerId, byte level)
+    {
+        try
+        {
+            await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, PlayerId = playerId, Level = level });
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The other processes could not be told of a member's level (guild {GuildId})", guildId);
+        }
+    }
+
     private void OnMessage(GuildChangedMessage message)
     {
         if (message.OwnerCore == _id || world is null) return;
         var withdrawDays = options?.Value.Guild.WithdrawDelayDays ?? 1;
         void Refresh()
         {
+            if (message.Level is { } level)
+            {
+                foreach (var member in world.GetGuildMembers(message.GuildId)) (member as PlayerEntity)?.TellGuildLevel(message.PlayerId, level);
+                return;
+            }
+
             GuildChanged?.Invoke(message.GuildId);
             var members = message.PlayerId == 0
                 ? world.GetGuildMembers(message.GuildId).ToList()

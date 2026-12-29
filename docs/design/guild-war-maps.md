@@ -36,7 +36,8 @@ realm serves): without it the server starts as usual and refuses a declaration o
 - 180 s after the acceptance the copy of the map is made and both guilds are told; 60 s later the war starts. Nobody enters before.
 - From the start, and as long as the war runs, every member online is asked by a yes or no question that stays, also at login and after having
   left. It is not offered to one in a dungeon, a copy, a match, a duel or another war. Fighters need no NPC.
-- Several wars run at once, each on its own copy.
+- Several wars run at once, each on its own copy, up to `WarMapMaxCopies` (16 by default, our choice). A war that finds no copy free when its
+  grounds are due is cancelled, and the members are told that no war ground was free.
 
 Places, in metres of the map:
 
@@ -80,20 +81,23 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
 
 - From the Battle Bailiff: 11001 (Shinsoo), 11003 (Chunjo) and 11005 (Jinno), the same number in the first and the second town of a kingdom (numbers:
   no public source). His places are the realm's data (public source: the Battle Bailiff page). He offers a list of the arena and flag wars that have
-  started. No level, price or limit in the classic rule; an option caps the watchers of one copy, 100 by default.
+  started, 8 a page with a "More" line (our choice, no public source). No level, price or limit in the classic rule; an option caps the watchers of one copy, 100 by default.
   Members of the two guilds may watch too.
 - A watcher walks and sees. Nobody sees him, and watchers do not see each other. No attack, skill, item, drop, trade, storage or friend request.
 - His ordinary lines and shouts are read only by watchers of the same war (our choice: he sees both sides). Whispers to the people inside are
   refused for as long as he watches, and so are party and guild lines. His whispers to people who are not on the war's map go out
   as usual. Decided on 2026-12-28 (our choice, no public source).
-- `/war_leave` takes him back to where he asked, and so does `/observer_exit`, which the client's own exit button sends.
+- `/war_leave` takes him back to where he asked, and so does `/observer_exit`, which the client's own exit button sends. Decided on 2026-12-29 (our choice, no public source).
 - His client is told once, at his entry and before the state and the numbers, that it watches: the command line `ObserverMode 1` of `TPacketGCChat`.
-  No line at leaving: the way out is a warp. Nothing for staff who watch with `/invisible`.
+  No line at leaving: the way out is a warp. Nothing for staff who watch with `/invisible`. Decided on 2026-12-29 (our choice, no public source).
 - He leaves his party when he goes in, and his guild skill effects end. Decided on 2026-12-28 (our choice, no public source).
 - A logout on the map puts him where he asked.
 - One character waits 10 seconds between two entries at the Battle Bailiff. Decided on 2026-12-28 (our choice, no public source).
 - To his friends and to his spouse he is online, and the staff may look at what he wears. The Wedding Ring is refused both ways, and no answer says
   where he is.
+- Staff may see who watches, for moderation: `/war_watchers` on the war's map, or `/war_watchers <guild>` from anywhere on the same process. It lists
+  the names and levels; one whose staff rank is above who asks is counted and not named, and hidden staff are no watchers. It needs the permission
+  `war_watchers` and is in the command log. A guild named whose war with a map is not found on this process gets a line saying so. Our choice, no public source.
 
 ## 7. The numbers of members
 
@@ -191,3 +195,33 @@ A leader counts as online on any process of the realm.
 | WM-8 | S | Load measurement | 2 x 100 fighters and 100 watchers, figures on this page |
 
 All of it off while the realm's data has no map 110 or 111.
+
+### Measuring the load (WM-8)
+
+```bash
+dotnet run -c Release --project Tools/Pallasite.LoadTest -- guildwar --watchers 100 --fight-seconds 180
+```
+
+Two guilds of 100 fight an arena war on a map the tool makes, all on one spot (heavier than a real war), and the watchers come in through a
+monster that stands for the Battle Bailiff. A guild takes at most 70 members, 88 with its altar, so the tool writes the members straight
+into the database. It prints one row for each step, as the kingdom war does.
+
+Two runs on 2026-12-29 on a PC with 20 logical processors, the server (SQLite) and all the bots on it: 200 fighters, 100 watchers, 180 s of
+fight, one run after the other. The first has the code where the war's database calls first left the tick, the second the main branch of that
+day. **The machine was not quiet:** other programs used 1 to 15 cores while they ran. The bytes sent and allocated are the same in both and can
+be relied on; take the tick's times as a sign, not as a limit.
+
+| | first | second |
+|---|---|---|
+| Fight: sent | 2.61 MB/s | 2.62 MB/s |
+| Fight: allocated, by the server and the bots together | 9.2 MB/s | 9.0 MB/s |
+| Fight: tick p50 / p95 / p99 | 0.66 / 1.98 / 5.29 ms | 0.57 / 1.92 / 6.35 ms |
+| Fight: longest tick | 98 ms | 36 ms |
+| Fight: CPU of the process, of one core | 89 % | 77 % |
+| Fight: GC pauses in all | 941 ms | 671 ms |
+| Meeting on one spot: sent in all | 9.8 MB | 9.8 MB |
+
+No fighter or watcher was disconnected. The longest tick of the first run fell 0.6 s into the fight, when 200 fighters strike at once: no GC
+pause and no database call beside it, and the tick's thread used 63 ms of processor. In most of the other ticks over 20 ms the thread used
+almost none, so it was waiting; the load of the other programs is the likely reason, which these runs do not prove. A run before these two had
+one tick of 182 ms, not seen again and not explained. Not measured on MySQL.

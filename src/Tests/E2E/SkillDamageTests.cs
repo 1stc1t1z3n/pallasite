@@ -139,7 +139,7 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
         var dog = await DogAsync(bot, player, 100, 0, ct);
         await server.OnTheTickAsync(() => dog.StartStun(TimeSpan.FromMilliseconds(300)));
         dog.IsStunned.Should().BeTrue();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!dog.IsStunned), "the stun to end", ct);
+        await server.WaitOnTheTickAsync(() => !dog.IsStunned, "the stun to end", ct);
     }
     [Fact]
     public async Task AreaSkill_CountsEveryVictimAround_NotOnlyTheOneOfThePacketAsync()
@@ -183,7 +183,7 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
     }
 
     [Fact]
-    public async Task Poison_WhoPutItOnLeft_EndsWithNoCreditAsync()
+    public async Task Poison_WhoPutItOnLeft_GoesOnAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var (bot, player) = await WarriorAsync("Fugitivo", ct);
@@ -192,11 +192,11 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
         await server.OnTheTickAsync(() =>
             dog.StartDamageOverTime(EDamageType.POISON, player, 5, 20, TimeSpan.FromMilliseconds(200)));
         await bot.DisposeAsync(); // out of the game
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Fugitivo") is null),
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Fugitivo") is null,
             "the poisoner to leave", ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!dog.IsPoisoned), "the poison to end", ct);
-        dog.Health.Should().BeGreaterThan(hp - 5 * 20, "it did not go on to its 20 hits");
+        await server.WaitOnTheTickAsync(() => !dog.IsPoisoned, "the poison to end", ct);
+        (await server.ReadAsync(() => dog.Health)).Should().Be(hp - 5 * 20, "its 20 hits all came");
         dog.Dead.Should().BeFalse();
     }
 

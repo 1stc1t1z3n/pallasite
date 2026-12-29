@@ -158,6 +158,7 @@ public sealed partial class QuizService
             var items = services.GetRequiredService<IItemManager>();
             if (items.GetItem(prize.Vnum) is not { } proto || run.Paid.Contains(account)) return false;
             var item = items.CreateItem(proto, prize.Count);
+            services.GetRequiredService<CreationBonuses>().Draw(proto, item); // a prize is an item found
             item.PlayerId = player.Player.Id;
             using var move = MoveScope.Begin(MoveReason.QuizPrize);
             var granted = await player.GrantAsync(new PlayerEntity.Grant([item], InUnit: () => run.Paid.Add(account), Undo: () => run.Paid.Remove(account)));

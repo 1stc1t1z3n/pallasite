@@ -169,7 +169,7 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
         {
             // his share of the experience: kept too, so that a level he gains later does not tell the old one
             if (guild.Members.FirstOrDefault(x => x.Id == player.Player.Id) is { } line) player.KeepGuildLine(line);
-            player.TellGuildOfMe();
+            player.TellGuildOfMe(others: false); // the others read the guild again, below
             foreach (var member in map.World.GetGuildMembers(guildId))
             {
                 member.Connection.SendGuildInfo(guild);

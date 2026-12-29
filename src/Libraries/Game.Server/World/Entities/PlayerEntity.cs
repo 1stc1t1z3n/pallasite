@@ -307,8 +307,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private int _scopeDisposed;
     private const int PICKUP_MAX_DISTANCE = 300; // same as the original
 
-    // ponytail: our limit, a fixed 1 s window. The original has none for items (gold only if the quest flag
-    // that limits gold drops is set); the original server allows 4 item drops a second and disconnects after that.
+    // ponytail: our limit, a fixed 1 s window (our choice).
     // Items and gold count together, and a refused drop changes nothing. Per-item cooldowns if this ever bites.
     private const int MAX_DROPS_PER_SECOND = 4;
     private readonly TimeProvider _time;
@@ -483,6 +482,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 #pragma warning restore CA5394
         Connection = connection;
         _itemManager = itemManager;
+        Creation = serviceProvider.GetService<CreationBonuses>();
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
         _special = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Special ?? new SpecialItemsOptions();
@@ -669,7 +669,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal int GetBonus(EApplyType applyOn)
     {
         AssertReadOnTick("GetBonus read outside the tick"); // Debug only: the sums are cleared and added again
-        return _equipmentBonus[(byte)applyOn] + (applyOn == EApplyType.MALL_EXP_BONUS ? TimedExperienceBonus() : GetAffectBonus(applyOn));
+        return _equipmentBonus[(byte)applyOn] + ElixirBonus(applyOn) + (applyOn == EApplyType.MALL_EXP_BONUS ? TimedExperienceBonus() : GetAffectBonus(applyOn));
     }
 
     /// <summary>The timed experience bonuses as they count: cut to the limit when read, so the sum kept stays true (docs/design/experience-fish.md)</summary>
@@ -1534,14 +1534,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         this.SendText(Texts.Combat.SafeZone);
     }
 
-    public override int Damage(IEntity attacker, EDamageType damageType, int damage)
+    private protected override (bool Allowed, bool Refused) AskAtTheGift(PlayerEntity giver)
+    {
+        var may = _pvp.CanAttack(giver, this);
+        return (may && !_pvp.IsFight(giver.Player.Id, Player.Id) && !_pvp.AtWar(giver, this), !may);
+    }
+
+    public override int Damage(IEntity? attacker, EDamageType damageType, int damage)
     {
         // every hit on a player ends here (melee, range, and later skills and area), so the duel check lives here
         // the zone first: a refused hit must not keep a duel alive
         // one look at the match, the war and the modes gives the answer and whether the hit marks the attacker
         var marks = false;
         if (Invisible) return -1; // one who watches is no part of the game: no hit, no area, no poison
-        if (attacker is IPlayerEntity hitter && (InSafeZone(attacker, this) || !_pvp.CanAttack(hitter, this, out marks)))
+        if (attacker is IPlayerEntity hitter && (InSafeZone(hitter.Map == Map ? hitter : this, this) || (!_pvp.CanAttack(hitter, this, out marks) && !BitingAsGiven)))
         {
             return -1;
         }
@@ -1566,9 +1572,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
             if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
         }
-        else if (!wasDead && Dead)
+        else if (!wasDead && Dead && damageType != EDamageType.FIRE) // a death by a monster's fire takes nothing
         {
-            // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
+            // a monster killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
             _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this) && !OnWarCopy;
             if (_lossDue && DeathMayCost()) this.SendText(Texts.Combat.DeathMayCost); // told only when it can
             if (_lossDue) LoseItemsAtDeath();
@@ -1842,6 +1848,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         LetKeysFall(); // any way out of where he stands: before the warp's save
         _logger.LogInformation("Warp!");
         ClearFlyTargets();
+        TakeCompassArrowAway(); // it pointed at a place of the map he leaves
         var packet = new Warp
         {
             PositionX = x,
@@ -2822,6 +2829,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (Guild is not null)
         {
+            // what was read may be behind who plays here (a level not saved yet). Not of hidden staff: nothing is told of them
+            foreach (var line in Guild.Members)
+            {
+                if (_world.GetPlayerByPid(line.Id) is PlayerEntity live && (live == this || !live.StaffWatching)) line.Level = live.Player.Level;
+            }
+
             var onlineMemberIds = _world.GetGuildMembers(Guild.Id).Where(x => x is not PlayerEntity { StaffWatching: true } || x == this)
                 .Select(x => x.Player.Id).ToArray();
             Connection.SendGuildMembers(Guild.Members, onlineMemberIds);
@@ -2860,9 +2873,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>
     /// His line in the guild window of the members on this process, him too: the list packet with him alone, from his guild as it is in
     /// memory. For what changes of him while they are in the game (the level, the share of experience). While he is hidden as staff it goes to
-    /// him only. On the tick
+    /// him only. The members on other processes are told of his level, unless <paramref name="others"/> is false (they read the guild again) or
+    /// he is hidden. On the tick
     /// </summary>
-    internal void TellGuildOfMe()
+    internal void TellGuildOfMe(bool others = true)
     {
         if (GuildLineOf(Player.Id) is not { } line) return;
         line.Level = Player.Level; // the cached one is from the entry
@@ -2870,6 +2884,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             member.Connection.SendGuildMembers([line], [Player.Id]); // the list and the online sign together, as when he joins
         }
+
+        if (others && !StaffWatching && Services.GetService<IGuildSync>() is { } sync) _ = sync.AnnounceLevelAsync(Guild!.Id, Player.Id, line.Level);
+    }
+
+    /// <summary>A member on another process has a new level: his line alone, with no online sign (he is not shown as online here). On the tick</summary>
+    internal void TellGuildLevel(uint playerId, byte level)
+    {
+        if (GuildLineOf(playerId) is not { } line) return;
+        line.Level = level;
+        KeepGuildLine(line);
+        Connection.SendGuildMembers([line], []);
     }
 
     /// <summary>A copy of a member's line in his guild as it is in memory; null if he has no guild or the line is not in it</summary>
@@ -3034,6 +3059,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// says it to the client, so a monster's look costs one read
     /// </summary>
     internal bool ReviveProtected { get; private set; }
+
+    /// <summary>The fish that hides is eaten: no monster starts on him. Kept when the affect comes and goes, for the monsters' look reads it often</summary>
+    internal bool UnseenByMonsters { get; private set; }
 
     /// <summary>
     /// His own act against somebody (a plain hit, a shot, an offensive skill, whether it lands or not) takes the stealth off, and the ones
@@ -3422,7 +3450,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(IsPoisoned || IsStunned))
+                if (!(FeelsPoison || IsDisabled))
                 {
                     var step = NaturalRecovery.Sp((long)maxSp, RecoveryNow(), RecoversSpiritByMagic, Health >= maxHp);
                     Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.SP_REGEN), _regenScale));
@@ -3445,7 +3473,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(IsPoisoned || IsStunned))
+                if (!(FeelsPoison || IsDisabled))
                 {
                     var step = NaturalRecovery.Hp((long)maxHp, RecoveryNow());
                     Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.HP_REGEN), _regenScale));
@@ -3459,6 +3487,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             _lastHealthRegenTime = null;
         }
+
+        DrinkElixirs(ctx);
 
         if (HpRecovery > 0 || SpRecovery > 0)
         {
@@ -3528,7 +3558,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <c>ItemDropPersistenceTests.HeldItems</c> tries each hold against the four.
     /// </para>
     /// </summary>
-    internal bool IsHeld(ItemInstance item) =>
+    internal bool IsHeld(ItemInstance item) => AutoElixirs.IsOn(item) || IsHeldElsewhere(item);
+
+    /// <summary><see cref="IsHeld"/> but for an elixir that is on, which a use still switches off</summary>
+    internal bool IsHeldElsewhere(ItemInstance item) =>
         IsKey(item) || IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
         (Inventory is Inventory bag && bag.IsBusy(item));
 
@@ -4145,6 +4178,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 Skills.Save();
                 SaveAffects();
                 SaveWornTimes();
+                SaveElixirs();
                 BookOreClocks();
                 SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
@@ -5064,6 +5098,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
         if (Campfire is not null) (_fishing ??= Services.GetRequiredService<Fishing.FishingService>()).EndCampfire(this);
         ClearAffects();
+        TakeCompassArrowAway(); // no event of his is left behind
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
         Storage.Close(this, notify: false);
         OwnShop?.Close(Shops.ShopEndReason.Left); // the items never left the bag: nothing to give back
@@ -5261,7 +5296,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public async Task<bool> DestroyItemAsync(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (IsKey(item)) return false; // a key of a dungeon is not destroyed by hand
+        if (IsKey(item) || AutoElixirs.IsOn(item)) return false; // a key of a dungeon, or an elixir that is on, is not destroyed by hand
         using var move = MoveScope.BeginIfNone(MoveReason.Destroyed);
         Bag.Mark(item);
         try
@@ -5611,6 +5646,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _affectBonus[(byte)applyOn] += value;
         _maxDirty = true;
         if (type == ReviveInvisibleAffect) ReviveProtected = true;
+        if (type == PlayerUtils.TimedItems.Unseen) UnseenByMonsters = true;
         if (type == PolymorphAffect) FormChanged();
         Hidden = ComputeHidden(); // before the update below: it goes to the ones who may see him
 
@@ -5734,7 +5770,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         RestoreLife();
         this.SendPoints();
         var protect = ComeBackFromDeath();
-        if (CopyPlace is not null) protect = ProtectAtLogin; // a copy gives none, unless its rules say he stands up
+        // a dungeon copy is an entry as any; arena and war copies give none, unless their rules say he stands up
+        if (CopyPlace is { } place && place.Map.Rules is not Dungeons.DungeonRun) protect = ProtectAtLogin;
         ProtectAtLogin = 0;
         if (protect > 0 && !Dead)
         {
@@ -5750,6 +5787,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             if (a.Type == MarkRow)
             {
                 RestoreMark(a);
+                continue;
+            }
+
+            if (a.Type == SavedAffectRows.FruitOfLife)
+            {
+                _fruitAgainAt = DateTimeOffset.FromUnixTimeSeconds(a.Value);
                 continue;
             }
 
@@ -5779,12 +5822,36 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
             // a form of a monster that is gone from the table ends here, as if its time were up (right or not at all)
             if (a.Type == PolymorphAffect && Services.GetService<IMonsterManager>()?.GetMonster((uint)a.Value) is null) continue;
-            AddAffect(a.Type, (EApplyType)a.ApplyOn, a.Value, a.Flag, a.Duration, a.SpCost, evenIfZero: true);
+            var duration = a.Duration;
+            if (LongestSeconds(a.Type) is { } longest)
+            {
+                // a row of these with no time would never end; one too long would hold the recovery for as long
+                if (duration <= 0) continue;
+                duration = Math.Min(duration, longest);
+            }
+
+            AddAffect(a.Type, (EApplyType)a.ApplyOn, a.Value, a.Flag, duration, a.SpCost, evenIfZero: true);
         }
 
         _loadedAffects = null; // from now on every change is saved
         _heldSince = HitClock;
         if (_heldEffects.Count > 0) PutBackGuildEffects(); // at once when the war is known, before the life is restored
+    }
+
+    /// <summary>The longest a poison, a fire, a stun or a slow can have, in seconds; null for any other effect</summary>
+    // ponytail: the durations of the skill table have no bound of their own: 30 s of stun and 60 s of slow are above what is given (our choice)
+    private int? LongestSeconds(uint type)
+    {
+        var skills = Services.GetService<IOptions<GameOptions>>()?.Value.Skills ?? new SkillsOptions();
+        int Ticks(int ticks) => (Math.Max(1, ticks) - 1) * skills.StatusIntervalSeconds + 1;
+        return type switch
+        {
+            PoisonAffect => Ticks(skills.PoisonTicks),
+            BurningAffect => Ticks(skills.FireTicks),
+            StunAffect => Math.Max(30, Math.Max(skills.BonusStunSeconds, skills.CrushStunSeconds)),
+            SlowAffect => Math.Max(60, skills.BonusSlowSeconds),
+            _ => null,
+        };
     }
 
     private (long Health, long Mana) _savedLife;
@@ -5830,6 +5897,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         AppendGuildEffects(rows);
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
         AppendMark(rows);
+        AppendFruit(rows);
         if (Hired) rows.Add(new AffectData(HiredHorseRow, 0, 0, 0, Math.Max(1, (int)Math.Ceiling((_hiredUntil - HitClock).TotalSeconds)), 0));
         return rows;
     }
@@ -5840,6 +5908,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private const uint PoisonAffect = 209, SlowAffect = 211, BurningAffect = 216;
 
     private protected override bool SlowsTheSpeed => false;
+
+    /// <summary>Poisoned: by the bites that run, or by the affect alone, which comes back at a login with its time left and bites no more</summary>
+    internal bool FeelsPoison => IsPoisoned || _activeAffects.Exists(a => a.Type == PoisonAffect);
+
+    internal void CurePoison()
+    {
+        ClearPoison();
+        RemoveAffects(PoisonAffect);
+    }
 
     private protected override void OnBadStatusRemoved()
     {
@@ -5960,7 +6037,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     internal static bool KeptOnDeath(uint type) =>
-        type is ChatBlockAffect or WarFlagAffect or >= 500 and < 600;
+        type is ChatBlockAffect or WarFlagAffect or PlayerUtils.TimedItems.Unseen or >= 500 and < 600;
 
     /// <summary>Turned into a monster (the polymorph affect): status points do not move then (S2-06)</summary>
     internal bool IsPolymorphed => _activeAffects.Exists(a => a.Type == PolymorphAffect);
@@ -6071,6 +6148,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
         }
         else if (affect.Type == (uint)ESkill.FEAR && !affect.IsPassive) PositionChanged = true; // and those Fear held back
+        else if (affect.Type == PlayerUtils.TimedItems.Unseen)
+        {
+            UnseenByMonsters = false;
+            PositionChanged = true; // and those the fish held back
+        }
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });
@@ -6102,6 +6184,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Array.Clear(_affectBonus);
         _maxDirty = true;
         ReviveProtected = false;
+        UnseenByMonsters = false;
     }
 
     /// <summary>Server-side (window, position) to the slot id the original client expects

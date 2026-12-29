@@ -683,11 +683,11 @@ public class SimpleBehaviour : IBehaviour
         return target;
     }
 
-    public void TookDamage(IEntity attacker, uint damage) => TookDamage(attacker, EDamageType.NONE, damage);
+    public void TookDamage(IEntity? attacker, uint damage) => TookDamage(attacker, EDamageType.NONE, damage);
 
-    public void TookDamage(IEntity attacker, EDamageType damageType, uint damage)
+    public void TookDamage(IEntity? attacker, EDamageType damageType, uint damage)
     {
-        ArgumentNullException.ThrowIfNull(attacker);
+        if (attacker is null) return; // nobody to turn on
         Hurt(attacker, damage * FactorOf(damageType));
     }
 
@@ -849,6 +849,7 @@ public class SimpleBehaviour : IBehaviour
         if (_entity is null || _proto is null || entity is not IPlayerEntity || entity.Dead) return false;
         if (entity is PlayerEntity { ReviveProtected: true } or PlayerEntity { Hidden: true }) return false; // just up on the spot (S1-145), or hidden: not noticed
         if (entity is PlayerEntity fearful && fearful.Frightens(_proto)) return false; // Fear (docs/design/berserk-fear.md)
+        if (entity is PlayerEntity { UnseenByMonsters: true }) return false; // they do not start on him; one he strikes still strikes back
 
         var sight = SightOf(_proto);
         if (sight == 0) return false;

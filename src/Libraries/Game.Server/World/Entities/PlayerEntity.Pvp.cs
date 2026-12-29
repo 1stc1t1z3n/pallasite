@@ -58,11 +58,11 @@ public partial class PlayerEntity
     private bool _onForeignMap;
 
     /// <summary>The damage this player causes: the share of it when he stands on a map of another kingdom (<see cref="PvpOptions.ForeignMapDamagePercent"/>), looked up once for each map</summary>
-    internal int ForeignMapDamage(int damage)
+    internal int ForeignMapDamage(int damage, Pallasite.API.Game.World.IMap? at)
     {
         var percent = _pvpOptions.ForeignMapDamagePercent;
         if (percent >= 100 || damage <= 0) return damage;
-        var map = Map as Map;
+        var map = at as Map; // where the victim is: a poison or a fire goes on after its giver has moved
         if (!ReferenceEquals(map, _foreignAsked) || _foreignFor != Empire)
         {
             (_foreignAsked, _foreignFor) = (map, Empire);

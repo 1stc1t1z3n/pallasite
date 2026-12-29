@@ -115,6 +115,10 @@ public static partial class Texts
             "A guerra entre {0} e {1} foi cancelada.",
             "The war between {0} and {1} was cancelled.");
 
+        public static readonly Text NoGround = new("war.no-ground",
+            "A guerra entre {0} e {1} foi cancelada: não há campo de guerra livre.",
+            "The war between {0} and {1} was cancelled: no war ground is free.");
+
         public static readonly Text LetterTitle = new("war.letter-title", "Guerra de Guild", "Guild War");
 
         public static readonly Text JoinQuestion = new("war.join-question",
@@ -182,6 +186,22 @@ public static partial class Texts
         public static readonly Text NotReady = new("war.not-ready",
             "As guerras ainda não estão disponíveis. Tenta outra vez dentro de instantes.",
             "The wars are not available yet. Try again in a moment.");
+
+        public static readonly Text NoWarToLookAt = new("war.no-war-to-look-at",
+            "Não há aqui nenhuma guerra para ver.",
+            "There is no war here to look at.");
+
+        public static readonly Text NoMapWarOfGuild = new("war.no-map-war-of-guild",
+            "A Guild {0} não tem guerra com mapa neste canal.",
+            "The guild {0} has no war with a map on this channel.");
+
+        public static readonly Text WatchersOf = new("war.watchers-of",
+            "Guerra {0} contra {1}, a assistir: {2}.",
+            "War {0} against {1}, watching: {2}.");
+
+        public static readonly Text WatcherLine = new("war.watcher-line",
+            "{0}, nível {1}",
+            "{0}, level {1}");
 
         public static readonly Text WatchWait = new("war.watch-wait",
             "Aguarda um momento antes de voltares a assistir a uma guerra.",

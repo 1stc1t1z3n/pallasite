@@ -140,7 +140,7 @@ public sealed class GrandMasterTests : IAsyncLifetime
 
         await bot.SendAsync(new QuestAnswer { Answer = answer }, ct);
         if (answer == 0) await SaysAsync(bot, "Não podes treinar com esta pedra da alma agora.", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk is over", ct);
+        await server.WaitOnTheTickAsync(() => player.CurrentQuest is null, "the talk is over", ct);
 
         (await server.ReadAsync(() =>
         {

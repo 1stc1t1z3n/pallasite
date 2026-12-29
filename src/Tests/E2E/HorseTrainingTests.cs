@@ -37,7 +37,7 @@ public sealed class HorseTrainingTests
         /// <summary>A click on the Stable Boy: the page that says <paramref name="expected"/></summary>
         public async Task<QuestPage> TalkAsync(string expected)
         {
-            await TestServer.WaitUntilAsync(() => Task.FromResult(!p.RewardPending), "the payment before is written", ct);
+            await server.WaitOnTheTickAsync(() => !p.RewardPending, "the payment before is written", ct);
             if (Math.Abs(p.PositionX - boy.PositionX) > 500 || Math.Abs(p.PositionY - boy.PositionY) > 500)
                 await server.OnTheTickAsync(() => p.PlaceAt(boy.PositionX - 100, boy.PositionY, notify: false)); // back from the ride
             await bot.SendAsync(new ClickNpc { Vid = boy.Vid }, ct);
@@ -72,7 +72,7 @@ public sealed class HorseTrainingTests
 
         public Task AnswerAsync(byte answer) => bot.AnswerQuestAsync(answer, ct);
 
-        public Task WaitAsync(string step) => TestServer.WaitUntilAsync(() => Task.FromResult(Quest.State.Name == step), $"the quest is in '{step}', it is in '{Quest.State.Name}'", ct);
+        public Task WaitAsync(string step) => server.WaitOnTheTickAsync(() => Quest.State.Name == step, $"the quest is in '{step}', it is in '{Quest.State.Name}'", ct);
 
         public Task<ChatOutcoming> SaidAsync(string text, TimeSpan? within = null) => bot.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith(text, StringComparison.Ordinal), within ?? Timeout, ct);
 
@@ -439,7 +439,7 @@ public sealed class HorseTrainingTests
         await using var _again = bot;
         var back = (PlayerEntity)server.Player("Train9");
         back.MountVnum.Should().Be(0u, "a login is on foot");
-        await TestServer.WaitUntilAsync(() => Task.FromResult(((Quest)back.QuestOf("horse_training")).State.Name.Length == 0), "the hunt is over, as at a logout", ct);
+        await server.WaitOnTheTickAsync(() => ((Quest)back.QuestOf("horse_training")).State.Name.Length == 0, "the hunt is over, as at a logout", ct);
     }
 
     [Fact]
@@ -567,7 +567,7 @@ public sealed class HorseTrainingTests
                 s.Quest.State.SetName(state);
             });
             await s.DisposeAsync();
-            await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Train11") is null), "he left", ct);
+            await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Train11") is null, "he left", ct);
             s = await EnterAsync(server, "Train11", horse, ct);
         }
 

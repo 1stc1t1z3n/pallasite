@@ -12,7 +12,7 @@ into the repo (rule 9). The formulas below are described in words.
    65 % of that is between 90 and 99. With rates at ×1, the model gives about **2,650 h of dedicated
    play to 99** (about 4,500 h of casual play). There is also a content hole
    between 70 and 78. From 99 on, each level costs about 2.2 to 2.5 billion and there are no mobs
-   above level 100: the reference client's 120 is unreachable (more than 100,000 h).
+   above level 100: the client's 120 is unreachable (more than 100,000 h).
 2. **Our server does not have an economy yet.** Monsters do not give gold (`MinGold`/`MaxGold` are
    in the model but not used). Selling to an NPC pays 5.15 times more than in the original and ignores the
    stack amount. `GetMobItemRate` returned `100_000_000` (fixed in S1-68: it is 100 now), which overflowed the `int` in the drop
@@ -48,7 +48,7 @@ The items proposed to the `producer` are in section 6 (BAL-01 to BAL-12).
 
 ## 1. Game loop
 
-### 1.1 In the original (the reference client)
+### 1.1 In the classic game
 
 | Scale | What the player does | What they gain | What brings them back |
 |---|---|---|---|
@@ -201,7 +201,7 @@ It gives the same 1,299 h (dedicated) and 2,206 h (casual) as the study.
 
 **What the approved hours assumed.** Three tables were going around, and they only differ in part:
 
-| Monster against the player | Today's code (every monster) | Study (the reference server) | Public wiki of today's game |
+| Monster against the player | Today's code (every monster) | Study | Public wiki of today's game |
 |---|---:|---:|---:|
 | 15 or more below | 1 % | 1 % | 1 % |
 | −11 | 15 % | 30 % | 30 % |
@@ -258,7 +258,7 @@ each range from 40 up; the best one, 28 minutes). The two tables differ only bel
 
 **Decision.**
 1. Experience uses **the study's table for every monster, bosses included**. It keeps the approved pace, it corrects the
-   6 % that 70–79 is slower today, and it is what the reference server does. BAL-04 asked for a boss table on experience
+   6 % that 70–79 is slower today, and it is the classic game's table (no public source). BAL-04 asked for a boss table on experience
    too: that was a mistake of this study, the boss table is for gold and drops.
 2. **Not the wiki's table above the player.** It describes today's game, whose maximum is 120. It would make 10 to 59 and
    80 to 89 more than 10 % slower. If it were wanted anyway, ×2.7 up to 69 and ×2.1 from 70 bring the total back
@@ -289,7 +289,7 @@ and a character carried by strong friends would level in 4 or 5 kills instead of
 **Status: built** (`Game:Death`, `PlayerEntity.SettleDeathLoss`; the item that halves the loss is not built).
 
 **In the original:** when a monster kills the player there is one chance in three of losing a share of the experience the
-next level needs. The wiki says 3 %; in the reference server it goes down with the level, from 5 % to 1 %. The cap is
+next level needs. The wiki says 3 %; we take it going down with the level, from 5 % to 1 % (no public source). The cap is
 800,000. Nothing is lost below level 10, when another player kills, or when reviving in the city.
 
 **Does 800,000 still mean anything?** Yes: 3 % reaches it at level 58, and before that it never applies. But with our rates
@@ -299,7 +299,7 @@ the same 800,000 is earned in half the time or less, so the cap has to grow with
 
 | Point | Value |
 |---|---|
-| When | A monster (or its poison or fire) kills a player of level 10 or more, and they **revive on the spot** |
+| When | A monster (or its poison; not its fire, which takes nothing) kills a player of level 10 or more, and they **revive on the spot** |
 | Chance | 1 in 3 |
 | Share | 3 % of the experience the next level needs |
 | Cap | 800,000 × the server rate of that level: 2,000,000 up to 69 (reached at 68), 1,600,000 from 70 |
@@ -390,7 +390,7 @@ full amount each (×10), and rare ×5/×10 (1/10,000 and 1/50,000). Bosses split
 Added up to 99, a player creates about **450 million yang** from hunting alone (~190 M to 90),
 in both profiles: the profile changes the hours, but not the gold per kill. With the proposed XP rates, the
 player spends fewer hours at each level and creates ~220 M to 99. The client's
-yang limit is `u32` (4.29 billion): that is why the reference client has the won (1 won = 100 M of
+yang limit is `u32` (4.29 billion): that is why the client has the won (1 won = 100 M of
 yang, F2-12).
 
 **Sale to an NPC (original):** the proto's purchase price × the amount (or the amount divided by the
@@ -425,7 +425,7 @@ kill** (0.25 %). The "kill" groups give an item every N kills on average. The me
 `stone percentage × delta × 400` against the same 4,000,000, that is, the stone's percentage is the direct
 probability with delta 100.
 
-**What is in the reference client data:**
+**What is in the client's data:**
 
 | Source | Content |
 |---|---|
@@ -756,13 +756,13 @@ is the first place to look.
 |---|---|---|---|
 | XP, levels 1–69 | ×1 | **×2.5: decision accepted by the owner on 2026-12-20** ("Yes, I accept the XP rate") | 75 in ~163 h (target 150–200 h); makes up for the content hole at 70–78 |
 | XP, levels 70–98 | ×1 | **×2: decision accepted by the owner on 2026-12-20** | Puts 99 at ~1,299 h of dedicated play (target: under 1,300 h) |
-| Maximum level | 120 (reference client) | **99 at launch: decision accepted by the owner on 2026-12-20** ("Yes, I accept level 99 and the 20 % sash cap"); 105 only with new content | There are no mobs above 100; 99–120 costs 50 billion XP and has nowhere to be earned |
+| Maximum level | 120 (client) | **99 at launch: decision accepted by the owner on 2026-12-20** ("Yes, I accept level 99 and the 20 % sash cap"); 105 only with new content | There are no mobs above 100; 99–120 costs 50 billion XP and has nowhere to be earned |
 | Sash absorption | up to 25 % | **20 %: decision accepted by the owner on 2026-12-20**, applied on the server | Cuts the biggest PvP power jump (section 4.4) and lowers the cost from ~40 M to ~24 M yang |
 | XP cap per kill | 1/10 of the level | **1/10 of the level** | Cuts "power leveling" on mobs far above, with no effect on normal hunting |
 | Mob gold (probability and amount) | ×1 | **×1** | Old-school scarcity; only goes up with telemetry (weekly inflation < 3 %) |
 | Sale to NPC | price ÷ 5 − 3 % | **same as the original** | It is today the only source on our server, and at 5× it inflates before sinks exist |
 | Item drops | ×1 (no data) | **×1 over the new table** (5.2) | The new table is already designed for the intended pace |
-| Metin stones | 60 % from 25 to 70 | **60 %, extended to the metins from 75 to 105** (grade +2 to +4) | High-level metins give nothing in the reference client data; they are the best place to put the end-game stone source |
+| Metin stones | 60 % from 25 to 70 | **60 %, extended to the metins from 75 to 105** (grade +2 to +4) | High-level metins give nothing in the client's data; they are the best place to put the end-game stone source |
 | XP by level difference | normal table for every mob | **the same** (today: the boss table for every mob) | The approved hours were computed with it (section 2.4) |
 | XP penalty on death | table per level, cap of 800,000 | **1 in 3, 3 % of the level, cap of 800,000 × the rate; 0 in the city, to a player, in a duel, guild war or arena** (section 2.5) | It costs minutes, not hours; nobody should refuse a duel for fear of losing XP |
 
@@ -788,9 +788,9 @@ hours count four metins and half a boss.
 
 When implementing each system:
 - **Refining (Phase 2 item 2):** ~8–12 h of hunting gold of the band (1.1 to 1.6 M at 135,000/h) is what a weapon of 75
-  costs from +0 to **+7** at the blacksmith, with the original's table. The +9 costs 28.5 M with blessing scrolls and
+  costs from +0 to **+7** at the blacksmith, with the classic table (no public source). The +9 costs 28.5 M with blessing scrolls and
   76 M at the blacksmith (section 3.5): it is the main sink of yang and is not to be lowered.
-- **Sash (F2-04):** keep the original's prices. The first grade 4 sash, from 12 % to 19 %, costs
+- **Sash (F2-04):** keep the classic prices. The first grade 4 sash, from 12 % to 19 %, costs
   ~16 grade 1 sashes and ~2.4 M yang, about 11 h of gold of the 81–90 band. **With the decided 20 % cap**,
   the maximum sash costs ~139 grade 1 sashes and ~24 M yang (a 25 % one would cost ~230
   and ~40 M). The source of the grade 1 sashes (quest, boss drop or NPC) has to exist beforehand: without it
@@ -849,7 +849,7 @@ Provisional ids (BAL-xx). The `producer` assigns the final ones and the sprint.
 | BAL-05 | XP split by damage and by party (party bonus by number of members and distribution by level), with the `game-designer`'s spec | gameplay-engineer (with game-designer) | M | Spec in the PR; tests: two attackers at 50/50 damage take half each; a party of 3 of the same level receives the spec's bonus; whoever is not near (outside the field of view) does not receive; E2E scenario with 2 bots in a party |
 | BAL-06 | Combat aligned with the original: raw critical on normal hits (penetration is already raw; the penetration resistance passive is added), `ATTACK_BONUS` in real percentage, hit rate with the attacker's level (written decision); soft cap on hits and magic defense behind options (`Game:Combat`), off by default. Together with S1-39 | gameplay-engineer (with game-designer) | M | Tests by table with values computed by the original formula: 30 % critical gives 30 % on normal hits; +30 % attack raises damage 30 %; with the options on, the cap and the magic reduction give the values of section 4.4 |
 | BAL-07 | Economy telemetry (table of section 5.4) in `GameServer.Meter`, without allocations on the tick, and inflation and concentration alerts | devops-sre (with gameplay-engineer) | M | The metrics show up in Prometheus/Aspire; a tick benchmark with the metrics does not regress more than 5 %; test: buying, selling and picking up gold moves the right counters; the alerts are documented |
-| BAL-08 | Extract the missing reference client data to the resources folder (outside the repo): `shop`, `shop_item`, `refine_proto` and `skill_proto` tables from the MySQL dump (part 002) and the server's drop files from the VM, if they are full there | persistence-engineer | S | Files in the reference server data (kept outside the repository)db/` with a note in the resources' `README`; nothing in the repo; the analysis script now reads `refine_proto` and `shop` and the study is updated with the refining and potion costs |
+| BAL-08 | Fill in the missing data tables, kept outside the repository: `shop`, `shop_item`, `refine_proto`, `skill_proto` and the drop files | persistence-engineer | S | The tables are there; nothing in the repo; the analysis script now reads `refine_proto` and `shop` and the study is updated with the refining and potion costs |
 | BAL-09 | Own drop table (written by us, not copied): books, soul stone, scrolls, materials per map and metin stones from 75 to 105, with the targets of section 5.2, in the formats `DropProvider` reads. Depends on BAL-01 | balance-designer (with gameplay-engineer) | M | The files load without warnings; a simulation of 100,000 kills per band (script or test) stays within ±10 % of the targets per hour; no line copied from the original |
 | BAL-10 | Server `exp.csv` for launch: 99 levels with the original's curve (the numbers are a game curve, but they are generated by a formula of ours that approximates it to ±2 % per band) and the rates of section 5.1 by configuration. Maximum level 99 and XP rate decided by the owner on 2026-12-20 (record in the ROADMAP) | balance-designer (with game-designer) | S | `src/Libraries/Game.Server/Data/exp.csv` with 99 rows, generated by `docs/design/experience_curve.py` (section 2.6); the total per band stays within ±2 % of the table in section 2.1; with the rates, the model gives 75/90/99 within the targets of section 2.3 |
 | BAL-11 | Sash cap in F2-04: maximum absorption of 20 % (owner's decision, 2026-12-20) applied **on the server** (rule 3): on creating grade 4, on combining (no upgrades above 20 %) and on loading the item (a socket with more than 20 % becomes 20 %, with a log warning). The value stays in configuration (`Game:Sash:MaxAbsorption`, 20 by default). It goes into the F2-04 criteria | gameplay-engineer (with game-designer) | S | Tests: the grade 4 created never goes over 20 %; combining a 20 % sash is refused without charging yang; an item with 25 % in the DB loads at 20 %; the client receives the capped value; sash E2E scenario with the combination stopping at 20 % |

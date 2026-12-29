@@ -29,7 +29,8 @@ public sealed class PartyLinkMapTests
         await a.WaitForAsync<PartyLink>(p => p.Pid == pb.Player.Id && p.Vid == pb.Vid, Timeout, ct);
         await server.OnTheTickAsync(() => pa.Skills.SetLevel(Pallasite.API.Game.Types.Skills.ESkill.LEADERSHIP, (Pallasite.API.Game.Types.Skills.ESkillLevel)20));
 
-        // away: B is on another map, the leader's window gets no figure for him
+        // away: B is on another map, the leader's window gets no figure for him. The sync lets in all the new party sent before the count
+        await a.SyncAsync(ct);
         var links = a.PacketLog.Count(x => x.Packet is PartyLink);
         await server.OnTheTickAsync(() => pb.Teleport(50_000, 60_000));
         await server.FollowWarpAsync("plink2", b, "PLink2", ct);

@@ -34,7 +34,7 @@ public sealed class SecondLoginSaveTests
         var (first, character) = await server.EnterGameAsync("twice", "Twice", ct);
         await using var _ = first;
         await first.MoveToAsync(X, Y, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.Player("Twice").PositionX == X && server.Player("Twice").PositionY == Y), "moved", ct);
+        await server.WaitOnTheTickAsync(() => server.Player("Twice").PositionX == X && server.Player("Twice").PositionY == Y, "moved", ct);
         var old = (Connection)server.Player("Twice").Connection;
 
         // the key is lost, as an expiry did: auth lets the second login in without a take-over, and the game closes the first connection

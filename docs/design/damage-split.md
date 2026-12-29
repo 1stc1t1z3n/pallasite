@@ -69,7 +69,7 @@ level) stays, on each receiver.
 | Two parties and a solo player | Three attackers by their damage |
 | Player joins a party during the fight | What he did before stays his own line; what he does after is the party's |
 | Player leaves the party | His lines of that party stand alone, the damage is not lost |
-| Poison or fire | Counted for the player who started it (the damage over time carries its owner), also after he left the party |
+| Poison or fire | Counted for the player who started it (the damage over time carries its owner), also after he left the party, and also while he is on another map: the kill is his, with all that follows (see below) |
 | Skill, melee, ranged | All the same: a hit of the player |
 | Mount | Not an attacker of its own: the rider's hits are the player's |
 | Summoned helper or pet | None exists today; when one does, it must pass its owner as the attacker of its hits |
@@ -77,6 +77,16 @@ level) stays, on each receiver.
 | Monster killed with no player damage (a GM kill, health set by a command) | No damage recorded: the killer takes it all, as before |
 | Stone or boss with more than 8 attackers | Up to 72 lines; past that, the smallest give way as above and the rest is a remainder |
 | Nobody can be rewarded | Nobody gets experience and the drops go to the last attacker, as before |
+
+## Poison and fire after the giver moved or left
+
+The damage over time is the only damage that can outlast its giver's presence. Fire is only ever damage over time, and no monster of ours gives one today; a player killed by the fire of a monster would lose no experience, items or alignment. Our choice, no public source.
+
+- One road for all damage: a tick with nobody behind it passes every gate a tick with a living giver passes (safe zone, a boss held up by others, a vein, a campfire, the thresholds of a boss, the calls of a stone).
+- **The giver is on another map or in a copy:** he is still the giver, and the ticks renew neither his fight clock nor anything of his protection. While he loads that map the ticks wait for him (at most 60 s). What was allowed when he gave it is not asked again while he is elsewhere: a mode, a party, a guild or a protection taken afterwards do not stop it. A gift that only a duel or a guild war allowed is not kept: it is judged at each tick, as any hit. A tick given to one he might not hit, such as a player protected below level 15, never hurts, also later.
+- **The giver has left the game:** nobody is behind the ticks. A monster killed by one pays those who hurt it by the tally, as any kill (experience, quest, counters of a dungeon, drops); if nobody of the tally is there, the drops fall free. It may stand again as after any kill. A player killed by one loses no experience, items or alignment, and it is nobody's kill. Such a tick on a player asks only for a safe zone (no level, mode, party or guild).
+- **On a ground with rules of its own** (a match or an arena, a kingdom war ground, the copy of a guild war, a wedding hall, the quiz) a poison or a fire hurts a player only while its giver is on that same ground; else it does nothing and goes out, without waiting for one who is loading a map.
+- **Round two of the kingdom war:** a monster killed by a tick with nobody of its tally there scores for the kingdom of the player who left.
 
 ## Worked table
 

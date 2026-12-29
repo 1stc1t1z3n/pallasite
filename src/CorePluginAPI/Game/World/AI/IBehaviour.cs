@@ -19,15 +19,15 @@ public interface IBehaviour
     /// <summary>
     /// Called as soon as the entity got damage
     /// </summary>
-    /// <param name="attacker">Attacker / source of the damage</param>
+    /// <param name="attacker">Attacker / source of the damage; null when a poison or a fire goes on and its giver is not on this map</param>
     /// <param name="damage">Damage dealt</param>
-    void TookDamage(IEntity attacker, uint damage);
+    void TookDamage(IEntity? attacker, uint damage);
 
     /// <summary>
     /// Called as soon as the entity got damage, with its kind (a bow, magic, a skill at a distance). By default the
     /// kind is not used
     /// </summary>
-    void TookDamage(IEntity attacker, EDamageType damageType, uint damage) => TookDamage(attacker, damage);
+    void TookDamage(IEntity? attacker, EDamageType damageType, uint damage) => TookDamage(attacker, damage);
 
     /// <summary>
     /// Called as soon as a entity enters the view of the controlled entity

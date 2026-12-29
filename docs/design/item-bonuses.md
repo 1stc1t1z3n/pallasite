@@ -2,10 +2,9 @@
 
 Owner: `game-designer` (with the `gameplay-engineer`). Date: 20 Dec 2026. Phase 2: add and switch bonuses.
 
-We do not have the original server's `item_attr` or `item_attr_rare`: in the original they come from DB
-tables and we have no dump. These tables are **our own design**. The values stay close to the classic and
+There is no public table of the classic game's `item_attr` or `item_attr_rare`. These tables are **our own design**. The values stay close to the classic and
 were taken from public sources (below) and from the analysis in `game-loop-and-balance.md`. We did not
-copy any file or dump.
+copy any file.
 
 **Data files** (in the format `ItemAttributeTables` already reads, F2-17):
 
@@ -39,6 +38,48 @@ The following points describe the current code (`ItemBonuses`). They are not new
   - The draw is uniform. The weight is ignored, so it is set to 1.
   - The bonus is always drawn at the maximum level of the item type, so the item type's column picks
     the value. Example: rare Max HP gives 500 on armor and 200 on the other pieces.
+
+## Bonuses at creation
+
+An item may come with bonuses when it is made. The [en wiki, Bonuses](https://en-wiki.metin2.gameforge.com/index.php/Bonuses) says
+dropped items sometimes have them; no public page gives the numbers below (no public source).
+
+- **Tried for:** what monsters and stones drop, what comes out of chests, quest reward items, event prizes and the staff's
+  `/item` and `/give` commands.
+  An item shop will use it when there is one.
+- **Not for:** what an NPC sells, refines, trades, items split or moved, and starting items.
+- **Never:** arrows, belts, and what is not a weapon, an armour piece, jewellery or a costume.
+- **Chance:** the item's own magic percentage in `item_proto`. For the `kill` groups of `mob_drop_item.txt` it is the last column
+  of the line instead, in percent; 0 there means never.
+- **How many:** one for certain, then a second and a third, each tried on its own: weapons 20 and 5 %, body armour 10 and 2 %,
+  other pieces 10 and 1 %.
+- **Levels:** the first bonus draws level 1 to 5 with 30/40/20/8/2 %, the second and third with 50/40/10/0/0 %. The item type's
+  highest level still applies.
+- **Which:** by weight from `item_attr`, as the add item does, never the same twice and never one of the proto's. Never a rare
+  bonus. Without `item_attr` nothing is drawn.
+
+## Average and skill damage
+
+Some weapons are made with an average damage (`NORMAL_HIT_DAMAGE_BONUS`) and a skill damage (`SKILL_DAMAGE_BONUS`). The
+[de wiki, Durchschnittsschaden](https://de-wiki.metin2.gameforge.com/index.php/Durchschnittsschaden) says which weapons; no
+public page gives the numbers below (no public source).
+
+- **Families**, each +0 to +9, by their first number: 180, 190, 290, 1130, 1170, 2150, 2170, 3160, 3210, 5110, 5120, 7160.
+- **Skill damage** `s`: a normal draw with middle 0 and deviation 5; add 0.5, cut the decimals towards zero, hold within
+  -30 and +30.
+- **Average damage** is `-2s + extra`. With `s` within -20 and +20 the extra is `|a + b| + c`, `a` and `b` even draws from -8
+  to +8 and `c` an even draw from 1 to 4; outside, it is an even draw from 1 to 5. About 11 % come with 20 or more
+  average damage and 1.6 % with 30 or more.
+- **When:** every time a new item of these families is made, what an NPC sells, a quest gives, a command makes and a new
+  character starts with included. A refine keeps the pair the item had. A weapon of these families in a new character's
+  kit is a free draw for every character made, so better not put one there.
+- **Places:** the average first, the skill damage second. A value of 0 is not written and takes no place.
+- **Items used on it:** the change item draws a new pair and then fills up to the number of bonuses there were. The pair is
+  always drawn whole, so a weapon with one bonus may have two after it; then it is filled up to the number there were
+  (no public source). A weapon with none gets nothing. The add item leaves the pair alone and counts it towards the
+  five. The rare-bonus items never touch it. The ordinary draw of the add and change items never gives these two
+  bonuses to a weapon.
+- A negative value takes from the damage of the hit or the skill. The character window's two totals show 0 rather than less.
 
 ## Bonuses 1–5
 

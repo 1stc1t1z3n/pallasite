@@ -63,7 +63,7 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
     internal IEnumerable<uint> NamedItems => Rows.Values.SelectMany(r => r.Materials).Select(m => m.Vnum).Concat(Scrolls.Keys);
 
     public IReadOnlyDictionary<ushort, RefineRow> Rows { get; internal set; } = new Dictionary<ushort, RefineRow>();
-    /// <summary>The NPCs that refine what is given to them: the blacksmiths of the reference server data: general, weapons, armour, accessories and the second general one</summary>
+    /// <summary>The NPCs that refine what is given to them: the classic game's blacksmiths (no public source): general, weapons, armour, accessories and the second general one</summary>
     public ISet<uint> Blacksmiths { get; } = new HashSet<uint> { 20016, 20044, 20045, 20046, 20091 };
 
     public IReadOnlyDictionary<uint, RefineScroll> Scrolls { get; internal set; } =

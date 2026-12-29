@@ -59,6 +59,7 @@ public sealed class GuildWarMapServer : IAsyncLifetime
                 o.Guild.WarMapsEnabled = true;
                 o.Guild.WarArenaMap = Arena;
                 o.Guild.WarFlagMap = FlagGround;
+                o.Guild.WarMapMaxCopies = 100; // the tests of the class leave their wars running on one server: never out of war grounds
                 o.Guild.WarMapReadySeconds = 1;
                 o.Guild.WarStartSeconds = 2;
                 (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (1, 1, 3); // every death by a monster would cost, off the war
@@ -89,6 +90,97 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         return id;
     }
 
+    /// <summary>Out of memory and their copies closed, as at the end of a war, with nothing written. On the tick</summary>
+    private void FreeWarsBut(War keep)
+    {
+        var wars = (List<War>)Server.Services.GetRequiredService<GuildWarManager>().Wars;
+        foreach (var other in wars.Where(w => w.Id != keep.Id).ToList())
+        {
+            wars.Remove(other);
+            other.Copy?.Closing = true;
+        }
+    }
+
+    [Fact]
+    public async Task AWarThatEndedWhileTheBailiffAsked_IsAnsweredAsClosedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Ended1", "Ended2", "EndedA", "EndedB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Ended3", "Ended3", ct);
+        await using var ___ = ben;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        var (x, y) = (0, 0);
+        await Server.OnTheTickAsync(() =>
+        {
+            (x, y) = At((PlayerEntity)Server.Player("Ended3"));
+            FreeWarsBut(war);
+        });
+        var bailiff = Server.SpawnMonster(11001, x + 300, y);
+        await Server.WaitOnTheTickAsync(() => Server.Player("Ended3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
+        await ben.SendAsync(new ClickNpc { Vid = bailiff.Vid }, ct);
+        await ben.WaitForAsync<QuestScript>(s => s.Source.Contains("EndedA - EndedB", StringComparison.Ordinal), Timeout, ct);
+
+        await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow.AddSeconds(-1));
+        await Server.WaitOnTheTickAsync(() => wars.Wars.All(w => w.Id != war.Id), "the war over", ct);
+        await ben.AnswerQuestAsync(0, ct);
+
+        await HearsAsync(ben, Texts.War.JoinClosed.Format(Language.Pt), ct);
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Ended3")).WarWatching.Should().BeFalse());
+    }
+
+    // more wars than one page of the bailiff's menu, on a server of its own
+    [Fact]
+    public async Task TheNinthWar_IsReachedByTheBailiffsMoreLineAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var own = GuildWarMapServer.Make();
+        await own.InitializeAsync();
+        _own = own;
+        List<HeadlessClient> leaders = [];
+        War ninth = null!;
+        try
+        {
+            for (var i = 1; i <= 9; i++)
+            {
+                var (a, b, war) = await FightAsync($"Nine{i}a", $"Nine{i}b", $"NineA{i}", $"NineB{i}", ct);
+                leaders.AddRange([a, b]);
+                ninth = war;
+            }
+
+            var (ben, _) = await Server.EnterGameAsync("NineW", "NineW", ct);
+            await using var __ = ben;
+            var (x, y) = (0, 0);
+            await Server.OnTheTickAsync(() => (x, y) = At((PlayerEntity)Server.Player("NineW")));
+            var bailiff = Server.SpawnMonster(11001, x + 300, y);
+            await Server.WaitOnTheTickAsync(() => Server.Player("NineW").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
+            await ben.SendAsync(new ClickNpc { Vid = bailiff.Vid }, ct);
+            Task<QuestScript> AskedAsync(string war) => ben.WaitForAsync<QuestScript>(s => s.Source.Contains(war, StringComparison.Ordinal), Timeout, ct);
+            var first = await AskedAsync("NineA1 - NineB1");
+            first.Source.Should().Contain("NineA8 - NineB8").And.NotContain("NineA9");
+            await ben.AnswerQuestAsync(8, ct); // "more", after the eight
+            await AskedAsync("NineA9 - NineB9");
+            await ben.AnswerQuestAsync(1, ct); // "more" on the last page turns back to the first
+            await AskedAsync("NineA1 - NineB1");
+            await ben.AnswerQuestAsync(8, ct);
+            await AskedAsync("NineA9 - NineB9");
+            await ben.AnswerQuestAsync(0, ct);
+            await Server.FollowWarpAsync("NineW", ben, "NineW", ct);
+            await Server.OnTheTickAsync(() =>
+            {
+                var watcher = (PlayerEntity)Server.Player("NineW");
+                watcher.WarWatching.Should().BeTrue();
+                At(watcher).Should().Be(((int)ninth.Copy!.Position.X + 14100, (int)ninth.Copy.Position.Y + 11700));
+            });
+        }
+        finally
+        {
+            foreach (var leader in leaders) await leader.DisposeAsync();
+            _own = null;
+        }
+    }
+
     private static Task<ChatOutcoming> SaysAsync(HeadlessClient bot, string text, CancellationToken ct) =>
         bot.WaitForAsync<ChatOutcoming>(m => m.Message == text, Timeout, ct);
 
@@ -110,17 +202,18 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         Options.WarMapsEnabled = true;
 
         // no copy to be had: the war is cancelled and both are told
+        var cap = Options.WarMapMaxCopies;
         Options.WarMapMaxCopies = 0;
         await ana.ChatAsync("/war ArenaB 1", ct);
         await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare && s.Type == 1, Timeout, ct);
         await cris.ChatAsync("/war ArenaA", ct);
-        var cancelled = Texts.War.MapCancelled.Format(Language.Pt, "ArenaA", "ArenaB");
+        var cancelled = Texts.War.NoGround.Format(Language.Pt, "ArenaA", "ArenaB");
         await SaysAsync(ana, cancelled, ct);
         await SaysAsync(cris, cancelled, ct);
         await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.End, Timeout, ct);
 
         // the same two may declare again at once, and this time there is a copy
-        Options.WarMapMaxCopies = 16;
+        Options.WarMapMaxCopies = cap;
         // the other tests of the class share the server, and their wars may still hold copies: only this war's are counted
         var others = new List<Map>();
         await Server.OnTheTickAsync(() => others = [.. World.Copies.Where(c => c.ForGuildWar)]);
@@ -263,11 +356,20 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         var (b, _) = await Server.EnterGameAsync(cris, cris, ct);
         await FoundAsync(Server.Player(ana), guildA);
         await FoundAsync(Server.Player(cris), guildB);
-        await a.ChatAsync($"/war {guildB} {type}", ct);
-        await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
-        await b.ChatAsync($"/war {guildA}", ct);
-        await a.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
-        await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        try
+        {
+            await a.ChatAsync($"/war {guildB} {type}", ct);
+            await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
+            await b.ChatAsync($"/war {guildA}", ct);
+            await a.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+            await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        }
+        catch (TimeoutException e)
+        {
+            // a refused or cancelled war only says so in a line of chat
+            throw new TimeoutException($"{e.Message}. {guildA} heard: {Said(a)}. {guildB} heard: {Said(b)}", e);
+        }
+
         var wars = Server.Services.GetRequiredService<GuildWarManager>();
         await Server.OnTheTickAsync(() => wars.Join(Server.Player(ana)));
         await Server.FollowWarpAsync(ana, a, ana, ct);
@@ -277,6 +379,9 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         await Server.OnTheTickAsync(() => war = wars.Wars.Single(w => w.NameA == guildA));
         return (a, b, war);
     }
+
+    private static string Said(HeadlessClient bot) =>
+        string.Join(" | ", bot.PacketLog.Select(x => x.Packet).OfType<ChatOutcoming>().Select(m => m.Message).TakeLast(6));
 
     private async Task KillAsync(HeadlessClient killer, string killerName, string victimName, CancellationToken ct)
     {
@@ -803,11 +908,11 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         var (ben, _) = await Server.EnterGameAsync("Watch3", "Watch3", ct);
         await using var ___ = ben;
         var wars = Server.Services.GetRequiredService<GuildWarManager>();
-        var (x, y, index) = (0, 0, 0);
+        var (x, y) = (0, 0);
         await Server.OnTheTickAsync(() =>
         {
             (x, y) = At((PlayerEntity)Server.Player("Watch3"));
-            index = wars.Watchable().FindIndex(w => w.Id == war.Id);
+            FreeWarsBut(war); // the tests before this one leave theirs open: only this one is listed
         });
         var bailiff = Server.SpawnMonster(11001, x + 300, y);
         await Server.WaitOnTheTickAsync(() => Server.Player("Watch3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
@@ -815,7 +920,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         async Task AnswerAsync()
         {
             await ben.WaitForAsync<QuestScript>(s => s.Source.Contains(Texts.War.WatchQuestion.Format(Language.Pt), StringComparison.Ordinal), Timeout, ct);
-            await ben.AnswerQuestAsync((byte)index, ct);
+            await ben.AnswerQuestAsync(0, ct); // the only war listed
         }
 
         // no room: said, and he stays
@@ -1006,6 +1111,70 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         await Server.OnTheTickAsync(() => IsBack("Quit3", from, "Quit1"));
         await back.ChatAsync("voltei", ct);
         await back.WaitForAsync<ChatOutcoming>(m => m.Message == "Quit3 : voltei", Timeout, ct);
+    }
+
+    [Fact]
+    public async Task TheStaff_SeeWhoWatches_ButNotTheNameOfOneAboveThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Gm1", "Gm2", "GmA", "GmB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (plain, _) = await Server.EnterGameAsync("Gm3", "Gm3", ct);
+        await using var ___ = plain;
+        var (boss, _) = await Server.EnterGameAsync("Gm4", "Gm4", ct);
+        await using var ____ = boss;
+        var (helper, _) = await Server.EnterGameAsync("Gm5", "Gm5", ct);
+        await using var _____ = helper;
+        var helpers = Guid.NewGuid();
+        using (var scope = Server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.PermissionGroups.Add(new PermGroup { Id = helpers, Name = "Watchers", Permissions = [new PermAuth { Id = Guid.NewGuid(), GroupId = helpers, Command = "war_watchers" }] });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await Server.Services.GetRequiredService<ICommandManager>().ReloadAsync(ct);
+        await WatchAsync(plain, "Gm3", war, ct);
+        await WatchAsync(boss, "Gm4", war, ct);
+        await Server.OnTheTickAsync(() => Server.Player("Gm4").Groups.Add(PermGroup.OperatorGroup)); // after the warp, which reads him anew
+        await Server.OnTheTickAsync(() => Server.Player("Gm5").Groups.Add(helpers));
+
+        // from outside, by the name of either guild: a rank below the operator counts him and does not name him
+        await helper.ChatAsync("/war_watchers gmb", ct);
+        await HearsAsync(helper, Texts.War.WatchersOf.Format(Language.Pt, "GmA", "GmB", 2), ct);
+        await HearsAsync(helper, Texts.War.WatcherLine.Format(Language.Pt, "Gm3", Server.Player("Gm3").Player.Level), ct);
+        await helper.SyncAsync(ct);
+        helper.PacketLog.Should().NotContain(e => e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message.StartsWith("Gm4", StringComparison.Ordinal));
+
+        // a guild named and no war of it found here: a line of its own
+        await helper.ChatAsync("/war_watchers Nobody", ct);
+        await HearsAsync(helper, Texts.War.NoMapWarOfGuild.Format(Language.Pt, "Nobody"), ct);
+
+        // no war where he stands
+        await helper.ChatAsync("/war_watchers", ct);
+        await HearsAsync(helper, Texts.War.NoWarToLookAt.Format(Language.Pt), ct);
+
+        // on the war's map, and of the operators: both
+        await Server.OnTheTickAsync(() => Server.Player("Gm1").Groups.Add(PermGroup.OperatorGroup));
+        await ana.ChatAsync("/war_watchers", ct);
+        await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm3", Server.Player("Gm3").Player.Level), ct);
+        await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm4", Server.Player("Gm4").Player.Level), ct);
+
+        // without the permission: refused, and nothing of it is told
+        await cris.ChatAsync("/war_watchers GmA", ct);
+        await HearsAsync(cris, Pallasite.Game.Commands.CommandTexts.NoPermission.Format(Language.Pt), ct);
+        await cris.SyncAsync(ct);
+        cris.PacketLog.Should().NotContain(e => e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message == Texts.War.WatchersOf.Format(Language.Pt, "GmA", "GmB", 2));
+
+        // the war is over and its map closing, the watchers still on it: it is no war to look at any more
+        await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow.AddSeconds(-1));
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.WaitOnTheTickAsync(() => wars.Wars.All(w => w.Id != war.Id), "the war over", ct);
+        await helper.ChatAsync("/war_watchers GmB", ct);
+        await HearsAsync(helper, Texts.War.NoMapWarOfGuild.Format(Language.Pt, "GmB"), ct);
+        await ana.ChatAsync("/war_watchers", ct);
+        await HearsAsync(ana, Texts.War.NoWarToLookAt.Format(Language.Pt), ct);
     }
 
     [Fact]
@@ -1368,6 +1537,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         (war.Status, war.StartsAt) = (status, startsAt);
         wars.ReadWars = _ => Task.FromResult(Array.Empty<StoredWar>());
         wars.LoadWarsAsync(ct).IsCompletedSuccessfully.Should().BeTrue();
+        wars.ReadWars = null; // the server is shared: a later test loads the wars from the database
     }
 
     private async Task MoveToAsync(uint player, uint? from, uint to, CancellationToken ct)

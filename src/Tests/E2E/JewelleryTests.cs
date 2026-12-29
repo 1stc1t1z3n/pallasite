@@ -49,7 +49,7 @@ public sealed class JewelleryTests
         });
 
         await bot.SendAsync(new ItemUse { Window = WindowType.INVENTORY, Position = (ushort)bracelet.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.BRACELET) is not null), "the bracelet is worn", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.BRACELET) is not null, "the bracelet is worn", ct);
         await server.OnTheTickAsync(() =>
         {
             player.GetBonus(EApplyType.MAX_HP).Should().Be(198);
@@ -57,7 +57,7 @@ public sealed class JewelleryTests
         });
 
         await bot.SendAsync(new ItemUse { Window = WindowType.INVENTORY, Position = (ushort)bracelet.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.BRACELET) is null), "the bracelet is off", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.BRACELET) is null, "the bracelet is off", ct);
         await server.OnTheTickAsync(() =>
         {
             player.GetBonus(EApplyType.MAX_HP).Should().Be(0);

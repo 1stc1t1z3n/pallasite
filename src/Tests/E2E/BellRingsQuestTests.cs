@@ -96,7 +96,7 @@ public sealed class BellRingsQuestTests
 
         (await TalkAsync(s, s.Smith, "Aqui está", ct)).Should().NotBeNull();
         await s.Bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "hunt", "the quest is accepted", ct);
         await server.OnTheTickAsync(() => s.Quest.State.GetFlag("new_clapper").Should().Be(1));
 
         await server.OnTheTickAsync(() => s.Quest.State.SetFlag("wolves", 12));
@@ -143,7 +143,7 @@ public sealed class BellRingsQuestTests
         await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, BellRings.MinimumLevel));
         (await TalkAsync(s, s.Smith, "Aqui está", ct)).Should().NotBeNull();
         await s.Bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "hunt", "the quest is accepted", ct);
     }
 
     [Fact]
@@ -273,7 +273,7 @@ public sealed class BellRingsQuestTests
 
         await s.Bot.ReadQuestAsync(Timeout, ct);
         await s.Bot.ContinueQuestAsync(ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the saved run is paid", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "done", "the saved run is paid", ct);
     }
 
     [Fact]

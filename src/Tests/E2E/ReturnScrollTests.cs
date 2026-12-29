@@ -66,7 +66,7 @@ public sealed class ReturnScrollTests
 
         // the mark is the item's: it is there after the player leaves and comes back
         await bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Regresso") is null), "he left the world", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Regresso") is null, "he left the world", ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (bot2, _) = await server.EnterGameAsync("regresso", "Regresso", ct);
         await using var _b = bot2;

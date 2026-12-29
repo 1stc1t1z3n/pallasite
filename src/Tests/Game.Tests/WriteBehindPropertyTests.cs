@@ -142,7 +142,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             UNBUILT_MALL => new ItemData
             {
                 Id = UNBUILT_MALL, Size = 1, Type = (byte)EItemType.USE, Subtype = 8,
-                AntiFlags = (uint)EAntiFlags.SELL, Values = [510, (int)EApplyType.CAST_SPEED, 20, 1800, 0, 0],
+                AntiFlags = (uint)EAntiFlags.SELL, Values = [510, (int)EApplyType.PC_BANG_EXP_BONUS, 20, 1800, 0, 0],
             },
             PRISM => new ItemData
             {
@@ -373,7 +373,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         (await _world!.DatabaseStateAsync()).Should().Contain($"{BOOK}x4@");
     }
 
-    private const string TwoLinks = "|Hitem:10|h[a]|h e |Hitem:11|h[b]|h";
+    private const string TwoLinks = "|Hitem:a:0:0:0:0|h[a]|h e |Hitem:b:0:0:0:0|h[b]|h";
 
     // Two links use up two prisms of the stack in one write, committed before the message goes; refused by the
     // database, none is used up (and the message is not sent: the refusal reaches the handler)

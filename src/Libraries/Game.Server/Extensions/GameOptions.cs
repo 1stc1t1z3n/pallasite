@@ -1172,14 +1172,14 @@ public class DropOptions
 
 /// <summary>
 /// Drop percentage by level difference, index <c>monster level + 15 - player level</c> clamped to 0..30
-/// (as the original's drop table by level difference). Empty means the original's tables; a configured table has 31 entries.
+/// (the classic game's drop table by level difference, no public source). Empty means the classic tables; a configured table has 31 entries.
 /// </summary>
 public class DeltaChances
 {
-    /// <summary>Entries of a table: level differences from -15 to +15, as the original</summary>
+    /// <summary>Entries of a table: level differences from -15 to +15, as in the classic game</summary>
     public const int Size = 31;
 
-    /// <summary>The original's table for bosses</summary>
+    /// <summary>The classic table for bosses (no public source)</summary>
     public static readonly IReadOnlyList<uint> OriginalBoss =
     [
         1, 3, 5, 7, 15, 30, 60, 90, 91, 92, 93, 94, 95, 97, 99, // -15 .. -1
@@ -2156,5 +2156,8 @@ public class LogoutOptions
     /// <summary>The wait of who gave or took a hit, an arrow or a skill in the last <see cref="FightSeconds"/> seconds, and for that long</summary>
     public int FightSeconds { get; set; } = 10;
 
-    internal bool IsValid => Seconds is >= 0 and <= 600 && FightSeconds is >= 0 and <= 600;
+    /// <summary>For this long after a trade, a shop, a storage, a craft or an upgrade has closed, no wait to leave starts</summary>
+    public int AfterWindowSeconds { get; set; } = 10;
+
+    internal bool IsValid => Seconds is >= 0 and <= 600 && FightSeconds is >= 0 and <= 600 && AfterWindowSeconds is >= 0 and <= 600;
 }

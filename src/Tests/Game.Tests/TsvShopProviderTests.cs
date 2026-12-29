@@ -56,6 +56,28 @@ public class TsvShopProviderTests
         ]);
     }
 
+    /// <summary>A shop with npc 0 has no keeper: nobody opens it, so nothing counts what it lists</summary>
+    [Fact]
+    public async Task Load_AShopWithoutAKeeper_IsNotAShopAsync()
+    {
+        static IFileInfo File(string text)
+        {
+            var info = Substitute.For<IFileInfo>();
+            info.Exists.Returns(true);
+            info.CreateReadStream().Returns(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)));
+            return info;
+        }
+
+        var shops = File("vnum\tname\tnpc_vnum\n1\tNobody's\t0\n2\tWeapon Shop Dealer\t9001\n");
+        var items = File("shop_vnum\titem_vnum\tcount\n1\t19\t1\n2\t20\t1\n");
+        _fileProvider.GetFileInfo("shops.tsv").Returns(shops);
+        _fileProvider.GetFileInfo("shop_items.tsv").Returns(items);
+
+        await _provider.LoadAsync(TestContext.Current.CancellationToken);
+
+        _provider.Shops.Should().BeEquivalentTo([new ShopMonsterInfo(9001, [new ShopItemInfo(20)])]);
+    }
+
     // S1-54: missing shop files are a valid setup: empty shops and a warning without exception, no throw
     [Theory]
     [InlineData(false, true)]

@@ -40,9 +40,9 @@ public sealed class AlchemistTests
     }
 
     /// <summary>A level 50 player next to the Alchemist; every draw is <paramref name="roll"/> (under 50: 4 fragments) and is counted</summary>
-    private static async Task<Scene> StartAsync(CancellationToken ct, int roll = 0, bool file = true, int level = 50)
+    private static async Task<Scene> StartAsync(CancellationToken ct, int roll = 0, bool file = true, int level = 50, bool waits = false)
     {
-        var server = new TestServer { Npcs = [TestServer.Alchemist] };
+        var server = new TestServer { Npcs = [TestServer.Alchemist], GameSettings = o => { if (waits) o.Logout = new(); } };
         await server.InitializeAsync();
         var service = server.Services.GetRequiredService<AlchemistService>();
         var draws = new List<int>();
@@ -165,6 +165,25 @@ public sealed class AlchemistTests
         (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(0);
         if (what == "worn") s.Player.Inventory.EquipmentWindow.Weapon.Should().BeSameAs(sword, "nothing was destroyed");
         else (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Sword50))).Should().Be(what == "dropped" ? 0 : 1, "nothing was destroyed");
+    }
+
+    [Fact]
+    public async Task ATalkLeftAtItsQuestion_EndsWhenHeAsksToLeave_AndTheSecondsRunFromThereAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct, waits: true);
+        var sword = await s.Server.GiveItemAsync(s.Player, TestServer.Sword50);
+        await GiveAsync(s, sword, ct);
+        await AskedAsync(s, ct);
+
+        await s.Bot.ChatAsync("/logout", ct);
+
+        await s.Bot.WaitForAsync<ChatOutcoming>(m => Enumerable.Range(8, 3).Any(n => m.Message == Texts.Commands.LeaveAfterWindow.Format(Language.Pt, n)), Wait, ct);
+        (await s.Server.ReadAsync(() => s.Player.CurrentQuest)).Should().BeNull("the question is ended");
+        await Task.Delay(TimeSpan.FromSeconds(10), ct);
+        await s.Bot.ChatAsync("/logout", ct);
+        await SaysAsync(s, Texts.Commands.LeavingIn, ct, 3);
+        await s.Server.WaitOnTheTickAsync(() => s.Server.World.GetPlayer("Alchemy") is null, "he left", ct);
     }
 
     [Fact]

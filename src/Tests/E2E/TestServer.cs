@@ -17,6 +17,7 @@ using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.Caching;
+using Pallasite.Caching.InMemory;
 using Pallasite.Core.Networking;
 using Pallasite.Networking;
 using Pallasite.API.Core.Models;
@@ -116,6 +117,10 @@ public sealed class TestServer : IAsyncLifetime
     public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, PolymorphBall = 29007, HorseSeal = 50051, HorseMedal = 50050, HorseBook = 50052, MilitaryBook = 50053, RidingManual = 50060, HorseHay = 50054, HorseCarrot = 50055, HorseHerb = 50057;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
+    public const uint HastePotion = 29008, AntidotePerch = 27874, GrilledSmelt = 27880, GrilledShiri = 27881, GrilledMirrorCarp = 27882, StoneHandbook = 39027;
+    public const uint SunElixir = 39037, SunElixirMedium = 39038, SunElixirLargest = 72726, SunElixirNoCharge = 39039;
+    public const uint ExtractionScroll = 25100, CorrectionScroll = 39033, StoneBag = 27999, BigFirecracker = 50108, Goodies = 50183, WarmWine = 50216, HidingFish = 27877;
+    public const uint StoneCompass = 27989, FruitOfLife = 39032, ColourlessRocket = 71013, HorseCallBook = 50061, PolymorphBook = 50314, KeptTrinket = 70251, SpouseCharm = 70302, EmptyPolymorphBook = 50315, ShopFruit = 71107, ShopCorrection = 71109;
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
     /// <summary>The helmets of the four classes (QC-02), level 0</summary>
     public static readonly uint[] Helmets = [12200, 12340, 12480, 12620];
@@ -169,6 +174,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
+
+    /// <summary>A weapon of a family that is made with average and skill damage</summary>
+    public const uint DamageSword = 180;
 
     /// <summary>The chests and their keys, matched by the first value; the gold chest gives a sword, the silver one 777 yang</summary>
     public const uint GoldChest = 50006, SilverChest = 50007, GoldKey = 50008, SilverKey = 50009;
@@ -286,6 +294,8 @@ public sealed class TestServer : IAsyncLifetime
     private readonly System.Collections.Concurrent.ConcurrentQueue<(string User, LoginStep Step, DateTime At)> _loginSteps = new();
     private IHost? _host;
     private bool _stopped;
+    /// <summary>The synchronous database calls that began on the tick: any of them fails the test when the server is disposed</summary>
+    internal System.Collections.Concurrent.ConcurrentQueue<string> SyncDatabaseCalls { get; } = new();
 
     public IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("Not started");
     public IPEndPoint Auth { get; private set; } = null!;
@@ -431,6 +441,8 @@ public sealed class TestServer : IAsyncLifetime
         StartupTime = stopwatch.Elapsed;
     }
 
+    internal string DatabaseFile => Path.Combine(_dataDir, "database.db");
+
     /// <summary>Stops the server and starts it again on the same data folder and database. Bots of before are gone with it</summary>
     public async Task RestartAsync()
     {
@@ -442,15 +454,105 @@ public sealed class TestServer : IAsyncLifetime
         await StartHostAsync();
     }
 
+    /// <summary>
+    /// As <see cref="RestartAsync"/> after a killed process: the database is what was committed when this is called, and nothing that the stop
+    /// writes afterwards is in it. With <paramref name="keepCache"/> the new server finds the cache as the killed one left it, as a Valkey that
+    /// outlives the server: the stop's own releases are not in it. The expiries go on by the real clock
+    /// </summary>
+    public async Task KillAndRestartAsync(bool keepCache = false)
+    {
+        _keptCache = keepCache ? CacheStores.Select(CopyOf).ToArray() : null;
+        var database = Path.Combine(_dataDir, "database.db");
+        var kept = database + ".killed";
+        using (var from = new SqliteConnection($"Data Source={database};Pooling=False"))
+        using (var to = new SqliteConnection($"Data Source={kept};Pooling=False"))
+        {
+            await from.OpenAsync();
+            await to.OpenAsync();
+            from.BackupDatabase(to);
+        }
+
+        await StopHostAsync();
+        _host!.Dispose(); // first: it lets go of the connections that hold the files
+        _host = null;
+        // the stop does not wait for everything of a stopped server (the password written anew after a login): under load it still has the file
+        var held = Stopwatch.StartNew();
+        while (true)
+        {
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                File.Delete(database + "-wal");
+                File.Delete(database + "-shm");
+                File.Move(kept, database, overwrite: true);
+                break;
+            }
+            catch (IOException) when (held.Elapsed < StopTimeout)
+            {
+                await Task.Delay(20);
+            }
+        }
+
+        _sessions.Clear();
+        _stopped = false;
+        await StartHostAsync();
+    }
+
+    private static readonly CacheStoreType[] CacheStores = [CacheStoreType.SHARED, CacheStoreType.SERVER];
+    private Dictionary<string, (object Value, DateTime? Expiry)>[]? _keptCache;
+
+    /// <summary>The entries of the in-memory store and its lock: it has no way of its own to be copied</summary>
+    private (Dictionary<string, (object Value, DateTime? Expiry)> Entries, Lock Lock) Store(CacheStoreType type)
+    {
+        var store = (InMemoryRedisStore)Services.GetRequiredKeyedService<IRedisStore>(type);
+        object Field(string name) => typeof(InMemoryRedisStore).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(store)!;
+        return ((Dictionary<string, (object Value, DateTime? Expiry)>)Field("_dict"), (Lock)Field("_lock"));
+    }
+
+    // ponytail: a list in it is shared with the killed server, not copied
+    private Dictionary<string, (object Value, DateTime? Expiry)> CopyOf(CacheStoreType type)
+    {
+        var (entries, gate) = Store(type);
+        lock (gate) return new(entries); // the running server renews on a timer
+    }
+
+    /// <summary>Called with the services of a host that is built and not yet started: what another process left in the cache</summary>
+    internal Action<IServiceProvider>? BeforeStart { get; init; }
+
+    /// <summary>What <c>RunAsync</c> of the program does with a server that failed after its start: it stops the services, then disposes the host</summary>
+    internal async Task EndFailedStartAsync()
+    {
+        var host = _host!;
+        _host = null;
+        using var cts = new CancellationTokenSource(StopTimeout);
+        try
+        {
+            await host.WaitForShutdownAsync(cts.Token);
+        }
+        catch (Exception e) when (e is FatalLoadException || e is AggregateException)
+        {
+            // the failure of the start, told again by the stop
+        }
+        finally
+        {
+            await ((IAsyncDisposable)host).DisposeAsync();
+        }
+    }
+
     private async Task StartHostAsync()
     {
         using var cts = new CancellationTokenSource(StartTimeout);
         for (var attempt = 1; ; attempt++)
         {
-            var (authPort, gamePort) = FreePorts();
+            var (authPort, gamePort) = _keptCache is null ? FreePorts() : ((ushort)Auth.Port, (ushort)Game.Port); // the same core again, as a deployment
             Auth = new IPEndPoint(IPAddress.Loopback, authPort);
             Game = new IPEndPoint(IPAddress.Loopback, gamePort);
             _host = BuildHost(authPort, gamePort);
+            for (var i = 0; i < _keptCache?.Length; i++)
+            {
+                foreach (var (key, entry) in _keptCache[i]) Store(CacheStores[i]).Entries[key] = entry;
+            }
+            BeforeStart?.Invoke(_host.Services);
             await SingleHost.MigrateAsync(_host.Services, cts.Token);
             try
             {
@@ -616,6 +718,8 @@ public sealed class TestServer : IAsyncLifetime
         }
 
         builder.Services.Replace(ServiceDescriptor.Singleton<IPasswordHasher, TestPasswords>());
+        builder.Services.AddSingleton<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor>(provider =>
+            new SyncDatabaseOnTheTick(provider.GetRequiredService<SimulationThread>(), SyncDatabaseCalls));
         ReplaceServices(builder.Services);
         var host = builder.Build();
         if (host.Services.GetService<SlowLogins>() is { } logins) logins.Watch = (user, step) => _loginSteps.Enqueue((user, step, DateTime.UtcNow));
@@ -759,6 +863,13 @@ public sealed class TestServer : IAsyncLifetime
         private static ItemData Stackable(ItemData proto) { proto.Flags = 1 << 2; return proto; }
         private static readonly ItemData CastSpeedDrinkProto = UseProto(CastSpeedDrink, 7, (int)EApplyType.CAST_SPEED, 600, 20);
         private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
+        private static readonly ItemData HastePotionProto = UseProto(HastePotion, 8, 510, (int)EApplyType.CAST_SPEED, 20, 1800);
+        private static readonly ItemData AntidotePerchProto = UseProto(AntidotePerch, 12);
+        private static readonly ItemData StoneHandbookProto = UseProto(StoneHandbook, 17);
+        private static ItemData Elixir(uint id) => UseProto(id, 10, 100); // a charge small enough to run out
+        private static readonly ItemData ExtractionScrollProto = UseProto(ExtractionScroll, 14, 3);
+        private static readonly ItemData CorrectionScrollProto = UseProto(CorrectionScroll, 10);
+        private static ItemData Fish(uint id) => new() { Id = id, Name = $"Fish {id}", Size = 1, Type = 6 }; // no values in the item table
         private static readonly ItemData HorseSealProto = UseProto(HorseSeal, 10);
         private static readonly ItemData HorseHayProto = UseProto(HorseHay, 10);
         private static readonly ItemData HorseMedalProto = UseProto(HorseMedal, 10);
@@ -1003,6 +1114,7 @@ public sealed class TestServer : IAsyncLifetime
             RawOre2 => RawOre2Proto, RefinedOre2 => RefinedOre2Proto, RawOre => RawOreProto, RefinedOre => RefinedOreProto, SpiritStone => SpiritStoneProto,
             FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto, GrilledPerch => GrilledPerchProto, GrilledTrout => GrilledTroutProto, FishingMarble => FishingMarbleProto, FishingBook => FishingBookProto, CampfireItem => CampfireProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
+            DamageSword => new() { Id = DamageSword, Name = "Damage Sword", TranslatedName = "Damage Sword", Size = 2, Type = (byte)EItemType.WEAPON, WearFlags = (uint)EWearFlags.WEAPON, Values = [0, 0, 0, 10, 20, 0] },
             PrizeBox => PrizeBoxProto, GoldChest => GoldChestProto, SilverChest => SilverChestProto, GoldKey => GoldKeyProto, SilverKey => SilverKeyProto, BlankKey => BlankKeyProto, BlankChest => BlankChestProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto, RedFirework => RedFireworkProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
@@ -1010,7 +1122,7 @@ public sealed class TestServer : IAsyncLifetime
             WhiteFlag => new() { Id = id, Name = "Flag", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Values = [60, 10, 0, 0, 0, 0] },
             ForgettingBook => new() { Id = id, Name = "Forgetting", Size = 1, Type = (byte)EItemType.SKILLFORGET, Values = new int[6] },
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
-            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
+            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HastePotion => HastePotionProto, AntidotePerch => AntidotePerchProto, StoneHandbook => StoneHandbookProto, GrilledSmelt or GrilledShiri or GrilledMirrorCarp => Fish(id), ExtractionScroll => ExtractionScrollProto, CorrectionScroll => CorrectionScrollProto, ShopCorrection => UseProto(id, 10), StoneBag => UseProto(id, 9), BigFirecracker or Goodies or WarmWine => UseProto(id, 10), HidingFish => UseProto(id, 13), StoneCompass or ColourlessRocket or KeptTrinket or SpouseCharm => UseProto(id, 10), FruitOfLife or ShopFruit => UseProto(id, 10, 2000, 8), HorseCallBook => UseProto(id, 10, 131, 50), PolymorphBook => UseProto(id, 10, 0, 20, 80, 15), EmptyPolymorphBook => UseProto(id, 10), SunElixir or SunElixirMedium => Elixir(id), SunElixirLargest => Stackable(Elixir(id)), SunElixirNoCharge => UseProto(id, 10, 0), HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
         };
 
@@ -1021,7 +1133,11 @@ public sealed class TestServer : IAsyncLifetime
         }
 
         public ItemData? GetItemByName(ReadOnlySpan<char> name) => items.GetItemByName(name);
-        public Task LoadAsync(CancellationToken token = default) => items.LoadAsync(token);
+        public async Task LoadAsync(CancellationToken token = default)
+        {
+            await items.LoadAsync(token);
+            items.GetItem(Sword)!.MagicItemPercentage = 0; // no bonus by chance in the tests: who wants one sets the percentage
+        }
         public ItemInstance CreateItem(ItemData proto, byte count = 1) => items.CreateItem(proto, count);
     }
 
@@ -1111,7 +1227,7 @@ public sealed class TestServer : IAsyncLifetime
     {
         ArgumentNullException.ThrowIfNull(bot);
         var warp = await bot.FollowWarpAsync(timeout ?? HeadlessClient.DefaultTimeout, cancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(World.GetPlayer(characterName) is not null), "the character back in the world", cancellationToken);
+        await WaitOnTheTickAsync(() => World.GetPlayer(characterName) is not null, "the character back in the world", cancellationToken);
         _sessions[username] = (bot, (Connection)Player(characterName).Connection);
         return warp;
     }
@@ -1222,6 +1338,10 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary><see cref="WaitUntilAsync(Func{Task{bool}}, string, CancellationToken)"/> with the condition read on the tick</summary>
     public Task WaitOnTheTickAsync(Func<bool> condition, string what, CancellationToken cancellationToken) =>
         WaitUntilAsync(() => ReadAsync(condition), what, cancellationToken);
+
+    /// <inheritdoc cref="WaitOnTheTickAsync(Func{bool}, string, CancellationToken)"/>
+    public Task WaitOnTheTickAsync(Func<bool> condition, string what, TimeSpan timeout, CancellationToken cancellationToken) =>
+        WaitUntilAsync(() => ReadAsync(condition), what, timeout, cancellationToken);
 
     /// <summary>The copy a player is in and its run, read on the tick: <c>RunOf</c> walks the list of the running dungeons</summary>
     internal Task<(Map Copy, DungeonRun Run)> RunOfAsync(IPlayerEntity player) => ReadAsync(() =>
@@ -1370,6 +1490,11 @@ public sealed class TestServer : IAsyncLifetime
         if (simulation is not null && simulation.FailedChecks.TryPeek(out var offTheTick))
         {
             throw new InvalidOperationException($"The world was read or changed off the tick: {offTheTick}");
+        }
+
+        if (SyncDatabaseCalls.TryPeek(out var held))
+        {
+            throw new InvalidOperationException($"{SyncDatabaseCalls.Count} synchronous database call(s) began on the tick, the first: {held}");
         }
     }
 

@@ -367,9 +367,11 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// <summary>Sends <see cref="EnterGame"/> and waits until the server is in the game phase</summary>
     public async Task EnterGameAsync(CancellationToken cancellationToken = default)
     {
+        // asked for before the server can send it: in a crowded place more follows it than the inbox keeps
+        var clock = Game.WaitForAsync<GameTime>(null, _timeout, cancellationToken);
         await Game.SendAsync(new EnterGame(), cancellationToken);
         await Game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.GAME, _timeout, cancellationToken);
-        var time = await Game.WaitForAsync<GameTime>(null, _timeout, cancellationToken);
+        var time = await clock;
         _serverAhead = DateTimeOffset.FromUnixTimeSeconds(time.Time) - Clock.GetUtcNow();
     }
 

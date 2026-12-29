@@ -12,7 +12,7 @@ namespace Pallasite.Game.Channels;
 /// it); a clean stop gives it back, a crash frees it in <see cref="Ttl"/>. A process that finds its claim taken by another does not stop by itself: the
 /// map is <see cref="Lost"/> (the health says so, and nobody new is let in) and the error is logged each time it is found.
 /// </summary>
-public sealed class MapClaims(ICacheManager cache, ILogger<MapClaims> logger, TimeSpan? ttl = null) : BackgroundService
+public sealed class MapClaims(ICacheManager cache, ILogger<MapClaims> logger, TimeSpan? ttl = null, IHostApplicationLifetime? host = null) : BackgroundService
 {
     public static readonly TimeSpan DefaultTtl = TimeSpan.FromSeconds(30);
 
@@ -57,7 +57,7 @@ public sealed class MapClaims(ICacheManager cache, ILogger<MapClaims> logger, Ti
         }
     }
 
-    /// <summary>Takes the map for this process, or stops the start naming who has it</summary>
+    /// <summary>Takes the map for this process, waiting out the claim of one that died, or stops the start naming who has it</summary>
     public async Task ClaimAsync(ChannelInfo channel, string map)
     {
         ArgumentNullException.ThrowIfNull(channel);
@@ -65,7 +65,7 @@ public sealed class MapClaims(ICacheManager cache, ILogger<MapClaims> logger, Ti
         bool taken;
         try
         {
-            taken = await cache.SetIfAbsentAsync(key, _instance, _ttl);
+            taken = await Leases.TakeAsync(cache, key, _instance, _ttl, logger, host?.ApplicationStopping ?? default);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

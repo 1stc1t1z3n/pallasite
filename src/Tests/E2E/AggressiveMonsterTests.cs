@@ -37,7 +37,7 @@ public sealed class AggressiveMonsterTests(TestServer server) : IClassFixture<Te
         {
             var next = x;
             await bot.MoveToAsync(next, player.PositionY, ct);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(player.PositionX == next), "the step", ct);
+            await server.WaitOnTheTickAsync(() => player.PositionX == next, "the step", ct);
             await Task.Delay(300, ct); // the pace of the walk
         }
 

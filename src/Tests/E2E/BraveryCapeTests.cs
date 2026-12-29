@@ -44,14 +44,14 @@ public sealed class BraveryCapeTests
         var draws = 0;
         await server.OnTheTickAsync(() => player.RollInclusive = (_, _) => { draws++; return 81; });
         await bot.SendAsync(new ItemUse { Window = cape.Window, Position = (ushort)cape.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(cape.Count == 2), "one cape spent", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(draws > 0), "the monsters are drawn for", ct);
+        await server.WaitOnTheTickAsync(() => cape.Count == 2, "one cape spent", ct);
+        await server.WaitOnTheTickAsync(() => draws > 0, "the monsters are drawn for", ct);
         await server.OnTheTickAsync(() => near.Target.Should().BeNull());
 
         await server.OnTheTickAsync(() => player.RollInclusive = (_, _) => 80);
         await bot.SendAsync(new ItemUse { Window = cape.Window, Position = (ushort)cape.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(cape.Count == 1), "a second cape spent", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(near.Target is not null), "the near one comes", ct);
+        await server.WaitOnTheTickAsync(() => cape.Count == 1, "a second cape spent", ct);
+        await server.WaitOnTheTickAsync(() => near.Target is not null, "the near one comes", ct);
         await server.OnTheTickAsync(() =>
         {
             near.Target.Should().BeSameAs(player);
@@ -91,7 +91,7 @@ public sealed class BraveryCapeTests
             coward.IsCoward = false; // so that only the flight itself keeps it
         });
         await bot.SendAsync(new ItemUse { Window = cape.Window, Position = (ushort)cape.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(idle.Target is not null), "the idle one comes", ct);
+        await server.WaitOnTheTickAsync(() => idle.Target is not null, "the idle one comes", ct);
         await server.OnTheTickAsync(() =>
         {
             fights.Target.Should().NotBeSameAs(player);
@@ -125,7 +125,7 @@ public sealed class BraveryCapeTests
             player.RollInclusive = (_, _) => 1;
         });
         await bot.SendAsync(new ItemUse { Window = cape.Window, Position = (ushort)cape.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(leader.Target is not null && follower.Target is not null), "the group comes", ct);
+        await server.WaitOnTheTickAsync(() => leader.Target is not null && follower.Target is not null, "the group comes", ct);
         await server.OnTheTickAsync(() =>
         {
             leader.Target.Should().BeSameAs(player);
@@ -153,7 +153,7 @@ public sealed class BraveryCapeTests
                 "CREATE TRIGGER refuse_cape BEFORE UPDATE ON Items BEGIN SELECT RAISE(ABORT, 'refused'); END;", ct);
 
         await bot.SendAsync(new ItemUse { Window = cape.Window, Position = (ushort)cape.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Capa") is null), "the session ends", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Capa") is null, "the session ends", ct);
 
         draws.Should().Be(0, "nothing was spent, so nobody is called");
     }

@@ -26,6 +26,7 @@ public sealed class CacheManager : ICacheManager
     public ValueTask<string> SetAsync(string key, object item) => _defaultRedisStore.SetAsync(key, item);
     public ValueTask<T> GetAsync<T>(string key) => _defaultRedisStore.GetAsync<T>(key);
     public ValueTask<long> ExistsAsync(string key) => _defaultRedisStore.ExistsAsync(key);
+    public ValueTask<TimeSpan?> TimeToLiveAsync(string key) => _defaultRedisStore.TimeToLiveAsync(key);
     public ValueTask<long> ExpireAsync(string key, TimeSpan seconds) => _defaultRedisStore.ExpireAsync(key, seconds);
     public ValueTask<bool> PingAsync() => _defaultRedisStore.PingAsync();
     public ValueTask<long> PublishAsync(string key, object obj) => _defaultRedisStore.PublishAsync(key, obj);

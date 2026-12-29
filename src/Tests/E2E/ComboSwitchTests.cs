@@ -70,7 +70,7 @@ public sealed class ComboSwitchTests
 
         // a new login
         await bot.DisposeAsync();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Alterna") is null), "gone", ct);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Alterna") is null, "gone", ct);
         var (again, _) = await server.EnterGameAsync("alterna", "Alterna", ct);
         await using var _ = again;
         await again.SyncAsync(ct);
