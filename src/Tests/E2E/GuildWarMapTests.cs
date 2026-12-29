@@ -1095,6 +1095,34 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await WatchAsync(dan, "Kin4", war, ct);
     }
 
+    [Fact]
+    public async Task OneWhoWatches_ComingInAndLeavingTheGame_IsToldToHisGuildAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Told1", "Told2", "ToldA", "ToldB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (watcher, _) = await Server.EnterGameAsync("Told3", "Told3", ct);
+        var (mate, _) = await Server.EnterGameAsync("Told4", "Told4", ct);
+        await using var ___ = mate;
+        var guild = await FoundAsync(Server.Player("Told3"), "ToldC");
+        using (var scope = Server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IGuildManager>().AddMemberAsync(guild, Server.Player("Told4").Player.Id, 15, ct);
+        }
+
+        await Server.OnTheTickAsync(async () => await Server.Player("Told4").RefreshGuildAsync());
+        var id = Server.Player("Told3").Player.Id;
+        await mate.SyncAsync(ct);
+        while (mate.TryTake<GuildMemberOnlinePacket>(null, out var _)) { } // those of the founding
+
+        await WatchAsync(watcher, "Told3", war, ct); // a warp: he comes into the game again, as a watcher
+        await mate.WaitForAsync<GuildMemberOnlinePacket>(p => p.PlayerId == id, Timeout, ct);
+        while (mate.TryTake<GuildMemberOfflinePacket>(null, out var _)) { } // the one of the warp
+        await watcher.DisposeAsync();
+        await mate.WaitForAsync<GuildMemberOfflinePacket>(p => p.PlayerId == id, Timeout, ct);
+    }
+
     private static (long Life, int? Left) Blessed(PlayerEntity player) =>
         (player.GetPoint(EPoint.MAX_HP), player.AffectSecondsLeft(GuildSkills.FirstAffect, EApplyType.MAX_HP_PCT));
 

@@ -1,0 +1,83 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Game.Guild;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Guild;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>
+/// The guild window is filled once, at its owner's entry: coming into somebody's view sends it to nobody (in a crowd that filled the send
+/// queue and closed connections), and the online signs have messages of their own
+/// </summary>
+public sealed class GuildPanelTests(GuildMembersServer fixture) : IClassFixture<GuildMembersServer>
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+    private TestServer Server => fixture.Server;
+
+    private static List<object> Since(HeadlessClient bot, int mark) => bot.PacketLog.Skip(mark).Where(e => !e.Sent).Select(e => e.Packet).ToList();
+
+    private static void ShouldHavePanels(List<object> got, int each)
+    {
+        got.OfType<GuildInfo>().Should().HaveCount(each);
+        got.OfType<GuildMemberPacket>().Should().HaveCount(each);
+        got.OfType<GuildRankPacket>().Should().HaveCount(each);
+        got.OfType<GuildSkillList>().Should().HaveCount(each);
+    }
+
+    [Fact]
+    public async Task TheGuildWindow_IsSentOnceAtTheEntry_AndNotAgainWhenMembersMeetAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var a = (await Server.EnterGameAsync("painela", "Painela", ct)).Bot;
+        var b = (await Server.EnterGameAsync("painelb", "Painelb", ct)).Bot;
+        var (pa, pb) = (Server.Player("Painela"), Server.Player("Painelb"));
+        using (var scope = Server.Services.CreateScope())
+        {
+            var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+            var id = (await guilds.CreateGuildAsync("Painel", pa.Player.Id, ct)).Id;
+            await guilds.AddMemberAsync(id, pb.Player.Id, 3, ct);
+        }
+
+        await Server.OnTheTickAsync(async () =>
+        {
+            await pa.RefreshGuildAsync();
+            await pb.RefreshGuildAsync();
+        });
+        var (x, y) = (pa.PositionX, pa.PositionY);
+
+        // each in turn walks out of the other's view and back: the one who stayed is sent no window, and nobody is said to be offline
+        foreach (var (stays, goes, player) in new[] { (a, b, pb), (b, a, pa) })
+        {
+            await stays.SyncAsync(ct);
+            var mark = stays.PacketLog.Count;
+            await Server.OnTheTickAsync(() => Server.Player(player.Name).Move(x + 20_000, y));
+            await stays.WaitForAsync<RemoveCharacter>(r => r.Vid == player.Vid, Timeout, ct);
+            await Server.OnTheTickAsync(() => Server.Player(player.Name).Move(x, y));
+            await stays.WaitForAsync<SpawnCharacter>(s => s.Vid == player.Vid, Timeout, ct);
+            await stays.SyncAsync(ct);
+            await goes.SyncAsync(ct);
+            ShouldHavePanels(Since(stays, mark), 0);
+            Since(stays, mark).OfType<GuildMemberOfflinePacket>().Should().BeEmpty("out of view is not offline");
+        }
+
+        // far from each other: what follows cannot come from being seen
+        await Server.OnTheTickAsync(() => pa.Move(x + 20_000, y));
+        await a.SyncAsync(ct);
+        var left = a.PacketLog.Count;
+        await b.DisposeAsync();
+        await a.WaitForAsync<GuildMemberOfflinePacket>(p => p.PlayerId == pb.Player.Id, Timeout, ct);
+
+        await using var again = (await Server.EnterGameAsync("painelb", "Painelb", ct)).Bot;
+        await a.WaitForAsync<GuildMemberOnlinePacket>(p => p.PlayerId == pb.Player.Id, Timeout, ct);
+        await again.SyncAsync(ct);
+        await a.SyncAsync(ct);
+        ShouldHavePanels(Since(again, 0), 1);
+        Since(again, 0).OfType<GuildMemberOnlinePacket>().Select(p => p.PlayerId).Should().Contain(pa.Player.Id);
+        ShouldHavePanels(Since(a, left), 0);
+        await a.DisposeAsync();
+    }
+}

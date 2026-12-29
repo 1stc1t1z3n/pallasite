@@ -144,7 +144,7 @@ public partial class PlayerEntity
         if (saw == subject.IsSeenBy(viewer)) return;
         if (!saw)
         {
-            subject.ShowEntity(viewer.Connection, withGuild: false);
+            subject.ShowEntity(viewer.Connection);
             subject.CalledHorse?.ShowEntity(viewer.Connection);
             return;
         }

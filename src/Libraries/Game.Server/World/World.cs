@@ -5,6 +5,7 @@ using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Pallasite.API.Packets.Guild;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
@@ -799,6 +800,7 @@ public partial class World : IWorld
             NotifyParty(player, login: true);
             NotifyFriends(player, login: true);
             NotifyMarriage(player, login: true);
+            NotifyGuild(player, login: true);
             NotifyGuildWars(player);
             // the features last: the party, the friends and the wars of the core do not wait for them
             _events.PlayerEntered.Raise(new(player));
@@ -821,6 +823,7 @@ public partial class World : IWorld
             NotifyParty(left, login: false);
             NotifyFriends(left, login: false);
             NotifyMarriage(left, login: false);
+            NotifyGuild(left, login: false);
             // no PlayerLeft: nothing was saved here, and the features are told that the save has ended
         }
     }
@@ -913,6 +916,7 @@ public partial class World : IWorld
             NotifyParty(player, login: false);
             NotifyFriends(player, login: false);
             NotifyMarriage(player, login: false);
+            NotifyGuild(player, login: false);
             _events.PlayerLeft.Raise(new(player.Player.Id, player.Name)); // the only place: after the save, once a stay
         }
     }
@@ -1006,6 +1010,18 @@ public partial class World : IWorld
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Friends of player {PlayerId} could not be sent", player.Player.Id);
+        }
+    }
+
+    /// <summary>The members of his guild here hear he came or went; he has his own list from his entry. Who watches unseen is not told of.</summary>
+    private void NotifyGuild(IPlayerEntity player, bool login)
+    {
+        if (player.Player.GuildId is not { } guild || player is PlayerEntity { StaffWatching: true }) return;
+        foreach (var member in this.GetGuildMembers(guild))
+        {
+            if (member.Player.Id == player.Player.Id) continue;
+            if (login) member.Connection.Send(new GuildMemberOnlinePacket { PlayerId = player.Player.Id });
+            else member.Connection.Send(new GuildMemberOfflinePacket { PlayerId = player.Player.Id });
         }
     }
 
