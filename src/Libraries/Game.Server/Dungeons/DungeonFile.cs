@@ -71,7 +71,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
     {
         var node = ContentFiles.Parse(fileName, json, report);
         if (node is null) return null;
-        var before = report.Faults.Count;
+        var before = report.ErrorCount;
         ContentShape.Strip(node, typeof(DungeonFile), fileName, report);
         DungeonFile? file;
         try
@@ -91,7 +91,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         }
 
         file.Check(fileName, limits, report);
-        return report.Faults.Count > before && report.Of(fileName).Any(f => f.Severity == ContentFault.Error) ? null : file;
+        return report.ErrorCount > before ? null : file;
     }
 
     private static string Pointer(string? path) => (path ?? "$").Replace("$", "", StringComparison.Ordinal).Replace('.', '/').Replace("[", "/", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal);

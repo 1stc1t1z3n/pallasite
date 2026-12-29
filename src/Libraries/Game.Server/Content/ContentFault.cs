@@ -40,8 +40,9 @@ internal static class ContentCodes
 }
 
 /// <summary>
-/// The faults of a check: at most <see cref="MaxFaults"/> are kept (the last one says so), a message is cut at <see cref="MaxMessage"/> characters, and
-/// the output is a JSON array. The exit code is 1 when there is an error, whatever else was found.
+/// The faults of a check: at most <see cref="MaxFaults"/> errors and as many warnings are kept, each with its own closing line when some were left out, so that
+/// warnings never crowd out or become an error. A message is cut at <see cref="MaxMessage"/> characters, and the output is a JSON array. The exit code is 1
+/// when there is an error, whatever else was found.
 /// </summary>
 internal sealed class ContentReport
 {
@@ -53,20 +54,25 @@ internal sealed class ContentReport
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     private readonly List<ContentFault> _faults = [];
 
+    private int _warnings;
+
     public IReadOnlyList<ContentFault> Faults => _faults;
 
-    public bool Full => _faults.Count > MaxFaults;
+    /// <summary>Every error added, those that are not listed too</summary>
+    public int ErrorCount { get; private set; }
 
-    public bool HasErrors => _faults.Any(f => f.Severity == ContentFault.Error);
+    public bool HasErrors => ErrorCount > 0;
 
     public int ExitCode => HasErrors ? 1 : 0;
 
     public void Add(string file, string pointer, string code, string severity, string message)
     {
-        if (_faults.Count > MaxFaults) return; // one past the limit is the "too many" line itself
-        if (_faults.Count == MaxFaults)
+        var error = severity == ContentFault.Error;
+        var count = error ? ++ErrorCount : ++_warnings;
+        if (count > MaxFaults + 1) return; // one past the limit is the "too many" line itself
+        if (count == MaxFaults + 1)
         {
-            _faults.Add(new ContentFault(file, "", ContentCodes.TooManyFaults, ContentFault.Error, $"more than {MaxFaults} faults: the rest are not listed"));
+            _faults.Add(new ContentFault(ContentText.Clean(file, MaxFile), "", ContentCodes.TooManyFaults, severity, $"more than {MaxFaults} {(error ? "errors" : "warnings")}: the rest are not listed"));
             return;
         }
 

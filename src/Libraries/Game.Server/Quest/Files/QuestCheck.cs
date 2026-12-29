@@ -167,7 +167,7 @@ public static class QuestCheck
         DataNames(definitions, new GameMarkNames(items, monsters), report);
     }
 
-    /// <summary>The data has one name for every language: says which one an English text shows. Last and few, so that these can never be the fault too many, which is an error</summary>
+    /// <summary>The data has one name for every language: says which one an English text shows. Last and few, so that these notes do not take the list from the other warnings</summary>
     private static void DataNames(List<QuestDefinition> definitions, GameMarkNames names, ContentReport report)
     {
         foreach (var d in definitions)
