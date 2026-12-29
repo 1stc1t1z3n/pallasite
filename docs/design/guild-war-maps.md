@@ -198,27 +198,27 @@ All of it off while the realm's data has no map 110 or 111.
 ### Measuring the load (WM-8)
 
 ```bash
-dotnet run -c Release --project Tools/Pallasite.LoadTest -- guildwar --watchers 0
-dotnet run -c Release --project Tools/Pallasite.LoadTest -- guildwar --watchers 100
+dotnet run -c Release --project Tools/Pallasite.LoadTest -- guildwar --watchers 100 --fight-seconds 180
 ```
 
 Two guilds of 100 fight an arena war on a map the tool makes, all on one spot (heavier than a real war), and the watchers come in through a
 monster that stands for the Battle Bailiff. A guild takes at most 70 members, 88 with its altar, so the tool writes the members straight
 into the database. It prints one row for each step, as the kingdom war does.
 
-Measured on 2026-12-29 on a PC with 20 logical processors, the server (SQLite) and all the bots on it, 200 fighters and 60 s of fight. Without
-watchers another program's unit tests ran at the same time (about 1.7 cores, total load up to 49 %); with watchers the machine did nothing else
-(total load 4 to 8 %).
+One run on 2026-12-29 on a PC with 20 logical processors, the server (SQLite) and all the bots on it: 200 fighters, 100 watchers, 180 s of
+fight. The machine was not quiet: other programs ran beside it (one look in the middle of the run: total load 54 %, another program using about
+1 core). Take the tick's times as a sign, not as a limit.
 
-| | 0 watchers | 100 watchers |
-|---|---|---|
-| Fight: tick p50 / p99 / max | 0.30 / 1.17 / 155 ms | 0.31 / 1.28 / 168 ms |
-| Fight: sent | 1.86 MB/s | 2.55 MB/s |
-| Fight: allocated | 8.0 MB/s | 9.0 MB/s |
-| Meeting on one spot: sent in all | 7.7 MB | 9.8 MB |
-| Meeting on one spot: tick p99 / max | 0.95 / 1.69 ms | 1.35 / 3.63 ms |
-| The watchers' entry: sent in all | - | 2.7 MB |
+| | 200 fighters, 100 watchers |
+|---|---|
+| Fight: tick p50 / p95 / p99 / max | 0.50 / 1.73 / 5.49 / 182 ms |
+| Fight: sent | 2.61 MB/s |
+| Fight: allocated | 8.7 MB/s |
+| Fight: CPU of the process, of one core | 67 % |
+| Fight: GC pauses in all | 398 ms |
+| Meeting on one spot: sent in all | 9.8 MB |
+| Meeting on one spot: tick p99 / max | 2.39 / 20.41 ms |
+| The watchers' entry (`watch`): sent in all | 2.7 MB |
 
-No fighter or watcher was disconnected. The longest tick of a fight is one of the war's own writes, of the score or of the sign of life of the
-process (each every 10 s): they start on the tick, SQLite runs them there, and when the database is locked the driver waits 150 ms before it
-tries again. In a fight of 3 minutes this happened to 3 writes of 34. Not measured on MySQL.
+No fighter or watcher was disconnected, and the server logged no error and no slow tick. The cause of the longest tick was not measured. Not
+measured on MySQL.
