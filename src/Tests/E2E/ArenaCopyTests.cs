@@ -270,7 +270,7 @@ public sealed class ArenaCopyTests
         await heardB;
 
         // the next round puts him back at the start point, and his client is told: it does not go on from where it walked to
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.Round == 2), "the second round", TimeSpan.FromSeconds(30), ct);
+        await server.WaitOnTheTickAsync(() => match.Round == 2, "the second round", TimeSpan.FromSeconds(30), ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(OwnSpawns() > spawnsBefore), "he is told where he stands", TimeSpan.FromSeconds(15), ct);
         a.Position.Should().Be((409600 + 80_000, 896000 + 80_000));
         await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the second round begins", TimeSpan.FromSeconds(30), ct);

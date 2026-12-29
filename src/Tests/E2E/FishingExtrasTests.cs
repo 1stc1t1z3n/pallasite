@@ -52,7 +52,7 @@ public sealed class FishingExtrasTests
         await server.WaitOnTheTickAsync(() => player.HasAffect(FishingService.MarbleAffect), "the Marble is on", ct);
         await server.WaitOnTheTickAsync(() => player.Inventory.Items.All(i => i.ItemId != TestServer.FishingMarble), "the Marble is used up", ct);
         await FishingTests.UseBaitAsync(bot, bait, rod, ct);
-        await FishingTests.WaitForBaitAsync(player, 10, ct);
+        await FishingTests.WaitForBaitAsync(server, player, 10, ct);
 
         await CastUntilBiteAsync(bot, player, ct);
 
@@ -67,7 +67,7 @@ public sealed class FishingExtrasTests
         await using var _ = server;
         await using var __ = bot;
         await FishingTests.UseBaitAsync(bot, bait, rod, ct);
-        await FishingTests.WaitForBaitAsync(player, 10, ct);
+        await FishingTests.WaitForBaitAsync(server, player, 10, ct);
 
         await CastUntilBiteAsync(bot, player, ct);
         await bot.SyncAsync(ct);
@@ -85,10 +85,10 @@ public sealed class FishingExtrasTests
         await using var _ = server;
         await using var __ = bot;
         await FishingTests.UseBaitAsync(bot, bait, rod, ct);
-        await FishingTests.WaitForBaitAsync(player, 10, ct);
+        await FishingTests.WaitForBaitAsync(server, player, 10, ct);
 
         await UseAsync(server, bot, player, TestServer.FishingBook, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Unique1 is not null || player.Inventory.EquipmentWindow.Unique2 is not null), "the Book is worn", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.EquipmentWindow.Unique1 is not null || player.Inventory.EquipmentWindow.Unique2 is not null, "the Book is worn", ct);
         await Task.Delay(1100, ct);
         await CastUntilBiteAsync(bot, player, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Fish && n.Info == TestServer.Perch, Wait, ct);
@@ -104,7 +104,7 @@ public sealed class FishingExtrasTests
         await using var _ = server;
         await using var __ = bot;
         await UseAsync(server, bot, player, TestServer.CampfireItem, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is not null), "the fire is lit", ct);
+        await server.WaitOnTheTickAsync(() => player.Campfire is not null, "the fire is lit", ct);
         var fire = player.Campfire!.Fire;
         Math.Abs(fire.PositionY - (player.PositionY + FishingService.CampfireDistance)).Should().BeLessThanOrEqualTo(1);
         fire.PositionX.Should().BeCloseTo(player.PositionX, 1);
@@ -133,10 +133,10 @@ public sealed class FishingExtrasTests
         await using var _ = server;
         await using var __ = bot;
         await UseAsync(server, bot, player, TestServer.CampfireItem, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is not null), "the fire is lit", ct);
+        await server.WaitOnTheTickAsync(() => player.Campfire is not null, "the fire is lit", ct);
         var fire = player.Campfire!.Fire;
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is null), "the fire is out", ct);
+        await server.WaitOnTheTickAsync(() => player.Campfire is null, "the fire is out", ct);
         await bot.WaitForAsync<RemoveCharacter>(r => r.Vid == fire.Vid, Wait, ct);
     }
 
@@ -147,7 +147,7 @@ public sealed class FishingExtrasTests
         var (server, bot, player, _, _) = await StartAsync(FishingTests.File("always", extra: Extras), null, ct);
         await using var _ = server;
         await UseAsync(server, bot, player, TestServer.CampfireItem, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is not null), "the fire is lit", ct);
+        await server.WaitOnTheTickAsync(() => player.Campfire is not null, "the fire is lit", ct);
         var fire = player.Campfire!.Fire;
         var map = player.Map!;
 

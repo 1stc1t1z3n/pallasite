@@ -109,7 +109,7 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("todas de uma vez");
         await s.Bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "gather"), "the quest is accepted", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "gather", "the quest is accepted", ct);
 
         // the second kind drops too: at 20 % it shows up inside sixty kills (miss chance 1 in 600,000)
         var dropped = false;
@@ -276,7 +276,7 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.SendAsync(give, ct);
         await s.Bot.SendAsync(give, ct); // the question of the first is open: it is not heard
         await SayYesAsync(s, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the step is finished", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "done", "the step is finished", ct);
         await Task.Delay(300, ct);
 
         await server.OnTheTickAsync(() => s.Quest.State.GetFlag("claws").Should().Be(5));
@@ -321,7 +321,7 @@ public sealed class CrackedClapperQuestTests
         while (sets.Count < 2) sets.Add(await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && !sets.Any(x => x.Position == i.Position), Timeout, ct));
         foreach (var set in sets) await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 5 }, ct);
         await SayYesAsync(s, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the reward", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.Name == "done", "the reward", ct);
 
         (await server.ReadAsync(() => Claws(s.Player))).Should().Be(5, "ten were given to hold, five were taken and five stay");
         await server.OnTheTickAsync(() => s.Quest.State.GetFlag("claws").Should().Be(5));

@@ -35,7 +35,7 @@ public sealed class RestartTests(TestServer server) : IClassFixture<TestServer>
 
         await Task.Delay(TimeSpan.FromSeconds(7), ct);
         await bot.ChatAsync("/restart_town", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Dead), "the restart after the wait", ct);
+        await server.WaitOnTheTickAsync(() => !player.Dead, "the restart after the wait", ct);
     }
 
     private Task KillAsync(IPlayerEntity player) => server.OnTheTickAsync(() => new KillCommand().ExecuteAsync(

@@ -72,7 +72,7 @@ public sealed class MovementSpeedTests(TestServer server) : IClassFixture<TestSe
         }
 
         var last = x + (int)(Steps * perStep);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.PositionX == last), $"the server ran {name}", ct);
+        await server.WaitOnTheTickAsync(() => player.PositionX == last, $"the server ran {name}", ct);
         server.Logs.Should().NotContain(l => l.Contains($"Movement of {name}") && l.Contains("refused"));
     }
 }

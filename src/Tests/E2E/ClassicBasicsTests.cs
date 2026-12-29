@@ -127,7 +127,7 @@ public sealed class ClassicBasicsTests
         await AskAsync(bot, keeper, ct); // cannot pay: refused for the fee
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Storage.IsActive), "the window closed", ct);
+        await server.WaitOnTheTickAsync(() => !player.Storage.IsActive, "the window closed", ct);
         await Task.Delay(300, ct); // the lock of the account is let go in the background
 
         await AskAsync(bot, keeper, ct); // at once again: no wait, because nothing was opened
@@ -441,7 +441,7 @@ public sealed class ClassicBasicsTests
 
         // a death left alone: in the town by himself
         await server.OnTheTickAsync(() => player.Die());
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Dead), "up in town by himself", ct);
+        await server.WaitOnTheTickAsync(() => !player.Dead, "up in town by himself", ct);
     }
 
     /// <summary>A storage that holds items and has no settings row (its password never changed nor failed) is in use: it opens with no charge and gets its row</summary>

@@ -84,7 +84,7 @@ public sealed class HorseFirstTests
 
         public Task AnswerAsync(byte answer) => bot.AnswerQuestAsync(answer, ct);
 
-        public Task WaitAsync(string state) => TestServer.WaitUntilAsync(() => Task.FromResult(Quest.State.Name == state), $"the quest is in '{state}', it is in '{Quest.State.Name}'", ct);
+        public Task WaitAsync(string state) => server.WaitOnTheTickAsync(() => Quest.State.Name == state, $"the quest is in '{state}', it is in '{Quest.State.Name}'", ct);
 
         public Task<ChatOutcoming> SaidAsync(string text) => bot.WaitForAsync<ChatOutcoming>(m => m.Message == text, Timeout, ct);
 

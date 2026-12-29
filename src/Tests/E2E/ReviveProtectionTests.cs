@@ -48,7 +48,7 @@ public sealed class ReviveProtectionTests
         dog.Target.Should().BeNull("protected, 300 away from an aggressive monster");
 
         await bot.AttackAsync(dog.Vid, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.ReviveProtected), "his hit ends it", ct);
+        await server.WaitOnTheTickAsync(() => !player.ReviveProtected, "his hit ends it", ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == player), "the dog takes him", ct);
     }
 }

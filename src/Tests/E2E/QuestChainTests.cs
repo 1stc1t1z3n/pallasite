@@ -368,7 +368,7 @@ public sealed class QuestChainTests
         public async Task WaitStateAsync(string quest, string state)
         {
             var q = player.QuestOf(quest);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(q.State.Name == state), $"{quest} is in {state} (it is in {q.State.Name}; the last dialog: {_lastDialog})", ct);
+            await server.WaitOnTheTickAsync(() => q.State.Name == state, $"{quest} is in {state} (it is in {q.State.Name}; the last dialog: {_lastDialog})", ct);
         }
 
         public Task LevelAsync(uint level) => server.OnTheTickAsync(() =>
@@ -478,7 +478,7 @@ public sealed class QuestChainTests
             catch (TimeoutException) { } // no window: the dialog had the question, and the dialog answered it
             if (window is null) return;
             await bot.ChatAsync("/skillgroup 1", ct);
-            await TestServer.WaitUntilAsync(() => Task.FromResult((byte)player.Player.SkillGroup != 0), "the path is chosen", ct);
+            await server.WaitOnTheTickAsync(() => (byte)player.Player.SkillGroup != 0, "the path is chosen", ct);
             await TalkAsync(oldWoman);
         }
 

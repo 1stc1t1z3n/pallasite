@@ -44,13 +44,13 @@ public sealed class BraveryCapeTests
         var draws = 0;
         await server.OnTheTickAsync(() => player.RollInclusive = (_, _) => { draws++; return 81; });
         await bot.SendAsync(new ItemUse { Window = cape.Window, Position = (ushort)cape.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(cape.Count == 2), "one cape spent", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(draws > 0), "the monsters are drawn for", ct);
+        await server.WaitOnTheTickAsync(() => cape.Count == 2, "one cape spent", ct);
+        await server.WaitOnTheTickAsync(() => draws > 0, "the monsters are drawn for", ct);
         await server.OnTheTickAsync(() => near.Target.Should().BeNull());
 
         await server.OnTheTickAsync(() => player.RollInclusive = (_, _) => 80);
         await bot.SendAsync(new ItemUse { Window = cape.Window, Position = (ushort)cape.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(cape.Count == 1), "a second cape spent", ct);
+        await server.WaitOnTheTickAsync(() => cape.Count == 1, "a second cape spent", ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(near.Target is not null), "the near one comes", ct);
         await server.OnTheTickAsync(() =>
         {

@@ -237,7 +237,7 @@ public sealed class PortalTests
         await bot.MoveToAsync(ArriveX - 300, ArriveY, ct); // away from the portal back
         await bot.SyncAsync(ct);
         player.WarpTo.Should().BeNull("the arrival does not send him back");
-        await TestServer.WaitUntilAsync(() => Task.FromResult(server.Player("Portal2").PositionX == TestServer.StartX + 1_600), "the other bot arrived", ct);
+        await server.WaitOnTheTickAsync(() => server.Player("Portal2").PositionX == TestServer.StartX + 1_600, "the other bot arrived", ct);
         await far.SyncAsync(ct);
         far.PacketLog.Should().NotContain(x => x.Packet is Warp);
         server.Player("Portal2").Map!.Name.Should().Be(TestServer.MapName);
@@ -266,6 +266,6 @@ public sealed class PortalTests
         await server.OnTheTickAsync(() => (player.PositionX, player.PositionY, player.Map!.Name).Should().Be((InsideX, InsideY, TestServer.MapName)));
         bot.PacketLog.Should().NotContain(x => x.Packet is Warp);
         await bot.MoveToAsync(InsideX + 300, InsideY, ct); // the server and the client agree on where he is
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.PositionX == InsideX + 300), "he walks on from there", ct);
+        await server.WaitOnTheTickAsync(() => player.PositionX == InsideX + 300, "he walks on from there", ct);
     }
 }

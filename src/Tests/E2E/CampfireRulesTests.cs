@@ -69,7 +69,7 @@ public sealed class CampfireRulesTests
     private static async Task<MonsterEntity> LightAsync(TestServer server, HeadlessClient bot, PlayerEntity player, CancellationToken ct)
     {
         await UseTheFireItemAsync(server, bot, player, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is not null), "the fire is lit", ct);
+        await server.WaitOnTheTickAsync(() => player.Campfire is not null, "the fire is lit", ct);
         var fire = player.Campfire!.Fire;
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == fire.Vid, Wait, ct);
         return fire;
@@ -209,7 +209,7 @@ public sealed class CampfireRulesTests
 
         await server.OnTheTickAsync(() => fire.Map!.DespawnEntity(fire));
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is null), "the owner has no fire", ct);
+        await server.WaitOnTheTickAsync(() => player.Campfire is null, "the owner has no fire", ct);
         var again = await LightAsync(server, bot, player, ct);
         again.Should().NotBeSameAs(fire, "he may light another");
     }
@@ -223,7 +223,7 @@ public sealed class CampfireRulesTests
         await using var __ = bot;
         var fire = await LightAsync(server, bot, player, ct);
         var map = player.Map!;
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is null), "the fire is out", ct);
+        await server.WaitOnTheTickAsync(() => player.Campfire is null, "the fire is out", ct);
         await Task.Delay(1500, ct);
 
         var left = 0;

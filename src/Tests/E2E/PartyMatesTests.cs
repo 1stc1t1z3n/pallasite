@@ -69,7 +69,7 @@ public sealed class PartyMatesTests
         var dog = s.Server.SpawnMonster(TestServer.WildDog, s.Lead.PositionX + 100, s.Lead.PositionY);
         await s.LeadBot.WaitForAsync<SpawnCharacter>(c => c.Vid == dog.Vid, Timeout, ct);
         await s.Server.OnTheTickAsync(() => dog.Damage(s.Lead, EDamageType.NORMAL, int.MaxValue)); // the lead kills it: the kill is what is tested, not the fight
-        await TestServer.WaitUntilAsync(() => Task.FromResult(ProbeOf(s.Lead).Of(QuestEventKind.Kill).Length == before + 1), "the kill", ct);
+        await s.Server.WaitOnTheTickAsync(() => ProbeOf(s.Lead).Of(QuestEventKind.Kill).Length == before + 1, "the kill", ct);
         return ProbeOf(s.Guest).Of(QuestEventKind.Kill).Length;
     }
 
@@ -100,7 +100,7 @@ public sealed class PartyMatesTests
         (await KillAsync(s, ct)).Should().Be(1);
 
         await s.GuestBot.SendAsync(new PartyLeave { Pid = 0 }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Guest.Party is null), "the leave", ct);
+        await s.Server.WaitOnTheTickAsync(() => s.Guest.Party is null, "the leave", ct);
 
         (await KillAsync(s, ct)).Should().Be(1);
     }
@@ -113,7 +113,7 @@ public sealed class PartyMatesTests
         (await KillAsync(s, ct)).Should().Be(1);
 
         await s.LeadBot.SendAsync(new PartyLeave { Pid = 0 }, ct); // two members: the party ends
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Guest.Party is null && s.Lead.Party is null), "the end", ct);
+        await s.Server.WaitOnTheTickAsync(() => s.Guest.Party is null && s.Lead.Party is null, "the end", ct);
 
         (await KillAsync(s, ct)).Should().Be(1);
     }

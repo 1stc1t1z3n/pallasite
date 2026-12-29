@@ -70,7 +70,7 @@ public sealed class SkillResetDocumentTests
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct); // cannot be undone
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.GetPoint(EPoint.SKILL) == 17), "17 points back", ct);
+        await server.WaitOnTheTickAsync(() => player.GetPoint(EPoint.SKILL) == 17, "17 points back", ct);
         player.Skills[ESkill.FINGER_STRIKE]!.Level.Should().Be(ESkillLevel.UNLEARNED);
         await server.OnTheTickAsync(() => Documents(player).Count.Should().Be(1));
         await server.WaitOnTheTickAsync(() => !player.IsHeld(Documents(player)), "the reset is written", ct);
@@ -251,7 +251,7 @@ public sealed class SkillResetDocumentTests
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.GetPoint(EPoint.SKILL) == 17), "given back, not yet written", ct);
+        await server.WaitOnTheTickAsync(() => player.GetPoint(EPoint.SKILL) == 17, "given back, not yet written", ct);
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.SKILL, 3));
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Esquece") is null), "the session ends", ct);
         // the player leaves the world at once; the refused write is undone when its answer gets back to the tick
@@ -286,7 +286,7 @@ public sealed class SkillResetDocumentTests
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.GetPoint(EPoint.SKILL) == 17), "given back, not yet written", ct);
+        await server.WaitOnTheTickAsync(() => player.GetPoint(EPoint.SKILL) == 17, "given back, not yet written", ct);
         await bot.ChatAsync($"/skillup {(int)ESkill.DRAGON_SWIRL}", ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Esquece") is null), "the session ends", ct);
 

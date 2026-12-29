@@ -54,14 +54,14 @@ public sealed class MarketTests
             using var scope = server.Services.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<GameDbContext>().MarketSales.CountAsync(ct) == 1;
         }, "the sale is written", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(buyerEntity.Player.Gold == 900_000), "the buyer paid", ct);
+        await server.WaitOnTheTickAsync(() => buyerEntity.Player.Gold == 900_000, "the buyer paid", ct);
 
         await server.OnTheTickAsync(() => buyerEntity.Inventory.Items.Should().Contain(x => x.ItemId == TestServer.Sword, "the item is in the buyer's bag, not in the seller's"));
         await server.OnTheTickAsync(() => sellerEntity.Inventory.Items.Should().NotContain(x => x.ItemId == TestServer.Sword));
 
         var before = sellerEntity.Player.Gold;
         await seller.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "/market_collect" }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(sellerEntity.Player.Gold > before), "the seller collected the yang", ct);
+        await server.WaitOnTheTickAsync(() => sellerEntity.Player.Gold > before, "the seller collected the yang", ct);
         sellerEntity.Player.Gold.Should().Be(before + 100_000 - 4_000, "the price less the 4 % fee of the sale");
     }
 

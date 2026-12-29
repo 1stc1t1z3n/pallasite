@@ -1234,6 +1234,10 @@ public sealed class TestServer : IAsyncLifetime
     public Task WaitOnTheTickAsync(Func<bool> condition, string what, CancellationToken cancellationToken) =>
         WaitUntilAsync(() => ReadAsync(condition), what, cancellationToken);
 
+    /// <inheritdoc cref="WaitOnTheTickAsync(Func{bool}, string, CancellationToken)"/>
+    public Task WaitOnTheTickAsync(Func<bool> condition, string what, TimeSpan timeout, CancellationToken cancellationToken) =>
+        WaitUntilAsync(() => ReadAsync(condition), what, timeout, cancellationToken);
+
     /// <summary>The copy a player is in and its run, read on the tick: <c>RunOf</c> walks the list of the running dungeons</summary>
     internal Task<(Map Copy, DungeonRun Run)> RunOfAsync(IPlayerEntity player) => ReadAsync(() =>
     {

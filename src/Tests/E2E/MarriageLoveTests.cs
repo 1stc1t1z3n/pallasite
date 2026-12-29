@@ -54,7 +54,7 @@ public sealed partial class MarriageLoveTests
         var service = server.Services.GetRequiredService<MarriageService>();
         await server.OnTheTickAsync(() => service.EnterAsync(a));
         await server.OnTheTickAsync(() => service.EnterAsync(b));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(a.Marriage is not null && b.Marriage is not null), "both read the pair", ct);
+        await server.WaitOnTheTickAsync(() => a.Marriage is not null && b.Marriage is not null, "both read the pair", ct);
     }
 
     private static async Task<Marriage> SavedRowAsync(TestServer server, CancellationToken ct)

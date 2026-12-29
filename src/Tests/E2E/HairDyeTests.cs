@@ -25,7 +25,7 @@ public sealed class HairDyeTests
         bot.WaitForAsync<ChatOutcoming>(m => m.Message == text.Format(Language.Pt, args), Timeout, ct);
 
     private static Task HairAsync(TestServer server, PlayerEntity player, uint part, CancellationToken ct) =>
-        TestServer.WaitUntilAsync(() => Task.FromResult(player.Player.HairPart == part), $"hair part {part}", ct);
+        server.WaitOnTheTickAsync(() => player.Player.HairPart == part, $"hair part {part}", ct);
 
     [Fact]
     public async Task ADyeColoursTheHair_TheNextOneWaitsThreeLevels_TheBleachClears_AndAHairStyleEndsItAsync()

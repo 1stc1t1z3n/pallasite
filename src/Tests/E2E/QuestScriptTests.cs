@@ -735,7 +735,7 @@ public sealed class QuestScriptTests
         var s = await EnterAsync(server, ct, level: 5);
         var player = s.Player;
         QuestState State() => player.QuestOf(Id).State;
-        Task StepAsync(string step) => TestServer.WaitUntilAsync(() => Task.FromResult(State().Name == step), $"in {step}, it is in {State().Name}", ct);
+        Task StepAsync(string step) => server.WaitOnTheTickAsync(() => State().Name == step, $"in {step}, it is in {State().Name}", ct);
         Task<ChatOutcoming> SaidAsync(string line) => s.Bot.WaitForAsync<ChatOutcoming>(m => m.Message == line, Timeout, ct);
         Task PlaceAsync(int x) => server.OnTheTickAsync(() => player.PlaceAt(x, TestServer.StartY, notify: false));
         async Task GoToAsync(int x)
@@ -788,7 +788,7 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => player.Teleport(50_000, 60_000));
         await server.FollowWarpAsync("guioes", s.Bot, "Guioes", ct);
         player = (PlayerEntity)server.Player("Guioes");
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.MountVnum != 0), "he arrives in the saddle", ct);
+        await server.WaitOnTheTickAsync(() => player.MountVnum != 0, "he arrives in the saddle", ct);
         await server.OnTheTickAsync(() => (State().Name, State().GetFlag("dogs")).Should().Be(("hunt", 1), "a map change is not getting off"));
         await server.OnTheTickAsync(Slain);
         await server.OnTheTickAsync(() => State().GetFlag("dogs").Should().Be(2));
@@ -1098,7 +1098,7 @@ public sealed class QuestScriptTests
             });
         }
 
-        public Task WaitAsync(string id, string state) => TestServer.WaitUntilAsync(() => Task.FromResult(Of(id).State.Name == state), $"{id} is in {state}, it is in '{Of(id).State.Name}'", Ct);
+        public Task WaitAsync(string id, string state) => Server.WaitOnTheTickAsync(() => Of(id).State.Name == state, $"{id} is in {state}, it is in '{Of(id).State.Name}'", Ct);
     }
 
     private static async Task<Scene> EnterAsync(TestServer server, CancellationToken ct, uint? level = null)

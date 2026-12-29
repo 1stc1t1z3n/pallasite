@@ -223,7 +223,7 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await seller.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Refusal.Fight.Format(player.Language), Timeout, ct);
         player.OwnShop.Should().BeNull();
         await quick.OnTheTickAsync(() => { if (!dog.Dead) dog.Die(); });
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.InFight(3)), "the wait is over", ct);
+        await server.WaitOnTheTickAsync(() => !player.InFight(3), "the wait is over", ct);
         await seller.SendAsync(shop, ct);
         await seller.WaitForAsync<ShopSign>(x => x.Vid == player.Vid && x.Sign == "Espadas", Timeout, ct);
     }

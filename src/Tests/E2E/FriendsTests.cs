@@ -176,11 +176,11 @@ public sealed class FriendsSlowEntryTests
         if (askerToo) gate.HoldNextRead();
         var (ana, _) = await server.EnterGameAsync("amiga3", "Amiga3", ct);
         await using var _ = ana;
-        if (askerToo) await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == 1), "the list of Amiga3 is being read", ct);
+        if (askerToo) await server.WaitOnTheTickAsync(() => gate.Held == 1, "the list of Amiga3 is being read", ct);
         gate.HoldNextRead();
         var (rui, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct);
         await using var __ = rui;
-        await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == (askerToo ? 2 : 1)), "the list of Amigo4 is being read", ct);
+        await server.WaitOnTheTickAsync(() => gate.Held == (askerToo ? 2 : 1), "the list of Amigo4 is being read", ct);
 
         await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
         // nothing answers while it is held (a line of hers would wait behind the request): the time for the packet to get there

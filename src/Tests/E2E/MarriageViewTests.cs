@@ -49,7 +49,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         var (again, _) = await server.EnterGameAsync("noiva1", "Noiva1", ct);
         await using var ___ = again;
         var marriages = server.Services.GetRequiredService<MarriageService>();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(Pl("Noiva1").Marriage is not null), "the view is set", ct);
+        await server.WaitOnTheTickAsync(() => Pl("Noiva1").Marriage is not null, "the view is set", ct);
 
         var view = Pl("Noiva1").Marriage!;
         (view.PartnerId, view.PartnerName, view.State).Should().Be((idRui, "Noivo1", MarriageState.Engaged));
@@ -84,7 +84,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Viuvo2") is null), "Viuvo2 left", ct);
         var (back, _) = await server.EnterGameAsync("viuvo2", "Viuvo2", ct);
         await using var _ = back;
-        await TestServer.WaitUntilAsync(() => Task.FromResult(Pl("Viuvo2").Marriage is not null), "the view is set", ct);
+        await server.WaitOnTheTickAsync(() => Pl("Viuvo2").Marriage is not null, "the view is set", ct);
 
         await screen.SendAsync(new DeleteCharacter { Slot = 0, Code = "1234567" }, ct);
         await screen.WaitForAsync<DeleteCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
@@ -141,11 +141,11 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Sozinho1") is null), "Sozinho1 left", ct);
         var (back, _) = await server.EnterGameAsync("sozinho1", "Sozinho1", ct);
         await using var ___ = back;
-        await TestServer.WaitUntilAsync(() => Task.FromResult(Pl("Sozinho1").Marriage is not null), "the view is set", ct);
+        await server.WaitOnTheTickAsync(() => Pl("Sozinho1").Marriage is not null, "the view is set", ct);
         var current = Pl("Sozinho1");
         await back.DisposeAsync();
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Sozinho1") is null), "Sozinho1 left again", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(current.Marriage is null), "the character who left lost his view", ct);
+        await server.WaitOnTheTickAsync(() => current.Marriage is null, "the character who left lost his view", ct);
         player.Marriage.Should().BeNull("and the one before him never had it");
     }
 

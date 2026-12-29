@@ -111,7 +111,7 @@ public sealed class ClassSkillTests(TestServer server) : IClassFixture<TestServe
         await server.OnTheTickAsync(() => ((PlayerSkills)player.Skills).HitWithSkill(ESkill.LIGHTNING_CLAW, dogs[0], true));
 
         // the leaps come 200 ms apart
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dogs.Count(d => d.Health < (int)d.Proto.Hp) == 4),
+        await server.WaitOnTheTickAsync(() => dogs.Count(d => d.Health < (int)d.Proto.Hp) == 4,
             "the main victim and three leaps", ct);
         await Task.Delay(1000, ct);
         dogs.Count(d => d.Health < (int)d.Proto.Hp).Should().Be(4, "three leaps at skill level 17, and no more");
