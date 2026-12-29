@@ -174,13 +174,19 @@ public class OutgoingPacketTests
         bytes[^1].Should().Be(0);
     }
 
-    [Theory] // the two lines of the numbers on a guild war's map, as the command lines of the chat packet
-    [InlineData(true, "ObserverCount 0")]
-    [InlineData(false, "WarUC 3 12 7 9 0")]
-    public void ChatOutcoming_OfAWarMapsNumbers(bool watchers, string text)
+    [Theory] // the lines of a guild war's map (the numbers, and who watches), as the command lines of the chat packet
+    [InlineData("ObserverCount 0")]
+    [InlineData("WarUC 3 12 7 9 0")]
+    [InlineData("ObserverMode 1")]
+    public void ChatOutcoming_OfAWarMapsLines(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var line = watchers ? Pallasite.Game.GuildWars.WarMapCounts.Watchers(0) : Pallasite.Game.GuildWars.WarMapCounts.Sides(3, 12, 7, 9, 0);
+        var line = text switch
+        {
+            "ObserverCount 0" => Pallasite.Game.GuildWars.WarMapCounts.Watchers(0),
+            "ObserverMode 1" => Pallasite.Game.GuildWars.WarMapCounts.Watching,
+            _ => Pallasite.Game.GuildWars.WarMapCounts.Sides(3, 12, 7, 9, 0)
+        };
         var obj = new Pallasite.API.Packets.ChatOutcoming { MessageType = ChatMessageType.COMMAND, Vid = 0, Empire = EEmpire.SHINSOO, Message = line };
 
         var bytes = _serializer.Serialize(obj);
@@ -427,6 +433,18 @@ public class OutgoingPacketTests
         add[35..43].Should().Equal(wire);
         update.Length.Should().Be(41);
         update[18..26].Should().Equal(wire);
+    }
+
+    /// <summary>The effects a carrier of a flag is shown with: 36 and 37, the values 8 and 16 of the second effect field</summary>
+    [Theory]
+    [InlineData(1UL << 35, 0x08)]
+    [InlineData(1UL << 36, 0x10)]
+    public void CharacterAddAndUpdate_FlagCarrierEffects(ulong effect, byte second)
+    {
+        byte[] wire = [0x00, 0x00, 0x00, 0x00, second, 0x00, 0x00, 0x00];
+
+        _serializer.Serialize(new SpawnCharacter { Vid = 7, Affects = effect })[35..43].Should().Equal(wire);
+        _serializer.Serialize(new CharacterUpdate { Vid = 7, Affects = effect })[18..26].Should().Equal(wire);
     }
 
     [Fact]

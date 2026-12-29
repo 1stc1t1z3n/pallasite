@@ -7,6 +7,10 @@ public static partial class Texts
     /// <summary>The friends list and the block list</summary>
     public static class Friends
     {
+        public static readonly Text NotReadYet = new("friends.not-read-yet",
+            "A lista de amigos ainda está a ser lida. Tenta daqui a um momento.",
+            "The friends list is still being read. Try again in a moment.");
+
         public static readonly Text Self = new("friends.self",
             "Não podes adicionar-te a ti próprio.",
             "You cannot add yourself.");

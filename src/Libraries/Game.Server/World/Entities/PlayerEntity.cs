@@ -1374,6 +1374,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The pair of this character (docs/design/marriage.md); null when he has none. Set when he enters, dropped when he leaves</summary>
     internal Marriages.MarriageView? Marriage { get; set; }
 
+    /// <summary>False from his entry until his pair has been read: until then a null <see cref="Marriage"/> says nothing</summary>
+    internal bool MarriageRead { get; set; }
+
+    /// <summary>He asks for something that depends on his pair before it is read: told to try again, and true</summary>
+    internal bool RefuseUnreadMarriage()
+    {
+        if (MarriageRead) return false;
+        this.SendText(Texts.Marriage.NotReadYet);
+        return true;
+    }
+
     /// <summary>In a match from the waiting to the end of the last round</summary>
     internal bool InRound => _pvp.InRound(this);
 
@@ -2703,7 +2714,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
         // in a form the speed is the monster's, not his gear's
         var point = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED) + _specialGains.MoveSpeed;
-        MovementSpeed = LimitPoint(point, PLAYER_MOVEMENT_SPEED_LIMIT);
+        MovementSpeed = CarriesWarFlag ? CarrierSpeed : LimitPoint(point, PLAYER_MOVEMENT_SPEED_LIMIT); // a flag holds it, whatever he rides or drinks
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
     }
 
@@ -2759,6 +2770,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         NoteHeldAtDeath(); // before anything of him closes
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
+        if (CarriesWarFlag) Services.GetService<GuildWars.GuildWarManager>()?.DropFlag(this);
         DismissHorse();
         GetOffHorse(); // the dead do not ride: the horse is gone for the others too
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
@@ -2823,6 +2835,35 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     private int _guildRefreshes;
+
+    /// <summary>
+    /// His line in the guild window of the members on this process, him too: the list packet with him alone, from his guild as it is in
+    /// memory. For what changes of him while they are in the game (the level, the share of experience). While he is hidden as staff it goes to
+    /// him only. On the tick
+    /// </summary>
+    internal void TellGuildOfMe()
+    {
+        if (GuildLineOf(Player.Id) is not { } line) return;
+        line.Level = Player.Level; // the cached one is from the entry
+        foreach (var member in StaffWatching ? [this] : _world.GetGuildMembers(Guild!.Id))
+        {
+            member.Connection.SendGuildMembers([line], [Player.Id]); // the list and the online sign together, as when he joins
+        }
+    }
+
+    /// <summary>A copy of a member's line in his guild as it is in memory; null if he has no guild or the line is not in it</summary>
+    internal GuildMemberData? GuildLineOf(uint playerId) => Guild?.Members.FirstOrDefault(x => x.Id == playerId) is { } m
+        ? new GuildMemberData
+        {
+            Id = m.Id, Name = m.Name, Level = m.Level, Class = m.Class, IsLeader = m.IsLeader, Rank = m.Rank, SpentExperience = m.SpentExperience
+        }
+        : null;
+
+    /// <summary>Puts a newer line of a member into his guild as it is in memory</summary>
+    internal void KeepGuildLine(GuildMemberData line)
+    {
+        if (Guild is { } guild) guild.Members = [.. guild.Members.Select(x => x.Id == line.Id ? line : x)];
+    }
 
     public async Task RefreshGuildAsync()
     {
@@ -3163,6 +3204,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (up)
         {
             this.SendPoints();
+            TellGuildOfMe(); // once, however many levels
             return true;
         }
 
@@ -3676,7 +3718,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         switch (point)
         {
             case EPoint.LEVEL:
-                LevelUp(value);
+                if (LevelUp(value)) TellGuildOfMe();
                 break;
             case EPoint.EXPERIENCE:
                 if (AtLastLevel || _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
@@ -3845,6 +3887,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 RecalculateMaxHpSp();
 
                 this.SendCharacterUpdate();
+                TellGuildOfMe();
                 break;
             case EPoint.EXPERIENCE:
                 if (AtLastLevel) break; // none is taken at the last level
@@ -5023,6 +5066,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (StaffWatching && WarpTo is null) RecordWatching("watching ended: left the game");
         if (WarWatching) Services.GetService<GuildWars.GuildWarManager>()?.WatcherLeft(this);
+        if (CarriesWarFlag) Services.GetService<GuildWars.GuildWarManager>()?.DropFlag(this); // a logout or a warp: it stays where he was
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
         OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();
@@ -5571,7 +5615,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         get
         {
-            ulong flags = 0;
+            var flags = CarriedFlagEffect;
             foreach (var affect in _activeAffects)
             {
                 if (!affect.IsPassive) flags |= affect.Flag;

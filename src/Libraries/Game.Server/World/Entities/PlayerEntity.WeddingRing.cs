@@ -17,6 +17,7 @@ public partial class PlayerEntity
     {
         _simulation?.AssertTick();
         var options = Services.GetRequiredService<IOptions<GameOptions>>().Value.Marriage;
+        if (RefuseUnreadMarriage()) return;
         if (Marriage is not { } view)
         {
             this.SendText(Texts.Marriage.NoPair);

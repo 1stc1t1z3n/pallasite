@@ -440,6 +440,7 @@ internal sealed partial class MarriageService
     public async Task SettleAsync(PlayerEntity player)
     {
         ArgumentNullException.ThrowIfNull(player);
+        if (!player.MarriageRead) return; // what is owed to one with no pair waits until that is known
         try
         {
             // another process with the wedding map may hold the hall of a row we hold none for: a row is annulled only once its time is over (the
