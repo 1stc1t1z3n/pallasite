@@ -1036,7 +1036,11 @@ public sealed class TestServer : IAsyncLifetime
         }
 
         public ItemData? GetItemByName(ReadOnlySpan<char> name) => items.GetItemByName(name);
-        public Task LoadAsync(CancellationToken token = default) => items.LoadAsync(token);
+        public async Task LoadAsync(CancellationToken token = default)
+        {
+            await items.LoadAsync(token);
+            items.GetItem(Sword)!.MagicItemPercentage = 0; // no bonus by chance in the tests: who wants one sets the percentage
+        }
         public ItemInstance CreateItem(ItemData proto, byte count = 1) => items.CreateItem(proto, count);
     }
 
