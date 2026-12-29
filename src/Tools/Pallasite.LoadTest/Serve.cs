@@ -60,7 +60,8 @@ internal static class Serve
             while (await Console.In.ReadLineAsync() is { } line && line != "STOP")
             {
                 if (line.StartsWith("MARK", StringComparison.Ordinal)) metrics.Mark(line.Length > 5 ? line[5..] : "steady");
-                else if (line.StartsWith("WAR ", StringComparison.Ordinal)) Console.WriteLine("DONE " + await WarServe.RunAsync(host, line[4..], o));
+                else if (line.StartsWith("WAR ", StringComparison.Ordinal))
+                    Console.WriteLine("DONE " + await (o.GuildWar ? GuildWarServe.RunAsync(host, line[4..], o) : WarServe.RunAsync(host, line[4..], o)));
             }
 
             var game = host.Services.GetRequiredService<IGameServer>();
@@ -101,7 +102,7 @@ internal static class Serve
     private static async Task<Running> StartInAsync(Options o, ILoggerProvider? logs, string dataDir, Action<IHost> built)
     {
         // one map that covers the SHINSOO start position, as in Tests/E2E/TestServer.cs, and the seed protos
-        await File.WriteAllTextAsync(Path.Combine(dataDir, "atlasinfo.txt"), $"{MapName} {MapX} {MapY} 4 5\n" + (o.War ? WarServe.Atlas : ""));
+        await File.WriteAllTextAsync(Path.Combine(dataDir, "atlasinfo.txt"), $"{MapName} {MapX} {MapY} 4 5\n" + (o.War ? WarServe.Atlas : o.GuildWar ? GuildWarServe.Atlas : ""));
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(dataDir, proto));
@@ -118,6 +119,12 @@ internal static class Serve
         {
             builder.Configuration.AddInMemoryCollection(WarServe.Settings);
             WarServe.Prepare(dataDir, builder.Services);
+        }
+
+        if (o.GuildWar)
+        {
+            builder.Configuration.AddInMemoryCollection(GuildWarServe.Settings);
+            GuildWarServe.Prepare(dataDir, builder.Services);
         }
         // every bot is on 127.0.0.1: no per-IP limits (S1-84, S2-09)
         builder.Services.Configure<HostingOptions>(HostingOptions.MODE_GAME, opts =>
@@ -136,7 +143,7 @@ internal static class Serve
         var host = builder.Build();
         built(host);
         await SingleHost.MigrateAsync(host.Services);
-        await Parallel.ForEachAsync(Enumerable.Range(0, o.Bots), async (i, _) =>
+        await Parallel.ForEachAsync(Enumerable.Range(0, o.Accounts), async (i, _) =>
         {
             using var scope = host.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<IAccountManager>()
@@ -150,6 +157,8 @@ internal static class Serve
         // Every dog keeps the same shop (the seed has no NPC): Sword+0 at its proto price (the protos are loaded by
         // now). A bot does not pick up the gold of its kills, so the click tops its gold up (the click runs on the
         // tick): a purchase goes all the way to the inventory and the database. The click event is this host's own.
+        if (o.GuildWar) return new Running(host, dataDir, authPort, gamePort); // there the dogs stand for the Battle Bailiff, and sell nothing
+
         var shop = new Shop(host.Services.GetRequiredService<IItemManager>(),
             host.Services.GetRequiredService<ILogger<Shop>>());
         shop.AddItem(Sword, 1, 0);
