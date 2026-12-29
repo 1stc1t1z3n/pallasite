@@ -909,6 +909,127 @@ public class PartyGuildHandlerTests
     }
 
     [Fact]
+    public async Task GuildInvite_InviterPutOutDuringTheReads_SendsNoInviteAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        guildManager.HasPermissionAsync(Arg.Any<uint>(), GuildRankPermissions.ADD_MEMBER, Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                inviter.Player.GuildId = null; // removed while the database answered
+                return true;
+            });
+
+        await InviteAsync(guildManager, inviter);
+
+        invitee.Connection.DidNotReceive().Send(Arg.Any<GuildInviteOutgoing>());
+    }
+
+    [Fact]
+    public async Task GuildInvite_RightTakenDuringTheReads_SendsNoInviteAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        guildManager.HasPermissionAsync(Arg.Any<uint>(), GuildRankPermissions.ADD_MEMBER, Arg.Any<CancellationToken>())
+            .Returns(true, false);
+
+        await InviteAsync(guildManager, inviter);
+
+        invitee.Connection.DidNotReceive().Send(Arg.Any<GuildInviteOutgoing>());
+        Told(inviter, Texts.Guild.NoInvitePermission.Format(Language.Pt));
+    }
+
+    [Fact]
+    public async Task GuildInviteAccept_WarBegunAtTheWrite_IsRefusedAsAtWarAsync()
+    {
+        var (guildManager, _, invitee) = InviteSetup(Guild(members: 3));
+        guildManager.GetPendingInvite(2, 5).Returns((true, 1u));
+        guildManager.AddMemberAsync(5, 2, GuildConstants.DEFAULT_JOIN_RANK, Arg.Any<CancellationToken>()).Returns(false);
+        guildManager.IsAtWarAsync(5, Arg.Any<CancellationToken>()).Returns(false, true);
+
+        await AnswerAsync(guildManager, invitee);
+
+        Told(invitee, Texts.War.InviteAtWar.Format(Language.Pt));
+    }
+
+    [Fact]
+    public async Task GuildInviteAccept_GoneDuringTheWrite_TheMembersAreStillToldAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        _world.GetPlayers().Returns([inviter]);
+        guildManager.GetPendingInvite(2, 5).Returns((true, 1u));
+        guildManager.AddMemberAsync(5, 2, GuildConstants.DEFAULT_JOIN_RANK, Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                invitee.Map.Returns((IMap?)null); // left while the database answered
+                return true;
+            });
+
+        await AnswerAsync(guildManager, invitee);
+
+        inviter.Connection.Received().Send(Arg.Any<GuildMemberOnlinePacket>());
+    }
+
+    /// <summary>The owner of guild 5, who is put out of it (the guild gone) while the database says he owns it</summary>
+    private (IGuildManager Guilds, IPlayerEntity Owner) OwnerWhoLosesTheGuildAtTheRead()
+    {
+        var guildManager = Substitute.For<IGuildManager>();
+        var owner = Player(pid: 1, vid: 11, guildId: 5);
+        guildManager.GetGuildForPlayerAsync(1, Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 });
+        guildManager.GetGuildByIdAsync(5, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            owner.Player.GuildId = null;
+            return new GuildData { Id = 5, OwnerId = 1, Members = [] };
+        });
+        return (guildManager, owner);
+    }
+
+    [Fact]
+    public async Task GuildRankRights_GuildGoneDuringTheReads_ChangesNothingAsync()
+    {
+        var (guildManager, owner) = OwnerWhoLosesTheGuildAtTheRead();
+
+        await new GuildRankChangeHandler(guildManager, Substitute.For<IGuildSync>()).ExecuteAsync(
+            new GamePacketContext<GuildRankChangePacket>(new GuildRankChangePacket { Position = 2 }, owner.Connection),
+            TestContext.Current.CancellationToken);
+
+        await guildManager.DidNotReceiveWithAnyArgs().ChangePermissionAsync(default, default, default, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task GuildRankName_GuildGoneDuringTheReads_ChangesNothingAsync()
+    {
+        var (guildManager, owner) = OwnerWhoLosesTheGuildAtTheRead();
+
+        await new GuildRenameRankHandler(guildManager).ExecuteAsync(
+            new GamePacketContext<GuildRenameRank>(new GuildRenameRank { Position = 2, Name = "Novo" }, owner.Connection),
+            TestContext.Current.CancellationToken);
+
+        await guildManager.DidNotReceiveWithAnyArgs().RenameRankAsync(default, default, default!, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task GuildLeaderMark_OwnerGoneDuringTheWrite_TheMembersAreStillToldAsync()
+    {
+        var guildManager = Substitute.For<IGuildManager>();
+        var owner = Player(pid: 1, vid: 11, guildId: 5);
+        var member = Player(pid: 2, vid: 12, guildId: 5);
+        _world.GetPlayers().Returns([member]);
+        guildManager.GetGuildForPlayerAsync(1, Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 });
+        guildManager.GetGuildByIdAsync(5, Arg.Any<CancellationToken>())
+            .Returns(new GuildData { Id = 5, OwnerId = 1, Members = [new GuildMemberData { Id = 2 }] });
+        guildManager.SetLeaderAsync(5, 2, true, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            owner.Map.Returns((IMap?)null);
+            return true;
+        });
+
+        await new GuildMemberMakeLeaderHandler(guildManager, Substitute.For<IGuildSync>()).ExecuteAsync(
+            new GamePacketContext<GuildMemberMakeLeaderPacket>(new GuildMemberMakeLeaderPacket { PlayerId = 2, IsLeader = true },
+                owner.Connection), TestContext.Current.CancellationToken);
+
+        member.Connection.Received(1).Send(Arg.Any<GuildMemberLeaderChangePacket>());
+    }
+
+    [Fact]
     public async Task GuildInviteDecline_EndsTheInviteAndTellsNobodyAsync()
     {
         var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));

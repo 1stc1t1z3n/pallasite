@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## `IGuildManager.AddMemberAsync` refuses a guild at war
+
+It returns `false` for a guild that waits for a war or fights one, as for a full or a deleted guild (nothing changes). The signature is the same; a plugin that adds members and reads `false` as "full" asks `IsAtWarAsync` to tell the two apart.
+
 ## Command names without case
 
 Command names are compared without case (`/PKMode` is `/pkmode`). Two commands whose names differ only in case stop the start, as two with the same name do: a plugin with such a pair renames one. The right of a group is asked by the name as it is registered.

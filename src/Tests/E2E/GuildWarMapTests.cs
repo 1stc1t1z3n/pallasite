@@ -161,7 +161,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
 
         // an arena war of the two has just ended: it makes no field declaration wait
         var now = DateTime.UtcNow;
-        await store.DropAsync(await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.FromMinutes(10), ct), now, ct);
+        await store.DropAsync(await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.FromMinutes(10), token: ct), now, ct);
         await ana.ChatAsync("/war ArenaF 0", ct);
         await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare && s.Type == 0, Timeout, ct);
 
@@ -1375,7 +1375,11 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         using var scope = Server.Services.CreateScope();
         var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
         if (from is { } old) await guilds.RemoveMemberAsync(player, ct);
-        await guilds.AddMemberAsync(to, player, 5, ct);
+        // written straight into the table: the game lets nobody join a guild at war, and these scenarios need one who did
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        db.GuildMembers.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildMember { PlayerId = player, GuildId = to, RankPosition = 5 });
+        await db.SaveChangesAsync(ct);
+        await db.Players.Where(x => x.Id == player).ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, to), ct);
     }
 
     private static Task<QuestInfo> LineAsync(HeadlessClient bot, CancellationToken ct) =>
@@ -1403,7 +1407,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         // the rows a server that went down left behind: a war that was running
         var store = new GuildWarStore(Server.Services.GetRequiredService<IServiceScopeFactory>());
         var now = DateTime.UtcNow;
-        var id = await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.Zero, ct);
+        var id = await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.Zero, token: ct);
         await store.AcceptAsync(id, now, now.AddHours(1), ct);
         await store.StartAsync(id, ct);
         await Server.Services.GetRequiredService<GuildWarManager>().LoadWarsAsync(ct);

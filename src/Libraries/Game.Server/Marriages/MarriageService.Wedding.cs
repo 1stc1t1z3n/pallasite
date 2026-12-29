@@ -310,6 +310,7 @@ internal sealed partial class MarriageService
     private void Depart(Wedding wedding, uint id)
     {
         if (world is not World.World real || wedding.Copy.Closing || real.GetPlayerByPid(id) is not PlayerEntity { LeftTheGame: false } player) return;
+        if (player.RefuseUnreadMarriage()) return; // an engaged guest would pass for a free one
         var couple = id == wedding.First || id == wedding.Second;
         if ((couple ? player.Marriage?.RowId != wedding.RowId : player.Marriage is { State: MarriageState.Engaged }) || player.Dead || player.CopyPlace is not null || player.CurrentQuest is not null ||
             player.WhyNotTravel(afterFight: true) is not null)

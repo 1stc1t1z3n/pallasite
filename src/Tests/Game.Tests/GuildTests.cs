@@ -17,6 +17,7 @@ using Pallasite.API.Game.Types;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.Game.Persistence.Extensions;
 using Pallasite.Tests;
 
@@ -463,6 +464,28 @@ public class GuildTests(TestDatabases databases)
         (await gm.GetGuildByNameAsync("Testificate", ct))!.MaxMemberCount.Should().Be(32);
         (await gm.AddMemberAsync(guildId, 32, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeTrue();
         (await gm.AddMemberAsync(guildId, 33, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(GuildWarStatus.Waiting)]
+    [InlineData(GuildWarStatus.OnWar)]
+    public async Task AGuildAtWar_TakesNobodyWithTheWriteAsync(GuildWarStatus status)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var gm = services.GetRequiredService<IGuildManager>();
+        var db = services.GetRequiredService<GameDbContext>();
+        var guildId = (await gm.GetGuildForPlayerAsync(1, ct))!.Id;
+        await SeedPlayersAsync(db, 3, members: 1, guildId, ct);
+        var rival = (await gm.CreateGuildAsync("Rival", 2, ct)).Id;
+        db.GuildWars.Add(new GuildWar
+        {
+            GuildAId = Math.Min(guildId, rival), GuildBId = Math.Max(guildId, rival), DeclaredBy = rival, Status = status,
+            DeclaredAt = DateTime.UtcNow, ExpiresAt = DateTime.UtcNow.AddHours(1)
+        });
+        await db.SaveChangesAsync(ct);
+
+        (await gm.AddMemberAsync(guildId, 3, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeFalse();
     }
 
     [Fact]

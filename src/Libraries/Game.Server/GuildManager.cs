@@ -319,7 +319,7 @@ public class GuildManager : IGuildManager
             // the first read, after the lock; SQLite has one writer)
             await LockGuildAsync(guildId, token);
             var level = await _db.Guilds.Where(x => x.Id == guildId).Select(x => (byte?)x.Level).FirstOrDefaultAsync(token);
-            if (level is null ||
+            if (level is null || await IsAtWarAsync(guildId, token) || // an accept takes the same lock
                 await _db.GuildMembers.CountAsync(x => x.GuildId == guildId, token) >=
                 GuildConstants.MaxMembers(level.Value, await GuildBuilding.AltarLevelAsync(_db, guildId, token))) return false;
 
