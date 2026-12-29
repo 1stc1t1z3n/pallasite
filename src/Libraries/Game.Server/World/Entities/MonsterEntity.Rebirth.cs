@@ -75,7 +75,7 @@ public partial class MonsterEntity
             next.Line = Line;
             next.TakeOverCalls(this);
             map.Rules?.Called(next); // and a dungeon does not count it again
-            next.Target = slayer;
+            next.Target = slayer?.Map == map ? slayer : null;
         });
         map.DespawnEntity(this);
         return true;

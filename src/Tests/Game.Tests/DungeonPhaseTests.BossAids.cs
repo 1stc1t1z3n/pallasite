@@ -6,6 +6,7 @@ using Pallasite.Game.World;
 using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Tests;
@@ -67,5 +68,26 @@ public sealed partial class DungeonPhaseTests
 
         run.Shielded().Should().BeTrue();
         allocated.Should().Be(0);
+    }
+
+    /// <summary>A fire whose giver is gone is a blow like any: the shield of a boss holds against it, and it counts at a threshold</summary>
+    [Fact]
+    public void AFireWithNobodyBehindIt_DoesNotPassTheShieldOfABoss()
+    {
+        _tick.Get<IMonsterManager>().GetMonster(43).Returns(new MonsterData { Id = 43, Name = "stone", TranslatedName = "Stone", Hp = 1, Enchantments = new byte[6], Resists = new byte[11] });
+        var (run, copy) = Make(File(Aided("{ \"monster\": 43, \"shields\": true }")));
+        var player = Player(copy);
+        Step(run);
+        Step(run);
+        var boss = run.AliveMonsters.Single(m => m.Proto.Id == 42);
+        var health = boss.Health;
+        copy.DespawnEntity(player);
+        _tick.Tick(10);
+        player.Map.Should().BeNull("the giver is gone");
+        boss.StartDamageOverTime(EDamageType.FIRE, player, 100, 3, TimeSpan.FromSeconds(1)).Should().BeTrue();
+
+        for (var i = 0; i < 5; i++) boss.UpdateStatus(_tick.NextContext(1000));
+
+        boss.Health.Should().Be(health);
     }
 }

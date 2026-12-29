@@ -312,9 +312,9 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
 
         var refusal = byTheAsker ? Texts.Refusal.Fight.Format(pa.Language) : Texts.Trade.OtherCannotTradeNow.Format(pa.Language, "Outro");
         await a.WaitForAsync<ChatOutcoming>(c => c.Message == refusal, Timeout, ct);
-        await server.OnTheTickAsync(() => (pa.Trade, pb.Trade).Should().Be((null, null)));
+        await quick.OnTheTickAsync(() => (pa.Trade, pb.Trade).Should().Be((null, null)));
         await quick.OnTheTickAsync(() => { if (!dog.Dead) dog.Die(); });
-        await server.WaitOnTheTickAsync(() => !pa.InFight(3) && !pb.InFight(3), "the wait is over", ct);
+        await quick.WaitOnTheTickAsync(() => !pa.InFight(3) && !pb.InFight(3), "the wait is over", ct);
         await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = pb.Vid }, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start && r.Arg1 == pb.Vid, Timeout, ct);
     }

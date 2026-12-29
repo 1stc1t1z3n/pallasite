@@ -95,6 +95,27 @@ public partial class KingdomWarTests
     }
 
     [Fact]
+    public async Task TheMonsterBurnedByOneWhoLeftTheGame_ScoresForHisKingdomAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        var (red, yellow, blue) = await InRoundTwoAsync(server, ct);
+        await using var two = yellow;
+        await using var three = blue;
+        await server.OnTheTickAsync(() =>
+        {
+            var monster = LandMonsters(server)[0];
+            monster.Health = 100;
+            monster.StartDamageOverTime(EDamageType.FIRE, Of(server, Red), 60, 5, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        });
+        await server.WaitOnTheTickAsync(() => LandMonsters(server)[0].Health < 100, "the first tick", ct);
+        await red.DisposeAsync();
+
+        await server.WaitOnTheTickAsync(() => PointsOf(server, EEmpire.SHINSOO) > 0, "the kill scores", ct);
+    }
+
+    [Fact]
     public async Task ABossThatFallsByNoBlowOfTheWinner_EndsTheWarAtOnceAsync()
     {
         var ct = TestContext.Current.CancellationToken;

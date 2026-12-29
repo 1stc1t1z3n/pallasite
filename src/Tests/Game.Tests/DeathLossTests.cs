@@ -189,6 +189,26 @@ public sealed class DeathLossTests
         seen.Changes.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task KilledByAMonstersFire_LosesNothing_WhetherItIsStillThereOrNotAsync(bool gone)
+    {
+        var (world, player, mob, seen) = await StandAsync();
+        using var _w = world;
+        player.Health = 10;
+        player.StartDamageOverTime(EDamageType.FIRE, mob, 100, 3, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        if (gone) ((Pallasite.Game.World.Map)mob.Map!).DespawnEntity(mob);
+        for (var i = 0; i < 50; i++) world.ServerTick(100);
+        player.Dead.Should().BeTrue("fire kills");
+        world.Tick(11_000);
+
+        player.Respawn(town: false);
+
+        player.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000);
+        seen.Changes.Should().BeEmpty();
+    }
+
     /// <summary>A war: nothing is lost, as the design says (a player's blow and a duel go through the same flag)</summary>
     [Fact]
     public async Task InAWar_EvenWhenAMonsterGivesTheLastBlow_LosesNothingAsync()

@@ -188,7 +188,7 @@ public class NormalHitTests
         public override void SetPoint(EPoint point, uint value) => _points[point] = value;
         public override void AddPoint(EPoint point, int value) => _points[point] = (uint)(GetPoint(point) + value);
 
-        public override int Damage(IEntity attacker, EDamageType damageType, int damage)
+        public override int Damage(IEntity? attacker, EDamageType damageType, int damage)
         {
             Health = int.MaxValue; // never dies: every test hits again
             LastBase = damage;
