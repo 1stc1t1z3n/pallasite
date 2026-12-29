@@ -291,6 +291,50 @@ public sealed class DungeonRunTests
         await FluentActions.Awaiting(() => a.WaitForAsync<ChatOutcoming>(MakeRoom, TimeSpan.FromSeconds(4), ct)).Should().ThrowAsync<Exception>("it was said once for this win");
     }
 
+    [Fact]
+    public async Task APartyOfTwo_ClearsTheRoom_EachGetsTheReward_AndBothAreOutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = PrizeFile.Replace("\"y\": 800 } ], \"until\"", "\"y\": 800 }, { \"monster\": 101, \"x\": 810, \"y\": 810 } ], \"until\"");
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["prize_cave.json"] = file },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds, o.Dungeons.PhaseActs) = (0, 5, 0, 0, 0, 1),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("par1", "Par1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("par2", "Par2", ct);
+        await using var _b = b;
+        var (pa, pb) = ((PlayerEntity)server.Player("Par1"), (PlayerEntity)server.Player("Par2"));
+        await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
+        await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == pa.Vid, Timeout, ct);
+        await b.SendAsync(new PartyInviteAnswer { LeaderVid = pa.Vid, Accept = 1 }, ct);
+        await a.WaitForAsync<PartyLink>(p => p.Pid == pb.Player.Id, Timeout, ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        var yang = await OnTheTickAsync(server, () => (pa.GetPoint(EPoint.GOLD), pb.GetPoint(EPoint.GOLD)));
+        var things = await OnTheTickAsync(server, () => (pa.Inventory.Items.Count, pb.Inventory.Items.Count));
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("par1", a, "Par1", ct), server.FollowWarpAsync("par2", b, "Par2", ct));
+        (pa, pb) = ((PlayerEntity)server.Player("Par1"), (PlayerEntity)server.Player("Par2"));
+        var (_, run) = await server.RunOfAsync(pa);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 2 }), "the room", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var room = run.AliveMonsters.ToList();
+            room[0].Damage(pa, EDamageType.NORMAL, 1_000_000);
+            room[1].Damage(pb, EDamageType.NORMAL, 1_000_000);
+        });
+
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD) == yang.Item1 + 5000 && pb.GetPoint(EPoint.GOLD) == yang.Item2 + 5000), "both prizes", ct);
+        (await OnTheTickAsync(server, () => (pa.Inventory.Items.Count, pb.Inventory.Items.Count))).Should().Be((things.Item1 + 1, things.Item2 + 1));
+        await Task.WhenAll(server.FollowWarpAsync("par1", a, "Par1", ct), server.FollowWarpAsync("par2", b, "Par2", ct));
+        var world = (Pallasite.Game.World.World)server.World;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => world.Copies.Count == 0 && world.PlaceCount == 0), "the copy gone", ct);
+    }
+
     /// <summary>
     /// Won with a purse too full for the yang: the win is counted and waits. The server is killed, and the guard gives it once; killed again
     /// after that, nothing is given twice
