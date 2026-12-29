@@ -12,13 +12,12 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | In progress: PR 689 (then S2-147), 695 (CG-02), 717 and 722 | gameplay-engineer | Close what is open |
-| 2 | Being built: S2-150 (protection on entering a dungeon copy) | gameplay-engineer | The first dungeon |
-| 3 | S2-119 (the load of the tower and the respawn ceiling) | qa-performance | The respawn ceiling is owed before the next release |
-| 4 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
-| 5 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
-| 6 | DG-21 (the load of the tower) and DG-26 (the load of the seven floors) | gameplay-engineer, protocol-engineer, qa-automation, qa-performance | The place, the connection and the load are what is left |
-| 7 | CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
+| 1 | What is in review: PR 728 (S2-147) | gameplay-engineer | Built |
+| 2 | S2-119 (the load of the tower and the respawn ceiling) | qa-performance | The respawn ceiling is owed before the next release |
+| 3 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
+| 4 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
+| 5 | DG-21 (the load of the tower) and DG-26 (the load of the seven floors) | gameplay-engineer, protocol-engineer, qa-automation, qa-performance | The place, the connection and the load are what is left |
+| 6 | CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
 
 Not in the list, but near: S2-93, S2-90 and S2-96, CT-01, PF-03 and PF-06 (party finder), C2 (channels), S2-75 (before S2-59), S2-59 (load test on a quiet machine).
 
@@ -77,7 +76,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-69 | Crash reports without the user's name: paths and messages in a report are cleaned of the user name and the machine name before they are stored. Depends on S2-31 | devops-sre | S | A test with a report that has a home folder path stores none of it; nothing else in the report changes | to do |
 | S2-36 | Layout of Attack CG 0x02 (48 bytes in the fork, 8 in the upstream project) and AttackBroadcast GC 0xDC: decide with the real client traffic capture of S0-02, as in ADR-002 (already noted in `docs/qa/reference-client-validation.md`). Depends on S0-02 | protocol-engineer | S | Decision in the PR and in `reference-client-validation.md`; byte-by-byte test of the chosen layout (rule 4) | in progress: the table of the packets of newer clients and the option `Game:Battle:AttackBroadcast` (`All`, `NewerClients`, `Off`) are done (PR 166); the capture of S0-02 decides the default |
 | S2-116 | **Priority P3.** Client text for upgrade window type 5 (the magic stone: a failure leaves the item as it was). The server sends type 5 and the client has no text of its own for it | client-engineer | S | The window of a real client says that the item stays as it is on a failure; the other types read as before | to do |
-| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 721](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
+| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 727](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
 
 ## Player texts and languages
 
@@ -108,8 +107,7 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | F2-25 | **Medium priority.** Refuse trades and shops with the glasses (shop search) when those systems exist. Depends on trades, private shops and F2-11 | gameplay-engineer | S | Tests per rule when the systems exist | to do |
 | S2-136 | **Low priority.** Change the name of a character | gameplay-engineer | M | A headless scenario; a taken or refused name is rejected | to do |
 | S2-141 | **Low priority.** The first logins of a Single server with many players at once are measured, only if the warning for a slow login (PR 660) shows them | qa-performance | S | The figures in `docs/perf/` | to do |
-| S2-147 | **Low priority.** A friend request from another game process to a player whose friends list could not be read is dropped, and the asker only sees that it was sent | gameplay-engineer | S | The request waits, or the asker is told to try again; a test fails without the change | in progress: built; waits for PR 689 |
-| S2-150 | Protection of 5 s on entering a dungeon copy | gameplay-engineer | S | A headless scenario: nothing hurts the one who has just come in for 5 s, and after that it does | in progress |
+| S2-147 | **Low priority.** A friend request from another game process to a player whose friends list could not be read is dropped, and the asker only sees that it was sent | gameplay-engineer | S | The request waits, or the asker is told to try again; a test fails without the change | in review (PR 728) |
 
 ## Create content
 
@@ -156,7 +154,7 @@ What a player of the classic game meets and the server does not have yet, in the
 
 | ID | Title | Owner | Est. | Acceptance | Status |
 |---|---|---|---|---|---|
-| CG-02 | **Priority P1.** Items whose use does nothing: potions for attributes, scrolls of return and travel, the item that protects against the loss at death, and the other use subtypes that the count will show. Changing and adding bonuses, the rare bonuses and the refine scrolls work already (`ItemUseToItemHandler`) and are not part of this row. An item with no effect is not spent | gameplay-engineer | L | A table of every use subtype with its effect, made from the count; a used item does its effect and is spent in one write unit, and one that cannot do it is not spent; a test per subtype; a count of how many shop and drop items have a working use | in progress: the potions for a time, the two scrolls (PR 260, 271, 269), worn special items at a death (PR 395, 396, 398), the Zen Bean and the smith's scrolls (PR 436, 439), a use that does nothing says why, the bait, the shop bundle and the Bravery Cape (PR 473, 482, 486, 490), the hair dyes, the Skill Reset Document, the experience fish and the chest keys (PR 495, 501, 507, 510), the classic items of the two special places with no settings, the White Flag, the Book of Forgetfulness and the fireworks (PR 543, 547, 556) are done, and the table of the use subtypes is in `docs/design/items-use.md`; the haste potions, three grilled fish, the antidote fish and the stone handbook (PR 692) and the Sun and Moon elixirs (PR 693) are done; a dozen more items are in progress (PR 695); left: what that page lists as open |
+| CG-02 | **Priority P1.** Items whose use does nothing: potions for attributes, scrolls of return and travel, the item that protects against the loss at death, and the other use subtypes that the count will show. Changing and adding bonuses, the rare bonuses and the refine scrolls work already (`ItemUseToItemHandler`) and are not part of this row. An item with no effect is not spent | gameplay-engineer | L | A table of every use subtype with its effect, made from the count; a used item does its effect and is spent in one write unit, and one that cannot do it is not spent; a test per subtype; a count of how many shop and drop items have a working use | in progress: the potions for a time, the two scrolls (PR 260, 271, 269), worn special items at a death (PR 395, 396, 398), the Zen Bean and the smith's scrolls (PR 436, 439), a use that does nothing says why, the bait, the shop bundle and the Bravery Cape (PR 473, 482, 486, 490), the hair dyes, the Skill Reset Document, the experience fish and the chest keys (PR 495, 501, 507, 510), the classic items of the two special places with no settings, the White Flag, the Book of Forgetfulness and the fireworks (PR 543, 547, 556) are done, and the table of the use subtypes is in `docs/design/items-use.md`; the haste potions, three grilled fish, the antidote fish and the stone handbook (PR 692) and the Sun and Moon elixirs (PR 693) are done; a dozen more items (PR 695) are done; left: what that page lists as open (the Fugitive's Cape first) |
 | CG-09 | **Priority P3, after the classic items.** A later addition to the game (2013), not classic. Belts and the later equipment slots. Today a belt cannot be worn. The classic belt also opens slots of its own in the inventory: if the design keeps that it is closer to L | gameplay-engineer | M, L if the belt has its own bag | The slot and its bonuses exist; a belt is worn, checked by level and type, and its bonuses count; a test per refusal; the slot count is in the character packets only for connections that know it | to do |
 | CG-13 | **Priority P3.** Kingdom war: the wars between the kingdoms. Part of the events of the ROADMAP. The quiz event is done in its classic form (PR 481, 485, 494, 497); what comes later for it is CG-24 | gameplay-engineer (with quest-designer) | L | A design page first; then E2E with bots: the war has its rules and its limits tested | in progress: KW-1 to KW-8 are written (PR 512, 516, 519, 522, 523, 530, 531, 534); the war stays off by default, with 66 places a kingdom, until the run with 300 players of section 3 of `docs/design/kingdom-war.md` is done on a quiet machine; not tried with a real client. The quiz event is done in its classic form (PR 481, 485, 494, 497, 502, 503) |
 | CG-16 | **Priority P3.** The fifth class of today's game (Lycan) (`docs/qa/classic-parity.md`) | game-designer (with gameplay-engineer) | L | A design page first, with the owner's yes or no; then an E2E | to do |
@@ -844,13 +842,18 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (docs) | The operations guide says what starts a server that died again | 718, 721 |
 | (tests) | A killed server in a test waits for who still has the database open | 719 |
 | (shops) | A shop without a keeper is left out; a click on a player opens no person's events | 720 |
+| (combat) | Poison and fire count for no fight on leaving, and a closed window is waited out before leaving | 722 |
+| (quests) | The teleporter asks for an NPC | 724 |
+| S2-150 | An entry into a dungeon copy gives the protection of any entry | 725 |
+| (guilds) | War tests; the members are told when no war ground is free | 726, 727 |
+| (friends) | Failed reads of the friends list are spread out, and unseen staff stay unseen | 689 |
 | S2-138 | A guild skill's effect stays over a warp or a login while the guild's war runs | 668 |
 | S2-139 | A death during a warp settles its loss | 671 |
-| S2-140 | Closed: looked at, kept as it is (poison and fire after a warp) | none |
+| S2-140 | Closed: looked at, kept as it is (poison and fire after a warp); poison and fire of a giver who is elsewhere go on | 717 |
 | (tests) | A dungeon room test no longer waits for a state that lasts one tick | 672 |
 | (guilds) | The design of guild wars on maps of their own | 644 |
 
-Open pull requests on 29 December 2026: PR 689 (friends lists that could not be read), 695 (CG-02, more items), 717 (poison and fire when the giver has left) and 722 (the wait to leave).
+Open pull requests on 29 December 2026: PR 728 (S2-147).
 
 ## Done before the move
 
