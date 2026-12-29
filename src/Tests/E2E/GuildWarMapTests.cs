@@ -100,6 +100,35 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         }
     }
 
+    [Fact]
+    public async Task AWarThatEndedWhileTheBailiffAsked_IsAnsweredAsClosedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Late1", "Late2", "LateA", "LateB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Late3", "Late3", ct);
+        await using var ___ = ben;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        var (x, y) = (0, 0);
+        await Server.OnTheTickAsync(() =>
+        {
+            (x, y) = At((PlayerEntity)Server.Player("Late3"));
+            FreeWarsBut(war);
+        });
+        var bailiff = Server.SpawnMonster(11001, x + 300, y);
+        await Server.WaitOnTheTickAsync(() => Server.Player("Late3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
+        await ben.SendAsync(new ClickNpc { Vid = bailiff.Vid }, ct);
+        await ben.WaitForAsync<QuestScript>(s => s.Source.Contains("LateA - LateB", StringComparison.Ordinal), Timeout, ct);
+
+        await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow.AddSeconds(-1));
+        await Server.WaitOnTheTickAsync(() => wars.Wars.All(w => w.Id != war.Id), "the war over", ct);
+        await ben.AnswerQuestAsync(0, ct);
+
+        await HearsAsync(ben, Texts.War.JoinClosed.Format(Language.Pt), ct);
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Late3")).WarWatching.Should().BeFalse());
+    }
+
     // more wars than one page of the bailiff's menu, on a server of its own
     [Fact]
     public async Task TheNinthWar_IsReachedByTheBailiffsMoreLineAsync()
@@ -130,6 +159,10 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
             var first = await AskedAsync("NineA1 - NineB1");
             first.Source.Should().Contain("NineA8 - NineB8").And.NotContain("NineA9");
             await ben.AnswerQuestAsync(8, ct); // "more", after the eight
+            await AskedAsync("NineA9 - NineB9");
+            await ben.AnswerQuestAsync(1, ct); // "more" on the last page turns back to the first
+            await AskedAsync("NineA1 - NineB1");
+            await ben.AnswerQuestAsync(8, ct);
             await AskedAsync("NineA9 - NineB9");
             await ben.AnswerQuestAsync(0, ct);
             await Server.FollowWarpAsync("NineW", ben, "NineW", ct);
