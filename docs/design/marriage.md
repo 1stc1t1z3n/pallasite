@@ -202,6 +202,9 @@ Migrations for **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages`, 
 - **A rename or a move of the character:** nothing; the row holds ids.
 - **Memory:** the `MarriageView` of a player (partner id and name, state, points) is built in the load unit at login and dropped at exit. Presence of the
   partner is the world's (same process). Across processes only the friends' `friends:online:<name>` key tells online or not.
+- **Before it is read** (also after a warp) nothing takes the player for unmarried: the Old Lady, the guardian, the Wedding Planner, the Wedding Ring, a
+  lovers' item and what a lost ceremony owes him answer "try again in a moment" or wait. A read that fails is tried again every 10 s. The lovers' bonus
+  starts when the pair is read. Our choice, no public source.
 
 ## 5. Packets and the client
 

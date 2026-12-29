@@ -1374,6 +1374,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The pair of this character (docs/design/marriage.md); null when he has none. Set when he enters, dropped when he leaves</summary>
     internal Marriages.MarriageView? Marriage { get; set; }
 
+    /// <summary>False from his entry until his pair has been read: until then a null <see cref="Marriage"/> says nothing</summary>
+    internal bool MarriageRead { get; set; }
+
+    /// <summary>He asks for something that depends on his pair before it is read: told to try again, and true</summary>
+    internal bool RefuseUnreadMarriage()
+    {
+        if (MarriageRead) return false;
+        this.SendText(Texts.Marriage.NotReadYet);
+        return true;
+    }
+
     /// <summary>In a match from the waiting to the end of the last round</summary>
     internal bool InRound => _pvp.InRound(this);
 

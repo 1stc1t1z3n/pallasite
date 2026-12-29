@@ -109,7 +109,7 @@ public partial class PlayerEntity
     internal Task<PairOutcome> HandInRingAsync(MarriageOptions options, DateTime now)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (Marriage is not null || RingOf(options.WeddingRing) is not { } ring) return Task.FromResult(PairOutcome.Unavailable);
+        if (!MarriageRead || Marriage is not null || RingOf(options.WeddingRing) is not { } ring) return Task.FromResult(PairOutcome.Unavailable);
         return PairUnitAsync(this, new PairPart([], ring), null, default, PairChangeKind.None, now);
     }
 
