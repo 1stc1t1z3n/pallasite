@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Pallasite.Core.Event;
 using Pallasite.API;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Friends;
@@ -35,7 +36,8 @@ namespace Pallasite.Game.Friends;
 /// </para>
 /// </summary>
 internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManager cache, IServiceScopeFactory scopes,
-    IOptions<GameOptions> options, IWorld? world = null, SimulationThread? simulation = null, TimeProvider? time = null)
+    IOptions<GameOptions> options, IWorld? world = null, SimulationThread? simulation = null, TimeProvider? time = null,
+    EventSystem? events = null)
     : ILoadable, IDisposable
 {
     private const string Channel = "friends";
@@ -98,6 +100,9 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<uint, Member> _members = new(); // the players of this core, by character id (tick only)
     private readonly Dictionary<uint, List<Member>> _watchers = new(); // friend id -> who listens for it (tick only)
+    private readonly Dictionary<uint, Task> _entering = new(); // whose list is still being read, by character id (tick only)
+    private readonly Dictionary<uint, IPlayerEntity> _unread = new(); // whose list could not be read: nothing of theirs is done (tick only)
+    private readonly ReadRetry? _retry = events is null ? null : new(events);
     private Task _renew = Task.CompletedTask;
 
     /// <summary>Where the players of this core are looked up</summary>
@@ -146,31 +151,81 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         ArgumentNullException.ThrowIfNull(player);
         var me = player.Player;
         var member = new Member(player) { PresenceKey = KeyOf(me.Name) };
+        // what is asked of him or by him meanwhile waits for this: on a slow database it would be dropped without a word
+        var entry = JoinAsync(player, member);
+        _entering[me.Id] = entry;
+        try
+        {
+            if (!await entry) return;
+        }
+        finally
+        {
+            if (_entering.GetValueOrDefault(me.Id) == entry) _entering.Remove(me.Id);
+        }
+
+        member.Told = PresentAsync(member, me.Id, me.Name);
+        await member.Told;
+    }
+
+    /// <summary>
+    /// Done when the read of this character's list is over, however it ended (<see cref="EnterAsync"/> passes its failure on to be logged);
+    /// at once for one who is not entering. Then <see cref="_unread"/> says whether it is there. Tick
+    /// </summary>
+    private async Task EnteredAsync(uint id)
+    {
+        if (!_entering.TryGetValue(id, out var entry)) return;
+#pragma warning disable VSTHRD003 // our own task, begun on the tick as this one is
+        await ((Task)entry).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+#pragma warning restore VSTHRD003
+    }
+
+    /// <summary><c>true</c> and one line to the player when the list of one of the two could not be read</summary>
+    private bool NotRead(IPlayerEntity told, uint id)
+    {
+        if (!_unread.ContainsKey(id)) return false;
+        told.SendText(Texts.Friends.NotReadYet);
+        return true;
+    }
+
+    /// <summary>Reads the list and takes the player in; <c>false</c> when there is nothing to tell the friends</summary>
+    private async Task<bool> JoinAsync(IPlayerEntity player, Member member)
+    {
+        var me = player.Player;
         FriendEntry[] friends;
+        MessengerFriend[] states;
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             friends = await scope.ServiceProvider.GetRequiredService<IFriendRepository>().GetAsync(me.Id);
+            states = new MessengerFriend[friends.Length];
+            for (var i = 0; i < friends.Length; i++)
+            {
+                // only a friend who lists this player back is shown online
+                var online = friends[i].Mutual && (World?.GetPlayerByPid(friends[i].Id) is { } here && !Unseen(here, player) ||
+                                                   await cache.Shared.ExistsAsync(KeyOf(friends[i].Name)) > 0);
+                states[i] = new MessengerFriend { Name = friends[i].Name, State = online ? MessengerState.Online : MessengerState.None };
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.LogWarning(e, "The friends of {Player} could not be loaded: an empty list", me.Name);
-            friends = [];
-        }
+            // not an empty list: nothing is done with it until a read succeeds. Logged once, not at every try
+            if (player is Pallasite.Game.World.Entities.PlayerEntity { LeftTheGame: true }) return false;
+            if (_unread.GetValueOrDefault(me.Id) != player)
+            {
+                logger.LogWarning(e, "The friends of {Player} could not be read; tried again every {Seconds} s", me.Name, ReadRetry.After.TotalSeconds);
+            }
 
-        var states = new MessengerFriend[friends.Length];
-        for (var i = 0; i < friends.Length; i++)
-        {
-            // only a friend who lists this player back is shown online
-            var online = friends[i].Mutual && (World?.GetPlayerByPid(friends[i].Id) is { } here && !Unseen(here, player) ||
-                                               await cache.Shared.ExistsAsync(KeyOf(friends[i].Name)) > 0);
-            states[i] = new MessengerFriend { Name = friends[i].Name, State = online ? MessengerState.Online : MessengerState.None };
+            if (_members.TryGetValue(me.Id, out var before) && before.Player != player) Forget(before);
+            _unread[me.Id] = player;
+            _retry?.Again(player, () => _unread.GetValueOrDefault(me.Id) == player ? EnterAsync(player) : Task.CompletedTask);
+            return false;
         }
 
         // back on the tick: the player may have left meanwhile
         if (_members.TryGetValue(me.Id, out var other) && other.Player != player) Forget(other); // a second entry replaces it
-        if (player is Pallasite.Game.World.Entities.PlayerEntity { LeftTheGame: true }) return;
+        if (player is Pallasite.Game.World.Entities.PlayerEntity { LeftTheGame: true }) return false;
 
+        _unread.Remove(me.Id);
         member.Friends = [.. friends];
         _members[me.Id] = member;
         foreach (var friend in friends)
@@ -184,11 +239,10 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         if (player is Pallasite.Game.World.Entities.PlayerEntity { StaffWatching: true })
         {
             member.Unseen = true; // came by a warp while watching: he stays offline to his friends
-            return;
+            return false;
         }
 
-        member.Told = PresentAsync(member, me.Id, me.Name);
-        await member.Told;
+        return true;
     }
 
     private static bool Unseen(IPlayerEntity player, IPlayerEntity by) =>
@@ -215,6 +269,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     {
         ArgumentNullException.ThrowIfNull(player);
         var me = player.Player;
+        if (_unread.GetValueOrDefault(me.Id) == player) _unread.Remove(me.Id);
         if (!_members.TryGetValue(me.Id, out var member) || member.Player != player) return;
         Forget(member);
         if (member.Unseen) return; // offline to everybody already: no second logout
@@ -337,6 +392,19 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     /// <summary>Tick. What a message does here: only the players of this core it concerns are touched</summary>
     private void Apply(Message message)
     {
+        // for one who is still entering: applied once his list is here
+        var to = message.Kind switch
+        {
+            MessageKind.Request or MessageKind.Removed => message.ToId,
+            MessageKind.Accepted or MessageKind.Refused => message.FromId,
+            _ => 0u
+        };
+        if (_entering.TryGetValue(to, out var entry) && !entry.IsCompleted)
+        {
+            _ = ApplyAfterAsync(to, message);
+            return;
+        }
+
         switch (message.Kind)
         {
             case MessageKind.Online or MessageKind.Offline:
@@ -366,6 +434,25 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             case MessageKind.Removed:
                 if (_members.TryGetValue(message.ToId, out var removed)) NoLongerListed(removed, message.FromId, message.FromName);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Nobody awaits it, so a failure is logged here. To one whose list could not be read it does nothing: his next read has what was written.
+    /// ponytail: a request from another core to such a player is dropped without a line to the asker (a reply message would tell him)
+    /// </summary>
+    private async Task ApplyAfterAsync(uint to, Message message)
+    {
+        try
+        {
+            await EnteredAsync(to);
+            Apply(message);
+        }
+#pragma warning disable CA1031 // nobody else would see it
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            logger.LogError(e, "A friends notice of kind {Kind} from {From} could not be applied", message.Kind, message.FromName);
         }
     }
 
@@ -403,6 +490,8 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     public async Task AskByNameAsync(IPlayerEntity from, string name)
     {
         ArgumentNullException.ThrowIfNull(from);
+        await EnteredAsync(from.Player.Id);
+        if (NotRead(from, from.Player.Id)) return;
         if (!_members.TryGetValue(from.Player.Id, out var asker) || string.IsNullOrWhiteSpace(name)) return;
         name = name.Trim();
         if (name.Equals(from.Name, StringComparison.OrdinalIgnoreCase))
@@ -466,8 +555,11 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             }
         }
 
+        await EnteredAsync(targetId);
+
         // back on the tick: the asker may have left meanwhile
         if (!_members.TryGetValue(from.Player.Id, out var current) || current != asker) return;
+        if (NotRead(from, targetId)) return;
         var now = _time.GetUtcNow();
         if (targetId == from.Player.Id) return;
         if (asker.Friends.Any(f => f.Id == targetId && f.Mutual))
@@ -505,10 +597,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             OwnerCore = _id, Kind = MessageKind.Request, FromId = from.Player.Id, FromName = from.Name, ToId = targetId,
             ToName = targetName
         };
-        OnTheTick(() =>
-        {
-            if (_members.TryGetValue(targetId, out var local)) Ask(local, from.Player.Id, from.Name);
-        });
+        OnTheTick(() => Apply(message));
         await cache.Shared.PublishAsync(Channel, message);
     }
 
@@ -589,6 +678,8 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     public async Task AnswerAsync(IPlayerEntity target, bool accept, string askerName)
     {
         ArgumentNullException.ThrowIfNull(target);
+        await EnteredAsync(target.Player.Id);
+        if (NotRead(target, target.Player.Id)) return;
         if (!_members.TryGetValue(target.Player.Id, out var member)) return;
         var now = _time.GetUtcNow();
         var entry = member.Incoming.FirstOrDefault(x => x.Value.Name.Equals(askerName, StringComparison.OrdinalIgnoreCase));
@@ -600,6 +691,8 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         }
 
         var askerId = entry.Key;
+        await EnteredAsync(askerId); // he may be entering again (a warp)
+        if (!_members.TryGetValue(target.Player.Id, out var still) || still != member || NotRead(target, askerId)) return;
         var name = entry.Value.Name;
         member.Incoming.Remove(askerId); // one answer for one request
 
@@ -677,9 +770,13 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
     public async Task RemoveAsync(IPlayerEntity player, string name)
     {
         ArgumentNullException.ThrowIfNull(player);
+        await EnteredAsync(player.Player.Id);
+        if (NotRead(player, player.Player.Id)) return;
         if (!_members.TryGetValue(player.Player.Id, out var member)) return;
         var friend = member.Friends.FirstOrDefault(f => f.Name.Equals(name?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (friend.Name is null) return;
+        await EnteredAsync(friend.Id);
+        if (!_members.TryGetValue(player.Player.Id, out var still) || still != member || NotRead(player, friend.Id)) return;
         member.Friends.Remove(friend);
         Unwatch(friend.Id, member);
         try

@@ -1,9 +1,14 @@
+using System.Data.Common;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Friends;
+using Pallasite.Caching;
+using Pallasite.Game;
+using Pallasite.API;
 using Pallasite.Game.Persistence;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -151,5 +156,145 @@ public sealed class FriendsTests(TestServer server) : IClassFixture<TestServer>
             .Should().BeLessThanOrEqualTo(2);
         results.Count(r => r).Should().BeLessThanOrEqualTo(1);
         foreach (var s in scopes) s.Dispose();
+    }
+}
+
+/// <summary>A friend request while a list is still being read is held, not dropped: a slow database, held here by hand</summary>
+public sealed class FriendsSlowEntryTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    [Theory]
+    [InlineData(false)] // the asked one is still being read
+    [InlineData(true)] // and the asker too
+    public async Task ARequestRightAfterTheEntry_ArrivesWhenTheListIsReadAsync(bool askerToo)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var gate = new HeldFriendReads();
+        await using var server = new TestServer { ReplaceServices = services => services.AddSingleton<IInterceptor>(gate) };
+        await server.InitializeAsync();
+        if (askerToo) gate.HoldNextRead();
+        var (ana, _) = await server.EnterGameAsync("amiga3", "Amiga3", ct);
+        await using var _ = ana;
+        if (askerToo) await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == 1), "the list of Amiga3 is being read", ct);
+        gate.HoldNextRead();
+        var (rui, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct);
+        await using var __ = rui;
+        await TestServer.WaitUntilAsync(() => Task.FromResult(gate.Held == (askerToo ? 2 : 1)), "the list of Amigo4 is being read", ct);
+
+        await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
+        // nothing answers while it is held (a line of hers would wait behind the request): the time for the packet to get there
+        await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+        gate.Release();
+
+        await rui.WaitForAsync<ChatOutcoming>(m => m.Message == "messenger_auth Amiga3", Timeout, ct);
+    }
+
+    /// <summary>Holds the next read of the friends table after each <see cref="HoldNextRead"/>, until <see cref="Release"/></summary>
+    private sealed class HeldFriendReads : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _armed;
+        private int _held;
+
+        public int Held => Volatile.Read(ref _held);
+
+        public void HoldNextRead() => Volatile.Write(ref _armed, 1);
+
+        public void Release() => _release.SetResult();
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("Friend", StringComparison.OrdinalIgnoreCase) && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Interlocked.Increment(ref _held);
+#pragma warning disable VSTHRD003 // the test's own gate
+                await _release.Task.WaitAsync(cancellationToken);
+#pragma warning restore VSTHRD003
+            }
+
+            return result;
+        }
+    }
+}
+
+/// <summary>A list that could not be read is not an empty one: nothing is done with it, and it is read again</summary>
+public sealed class FriendsFailedReadTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    [Theory]
+    [InlineData(false)] // the database read fails, once
+    [InlineData(true)] // the cache does, when asked whether a friend is on
+    public async Task UntilTheListIsRead_AsksAnswersAndRemovalsAreRefusedAsync(bool cache)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var reads = new FailedRead();
+        var cacheDown = false;
+        await using var server = new TestServer
+        {
+            ReplaceServices = services =>
+            {
+                services.AddSingleton<IInterceptor>(reads);
+                // only for the friends: the login asks the cache too
+                CloseSaveTests.Decorate<IRedisStore>(services, method => Volatile.Read(ref cacheDown) && method == nameof(IRedisStore.ExistsAsync) && Environment.StackTrace.Contains("FriendsManager", StringComparison.Ordinal)
+                    ? throw new IOException("the cache is down")
+                    : Task.CompletedTask);
+            }
+        };
+        await server.InitializeAsync();
+
+        // a friend who is not in the game: the cache is asked about him
+        var (away, _) = await server.EnterGameAsync("amigo6", "Amigo6", ct);
+        var awayId = server.Player("Amigo6").Player.Id;
+        await away.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Amigo6") is null), "Amigo6 left", ct);
+        var (first, _) = await server.EnterGameAsync("amiga5", "Amiga5", ct);
+        var id = server.Player("Amiga5").Player.Id;
+        await first.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("amiga5", ct);
+        using (var scope = server.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IFriendRepository>().AddAsync(id, awayId, 100, ct)).Should().BeTrue();
+        }
+
+        var (rui, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct);
+        await using var __ = rui;
+        await rui.WaitForAsync<MessengerList>(null, Timeout, ct);
+        if (cache) Volatile.Write(ref cacheDown, true);
+        else reads.FailNext();
+        var (ana, _) = await server.EnterGameAsync("amiga5", "Amiga5", ct);
+        await using var _ = ana;
+        var notYet = Texts.Friends.NotReadYet.Format(Language.Pt);
+
+        await ana.SendAsync(new MessengerAddByName { Name = "Amigo4" }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == notYet, Timeout, ct);
+        await ana.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "/messenger_auth y Amigo4" }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == notYet, Timeout, ct);
+        await ana.SendAsync(new MessengerRemove { Name = "Amigo6" }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == notYet, Timeout, ct);
+        await rui.SendAsync(new MessengerAddByName { Name = "Amiga5" }, ct); // asked of her
+        await rui.WaitForAsync<ChatOutcoming>(m => m.Message == notYet, Timeout, ct);
+        server.Logs.Count(l => l.Contains("could not be read", StringComparison.Ordinal)).Should().Be(1);
+
+        Volatile.Write(ref cacheDown, false);
+        var list = await ana.WaitForAsync<MessengerList>(null, ReadRetry.After + Timeout, ct);
+        list.Friends.Should().ContainSingle().Which.Name.Should().Be("Amigo6");
+        await rui.SendAsync(new MessengerAddByName { Name = "Amiga5" }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == "messenger_auth Amigo4", Timeout, ct);
+    }
+
+    private sealed class FailedRead : DbCommandInterceptor
+    {
+        private int _fail;
+
+        public void FailNext() => Volatile.Write(ref _fail, 1);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default) =>
+            command.CommandText.Contains("Friend", StringComparison.OrdinalIgnoreCase) && Interlocked.Exchange(ref _fail, 0) == 1
+                ? throw new InvalidOperationException("the test fails this read")
+                : ValueTask.FromResult(result);
     }
 }
