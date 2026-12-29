@@ -155,6 +155,8 @@ public sealed class LogoutWaitTests
         await other.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = asked.Vid }, ct);
         await server.WaitOnTheTickAsync(() => asked.Trade is not null, "the trade is open", ct);
         await Task.Delay(TimeSpan.FromMilliseconds(500), ct); // the window stays open over a few ticks
+        await bot.ChatAsync("/logout", ct); // refused while it is open, and that starts no wait either
+        await SaidAsync(bot, asked, Texts.Commands.LeaveBusy, ct);
         await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Cancel }, ct);
         await server.WaitOnTheTickAsync(() => asked.Trade is null, "the trade is closed", ct);
 

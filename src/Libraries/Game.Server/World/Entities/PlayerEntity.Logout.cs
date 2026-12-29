@@ -35,7 +35,7 @@ public partial class PlayerEntity
         if (seconds <= 0) return leave();
 
         // a window that only waits at its question is closed by the asking, and its seconds run from here
-        if (WindowOpen && !BeingWritten)
+        if (Trade is null && WindowOpen && !BeingWritten)
         {
             _windowSeenAt = HitClock;
             EndQuestions();
