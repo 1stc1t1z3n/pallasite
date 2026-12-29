@@ -1009,6 +1009,51 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
     }
 
     [Fact]
+    public async Task TheStaff_SeeWhoWatches_ButNotTheNameOfOneAboveThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Gm1", "Gm2", "GmA", "GmB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (plain, _) = await Server.EnterGameAsync("Gm3", "Gm3", ct);
+        await using var ___ = plain;
+        var (boss, _) = await Server.EnterGameAsync("Gm4", "Gm4", ct);
+        await using var ____ = boss;
+        var (helper, _) = await Server.EnterGameAsync("Gm5", "Gm5", ct);
+        await using var _____ = helper;
+        var helpers = Guid.NewGuid();
+        using (var scope = Server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.PermissionGroups.Add(new PermGroup { Id = helpers, Name = "Watchers", Permissions = [new PermAuth { Id = Guid.NewGuid(), GroupId = helpers, Command = "war_watchers" }] });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await Server.Services.GetRequiredService<ICommandManager>().ReloadAsync(ct);
+        await WatchAsync(plain, "Gm3", war, ct);
+        await WatchAsync(boss, "Gm4", war, ct);
+        await Server.OnTheTickAsync(() => Server.Player("Gm4").Groups.Add(PermGroup.OperatorGroup)); // after the warp, which reads him anew
+        await Server.OnTheTickAsync(() => Server.Player("Gm5").Groups.Add(helpers));
+
+        // from outside, by the name of either guild: a rank below the operator counts him and does not name him
+        await helper.ChatAsync("/war_watchers gmb", ct);
+        await HearsAsync(helper, Texts.War.WatchersOf.Format(Language.Pt, "GmA", "GmB", 2), ct);
+        await HearsAsync(helper, Texts.War.WatcherLine.Format(Language.Pt, "Gm3", Server.Player("Gm3").Player.Level), ct);
+        await helper.SyncAsync(ct);
+        helper.PacketLog.Should().NotContain(e => e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message.StartsWith("Gm4", StringComparison.Ordinal));
+
+        // no war where he stands
+        await helper.ChatAsync("/war_watchers", ct);
+        await HearsAsync(helper, Texts.War.NoWarToLookAt.Format(Language.Pt), ct);
+
+        // on the war's map, and of the operators: both
+        await Server.OnTheTickAsync(() => Server.Player("Gm1").Groups.Add(PermGroup.OperatorGroup));
+        await ana.ChatAsync("/war_watchers", ct);
+        await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm3", Server.Player("Gm3").Player.Level), ct);
+        await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm4", Server.Player("Gm4").Player.Level), ct);
+    }
+
+    [Fact]
     public async Task AMemberOfASide_MayWatch_AndKeepsNoEmptySideAliveAsync()
     {
         var ct = TestContext.Current.CancellationToken;
