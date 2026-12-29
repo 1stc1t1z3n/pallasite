@@ -40,6 +40,13 @@ public sealed class ChatTagsTests(TestServer server) : IClassFixture<TestServer>
                                                    m.Message == "Prisma : " + Link + " e " + Link,
             HeadlessClient.DefaultTimeout, ct);
         prisms.Count.Should().Be(1);
+
+        // a link of a wrong shape: refused, and no prism used; the right one after it passes
+        await bot.ChatAsync("|Hitem:10|h[Espada]|h", ct);
+        await bot.ChatAsync(Link, ct);
+        var next = await bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NORMAL,
+            HeadlessClient.DefaultTimeout, ct);
+        next.Message.Should().Be("Prisma : " + Link);
     }
 
     [Fact]

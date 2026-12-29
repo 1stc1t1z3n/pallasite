@@ -161,7 +161,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
 
         // an arena war of the two has just ended: it makes no field declaration wait
         var now = DateTime.UtcNow;
-        await store.DropAsync(await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.FromMinutes(10), ct), now, ct);
+        await store.DropAsync(await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.FromMinutes(10), token: ct), now, ct);
         await ana.ChatAsync("/war ArenaF 0", ct);
         await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare && s.Type == 0, Timeout, ct);
 
@@ -1009,6 +1009,55 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
     }
 
     [Fact]
+    public async Task TheStaff_SeeWhoWatches_ButNotTheNameOfOneAboveThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Gm1", "Gm2", "GmA", "GmB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (plain, _) = await Server.EnterGameAsync("Gm3", "Gm3", ct);
+        await using var ___ = plain;
+        var (boss, _) = await Server.EnterGameAsync("Gm4", "Gm4", ct);
+        await using var ____ = boss;
+        var (helper, _) = await Server.EnterGameAsync("Gm5", "Gm5", ct);
+        await using var _____ = helper;
+        var helpers = Guid.NewGuid();
+        using (var scope = Server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.PermissionGroups.Add(new PermGroup { Id = helpers, Name = "Watchers", Permissions = [new PermAuth { Id = Guid.NewGuid(), GroupId = helpers, Command = "war_watchers" }] });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await Server.Services.GetRequiredService<ICommandManager>().ReloadAsync(ct);
+        await WatchAsync(plain, "Gm3", war, ct);
+        await WatchAsync(boss, "Gm4", war, ct);
+        await Server.OnTheTickAsync(() => Server.Player("Gm4").Groups.Add(PermGroup.OperatorGroup)); // after the warp, which reads him anew
+        await Server.OnTheTickAsync(() => Server.Player("Gm5").Groups.Add(helpers));
+
+        // from outside, by the name of either guild: a rank below the operator counts him and does not name him
+        await helper.ChatAsync("/war_watchers gmb", ct);
+        await HearsAsync(helper, Texts.War.WatchersOf.Format(Language.Pt, "GmA", "GmB", 2), ct);
+        await HearsAsync(helper, Texts.War.WatcherLine.Format(Language.Pt, "Gm3", Server.Player("Gm3").Player.Level), ct);
+        await helper.SyncAsync(ct);
+        helper.PacketLog.Should().NotContain(e => e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message.StartsWith("Gm4", StringComparison.Ordinal));
+
+        // a guild named and no war of it found here: a line of its own
+        await helper.ChatAsync("/war_watchers Nobody", ct);
+        await HearsAsync(helper, Texts.War.NoMapWarOfGuild.Format(Language.Pt, "Nobody"), ct);
+
+        // no war where he stands
+        await helper.ChatAsync("/war_watchers", ct);
+        await HearsAsync(helper, Texts.War.NoWarToLookAt.Format(Language.Pt), ct);
+
+        // on the war's map, and of the operators: both
+        await Server.OnTheTickAsync(() => Server.Player("Gm1").Groups.Add(PermGroup.OperatorGroup));
+        await ana.ChatAsync("/war_watchers", ct);
+        await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm3", Server.Player("Gm3").Player.Level), ct);
+        await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm4", Server.Player("Gm4").Player.Level), ct);
+    }
+
+    [Fact]
     public async Task AMemberOfASide_MayWatch_AndKeepsNoEmptySideAliveAsync()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -1375,7 +1424,11 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         using var scope = Server.Services.CreateScope();
         var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
         if (from is { } old) await guilds.RemoveMemberAsync(player, ct);
-        await guilds.AddMemberAsync(to, player, 5, ct);
+        // written straight into the table: the game lets nobody join a guild at war, and these scenarios need one who did
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        db.GuildMembers.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildMember { PlayerId = player, GuildId = to, RankPosition = 5 });
+        await db.SaveChangesAsync(ct);
+        await db.Players.Where(x => x.Id == player).ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, to), ct);
     }
 
     private static Task<QuestInfo> LineAsync(HeadlessClient bot, CancellationToken ct) =>
@@ -1403,7 +1456,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         // the rows a server that went down left behind: a war that was running
         var store = new GuildWarStore(Server.Services.GetRequiredService<IServiceScopeFactory>());
         var now = DateTime.UtcNow;
-        var id = await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.Zero, ct);
+        var id = await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.Zero, token: ct);
         await store.AcceptAsync(id, now, now.AddHours(1), ct);
         await store.StartAsync(id, ct);
         await Server.Services.GetRequiredService<GuildWarManager>().LoadWarsAsync(ct);

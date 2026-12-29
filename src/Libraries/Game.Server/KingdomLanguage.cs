@@ -78,7 +78,7 @@ internal static class KingdomLanguage
     /// flags, three sockets), then up to seven pairs of a bonus and its value (which may be negative), then <c>|h</c>. Anything else could carry
     /// clear text past the table
     /// </summary>
-    private static int LinkLength(ReadOnlySpan<char> at)
+    internal static int LinkLength(ReadOnlySpan<char> at)
     {
         const string start = "|Hitem:";
         const int numbers = 5, mostPairs = 7;

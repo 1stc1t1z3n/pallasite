@@ -13,7 +13,7 @@ public static class SessionKeys
     /// The key also says which character warps and whether he rode: only the entry made with it is an arrival.
     /// </summary>
     public static async Task ReissueSessionKeyForWarpAsync(this ICacheManager cacheManager, IGameConnection connection, uint characterId = 0,
-        bool riding = false, bool invisible = false)
+        bool riding = false, bool invisible = false, long? loss = null)
     {
         ArgumentNullException.ThrowIfNull(cacheManager);
         ArgumentNullException.ThrowIfNull(connection);
@@ -29,7 +29,7 @@ public static class SessionKeys
         await cacheManager.Server.SetAsync(key, new Token
         {
             Username = connection.Username, AccountId = accountId, Ip = connection.RemoteIpAddress.ToString(),
-            Language = connection.Locale, Warp = true, WarpCharacter = characterId, WarpRiding = riding, WarpInvisible = invisible,
+            Language = connection.Locale, Warp = true, WarpCharacter = characterId, WarpRiding = riding, WarpInvisible = invisible, WarpLoss = loss,
         }, ExpiresIn.ThirtySeconds);
     }
 

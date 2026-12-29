@@ -12,6 +12,8 @@ page of the English and German Gameforge wikis (the ring), public pages ("unders
   against programs.
 - The link of an item stays, with the colour code right before it; its visible text changes like any text. A link is `|Hitem:`, five numbers in
   hex and up to seven pairs of a bonus (one byte, two digits at most) and its value (our bounds, no public source). Any other code is read as text.
+- In the chat and the whispers a link is sent only in that shape, followed by its name and `|h`; a message with a link of any other shape is
+  refused and uses up nothing (our choice, no public source). What the link names is not checked.
 - The server makes the line: a reader who may not read it never gets it in clear. The kingdom field of the line is the reader's.
 
 ## How much is read

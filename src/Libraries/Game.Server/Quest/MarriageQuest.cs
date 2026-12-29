@@ -34,6 +34,15 @@ public class MarriageQuest : Quest
         if (_options.PlannerNpc != 0) RegisterNpcClickEvent("Marriage", _options.PlannerNpc, PlannerAsync, label: Texts.Quests.MarriageButton);
     }
 
+    /// <summary>A pair not read yet says nothing about him: told to try again, the dialog ends, and true</summary>
+    private bool SaidNotRead(PlayerEntity? player)
+    {
+        if (player is not { MarriageRead: false }) return false;
+        Say(Texts.Marriage.NotReadYet);
+        Done();
+        return true;
+    }
+
     private void Say(Text text, params object[] args)
     {
         var language = Player.Language;
@@ -56,6 +65,8 @@ public class MarriageQuest : Quest
             Done();
             return;
         }
+
+        if (SaidNotRead(asker)) return;
 
         await service.SettleAsync(asker); // what a lost ceremony still owes him
         if (asker.Marriage is { } pair && (pair.State == MarriageState.Engaged || service.WeddingOf(pair.RowId) is not null))
@@ -95,6 +106,8 @@ public class MarriageQuest : Quest
             Done();
             return;
         }
+
+        if (SaidNotRead(partner)) return;
 
         if (!service.TryServe(npcVid, asker.Player.Id))
         {
@@ -143,6 +156,7 @@ public class MarriageQuest : Quest
             if (outcome == PlayerEntity.PairOutcome.Done) service.NotePairChanged();
             if (outcome is not PlayerEntity.PairOutcome.Unknown)
             {
+                asker.MarriageRead = partner.MarriageRead = false; // what is in memory is not the table's any more
                 await service.EnterAsync(asker); // the row is written, or refused because the table moved: each reads his pair again
                 await service.EnterAsync(partner);
             }
@@ -172,6 +186,8 @@ public class MarriageQuest : Quest
     {
         if (player is not PlayerEntity asker) return;
         var service = asker.Services.GetRequiredService<MarriageService>();
+        if (SaidNotRead(asker)) return;
+
         Say(Texts.Marriage.PlannerHello);
         if (asker.Marriage is not { } view || service.WeddingOf(view.RowId) is not { } wedding || asker.Map != wedding.Copy)
         {
@@ -220,6 +236,8 @@ public class MarriageQuest : Quest
             Done();
             return;
         }
+
+        if (SaidNotRead(service.OnlinePartnerOf(asker))) return;
 
         if (service.OnlinePartnerOf(asker) is not { LeftTheGame: false } partner || partner.Map != wedding.Copy)
         {
@@ -314,6 +332,8 @@ public class MarriageQuest : Quest
             return;
         }
 
+        if (SaidNotRead(asker)) return;
+
         var label = (Text text) => text.Format(Player.Language);
         if (asker.Marriage is not { } view)
         {
@@ -350,6 +370,8 @@ public class MarriageQuest : Quest
 
         var partnerId = view.PartnerId;
         var partner = service.OnlinePartnerOf(asker);
+        if (SaidNotRead(choice == 0 ? partner : null)) return;
+
         if (choice == 0 && partner is null)
         {
             Say(Texts.Marriage.NotHere, view.PartnerName);

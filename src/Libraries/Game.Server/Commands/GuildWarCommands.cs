@@ -47,6 +47,40 @@ internal sealed class ObserverExitCommand : ICommandHandler
     public Task ExecuteAsync(CommandContext context) => new WarLeaveCommand().ExecuteAsync(context);
 }
 
+/// <summary>
+/// For staff: who watches a guild war (docs/design/guild-war-maps.md, section 6). One whose rank is above who asks is counted, not named
+/// </summary>
+[Command("war_watchers", "Lists who watches a guild war: the one here, or of a guild named")]
+internal sealed class WarWatchersCommand(GuildWarManager wars) : ICommandHandler<WarWatchersOptions>
+{
+    public Task ExecuteAsync(CommandContext<WarWatchersOptions> context)
+    {
+        if (context.Player is not PlayerEntity staff) return Task.CompletedTask;
+        if (wars.WarToLookAt(staff.SpawnedOn, context.Arguments.Guild) is not { Copy: { } copy } war)
+        {
+            // a guild named may still have a field war, or its copy on another process
+            if (string.IsNullOrEmpty(context.Arguments.Guild)) staff.SendText(Texts.War.NoWarToLookAt);
+            else staff.SendText(Texts.War.NoMapWarOfGuild, context.Arguments.Guild);
+            return Task.CompletedTask;
+        }
+
+        var watchers = copy.Entities.OfType<PlayerEntity>().Where(x => x.WarWatching).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        staff.SendText(Texts.War.WatchersOf, war.NameA, war.NameB, watchers.Count);
+        foreach (var watcher in watchers.Where(x => x.StaffRank <= staff.StaffRank))
+        {
+            staff.SendText(Texts.War.WatcherLine, watcher.Name, watcher.Player.Level);
+        }
+
+        GmCommandChange.Note($"{war.NameA} against {war.NameB}: looked at who watches");
+        return Task.CompletedTask;
+    }
+}
+
+public class WarWatchersOptions
+{
+    [Value(0, Required = false)] public string? Guild { get; set; }
+}
+
 /// <summary>The decline button of the question: <c>/nowar name</c></summary>
 [Command("nowar", "Refuses a guild war: /nowar guild")]
 [CommandNoPermission]

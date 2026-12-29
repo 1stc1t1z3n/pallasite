@@ -356,7 +356,9 @@ public sealed class GuildSkillsTests(GuildSkillsServer fixture) : IClassFixture<
         };
         await ben.SendAsync(new GuildUseSkill { SkillId = 157 }, ct);
         await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildSkill.NotAllowed), Timeout, ct);
-        (await SpiritAsync(x)).Should().Be(left, "the spirit of the refused cast went back");
+        // the refund is written after the text is said, off the tick
+        await TestServer.WaitUntilAsync(async () => await SpiritAsync(x) == left, "the spirit of the refused cast went back", ct);
+        await ben.SyncAsync(ct); // and the wait, on the tick after that
         await ana.SendAsync(new GuildUseSkill { SkillId = 157 }, ct); // the wait went back too: the leader casts it at once
         await cris.WaitForAsync<AffectAdd>(a => a.Type == GuildSkills.FirstAffect + 5, Timeout, ct);
         left -= 171;

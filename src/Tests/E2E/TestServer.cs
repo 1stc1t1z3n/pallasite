@@ -286,6 +286,8 @@ public sealed class TestServer : IAsyncLifetime
     private readonly System.Collections.Concurrent.ConcurrentQueue<(string User, LoginStep Step, DateTime At)> _loginSteps = new();
     private IHost? _host;
     private bool _stopped;
+    /// <summary>The synchronous database calls that began on the tick: any of them fails the test when the server is disposed</summary>
+    internal System.Collections.Concurrent.ConcurrentQueue<string> SyncDatabaseCalls { get; } = new();
 
     public IServiceProvider Services => _host?.Services ?? throw new InvalidOperationException("Not started");
     public IPEndPoint Auth { get; private set; } = null!;
@@ -616,6 +618,8 @@ public sealed class TestServer : IAsyncLifetime
         }
 
         builder.Services.Replace(ServiceDescriptor.Singleton<IPasswordHasher, TestPasswords>());
+        builder.Services.AddSingleton<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor>(provider =>
+            new SyncDatabaseOnTheTick(provider.GetRequiredService<SimulationThread>(), SyncDatabaseCalls));
         ReplaceServices(builder.Services);
         var host = builder.Build();
         if (host.Services.GetService<SlowLogins>() is { } logins) logins.Watch = (user, step) => _loginSteps.Enqueue((user, step, DateTime.UtcNow));
@@ -1370,6 +1374,11 @@ public sealed class TestServer : IAsyncLifetime
         if (simulation is not null && simulation.FailedChecks.TryPeek(out var offTheTick))
         {
             throw new InvalidOperationException($"The world was read or changed off the tick: {offTheTick}");
+        }
+
+        if (SyncDatabaseCalls.TryPeek(out var held))
+        {
+            throw new InvalidOperationException($"{SyncDatabaseCalls.Count} synchronous database call(s) began on the tick, the first: {held}");
         }
     }
 

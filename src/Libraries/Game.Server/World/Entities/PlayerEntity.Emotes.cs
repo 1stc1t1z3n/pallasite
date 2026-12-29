@@ -85,7 +85,7 @@ public partial class PlayerEntity
     private bool MayEmoteAtAWedding()
     {
         var options = Services.GetRequiredService<MarriageService>().Options;
-        if (Marriage is null && GetPoint(EPoint.LEVEL) < options.GuestLevel) this.SendText(Texts.Marriage.OnlyWatching);
+        if (Marriage is null && GetPoint(EPoint.LEVEL) < options.GuestLevel) this.SendText(MarriageRead ? Texts.Marriage.OnlyWatching : Texts.Marriage.NotReadYet);
         else return !IsDisabled;
         return false;
     }
@@ -95,7 +95,7 @@ public partial class PlayerEntity
         if (!MayEmote()) return false;
         // a married pair of one sex may kiss too: the server lets any two marry (docs/design/marriage.md)
         var married = Marriage is { State: MarriageState.Married } pair && pair.PartnerId == other.Player.Id;
-        if (otherSex && !married && Player.PlayerClass.GetGender() == other.Player.PlayerClass.GetGender()) this.SendText(Texts.Emotes.SameSex);
+        if (otherSex && !married && Player.PlayerClass.GetGender() == other.Player.PlayerClass.GetGender()) this.SendText(MarriageRead ? Texts.Emotes.SameSex : Texts.Marriage.NotReadYet);
         else if (WhyNot(Activity.Emote) is { } mine)
         {
             if (mine.Text is { } why) this.SendText(why);

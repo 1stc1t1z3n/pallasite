@@ -17,9 +17,18 @@ public class ChatTagsTests
     [InlineData("|cFFFF0000vermelho|r", 0, true)]
     [InlineData("|Hitem:10:0:0:0:0|h[Espada]|h", 1, false)]
     [InlineData("|cfff1e6c0|Hitem:10:0:0:0:0|h[Espada]|h|r", 1, true)]
-    [InlineData("|Hitem:10|h[a]|h e |Hitem:11|h[b]|h", 2, false)]
+    [InlineData("|Hitem:a:0:0:0:0:1:-5|h[a]|h e |Hitem:b:0:0:0:0|h[b]|h", 2, false)]
     [InlineData("||Hitem", 0, false)] // escaped: not a link
-    [InlineData("fim|H", 1, false)]
+    // a link that is not one of an item, whole: -1
+    [InlineData("fim|H", -1, false)]
+    [InlineData("|Hitem:10|h[a]|h", -1, false)] // too few numbers
+    [InlineData("|Hitem:10:0:0:0:0:1|h[a]|h", -1, false)] // a bonus without its value
+    [InlineData("|Hitem:10:0:0:0:zz|h[a]|h", -1, false)]
+    [InlineData("|Hweb:10:0:0:0:0|h[a]|h", -1, false)] // no other kind of link
+    [InlineData("|Hitem:10:0:0:0:0", -1, false)] // the data is not closed
+    [InlineData("|Hitem:10:0:0:0:0|h[a]", -1, false)] // the name is not closed
+    [InlineData("|Hitem:10:0:0:0:0|h[a]|r|h", -1, false)] // a code inside the name
+    [InlineData("|Hitem:10:0:0:0:0|h[a]|h |Hx", -1, false)] // one bad link spoils the line
     public void Scan_CountsLinksAndColour(string text, int links, bool colored)
     {
         ChatTags.Scan(text).Should().Be((links, colored));

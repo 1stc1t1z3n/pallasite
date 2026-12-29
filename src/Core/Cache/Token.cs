@@ -24,4 +24,7 @@ public class Token
 
     /// <summary>The character of a warp was watching (<c>/invisible</c>): he arrives the same</summary>
     public bool WarpInvisible { get; set; }
+
+    /// <summary>A death settled as he warped, told where he arrives: the experience it took, 0 for none, -1 for a loss the affect spared</summary>
+    public long? WarpLoss { get; set; }
 }

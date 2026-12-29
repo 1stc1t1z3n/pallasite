@@ -20,7 +20,7 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
 
     public async Task ExecuteAsync(GamePacketContext<GuildRankChangePacket> ctx, CancellationToken token = default)
     {
-        if (ctx.Connection.Player!.Player.GuildId is null)
+        if (ctx.Connection.Player!.Player.GuildId is not { } guildId)
         {
             ctx.Connection.Player.SendText(Texts.Guild.NotInGuild);
             return;
@@ -28,7 +28,8 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
 
         if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
 
-        if (!await ctx.Connection.Player!.OwnsGuildAsync(_guildManager, token))
+        if (!await ctx.Connection.Player!.OwnsGuildAsync(_guildManager, token) ||
+            ctx.Connection.Player.Player.GuildId != guildId) // still the guild he asked about
         {
             ctx.Connection.Player.SendText(Texts.Guild.NoRankPermission);
             return;
@@ -43,12 +44,12 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
             return; // no such rank: nothing to tell the others
         }
 
-        var guildId = ctx.Connection.Player!.Player.GuildId.Value;
+        var map = ctx.Connection.Player!.Map; // as the invite answer: the members are told even if he is gone by then
         var permission = ctx.Packet.Permission & GuildRankPermissions.ALL; // the client's byte: only the rights there are
         await _guildManager.ChangePermissionAsync(guildId, ctx.Packet.Position, permission, token);
 
         await _sync.AnnounceChangedAsync(guildId, 0);
-        foreach (var member in ctx.Connection.Player!.Map!.World.GetGuildMembers(guildId))
+        foreach (var member in map!.World.GetGuildMembers(guildId))
             member.Connection.SendGuildRankPermissions(ctx.Packet.Position, permission);
     }
 }

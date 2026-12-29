@@ -97,14 +97,16 @@ public sealed class MarriageWeddingTests
         /// <summary>Both go through the warp into the hall</summary>
         public async Task ArriveAsync(CancellationToken ct)
         {
-            await Task.WhenAll(server.FollowWarpAsync(NameA.ToLowerInvariant(), A, NameA, ct), server.FollowWarpAsync(NameB.ToLowerInvariant(), B, NameB, ct));
+            await Task.WhenAll(FollowReadAsync(server, NameA.ToLowerInvariant(), A, NameA, ct), FollowReadAsync(server, NameB.ToLowerInvariant(), B, NameB, ct));
         }
     }
 
     private static async Task<Couple> CoupleAsync(TestServer server, string a, string b, CancellationToken ct)
     {
         var (ca, _) = await server.EnterGameAsync(a.ToLowerInvariant(), a, ct);
+        await ReadAsync(server, a, ct);
         var (cb, _) = await server.EnterGameAsync(b.ToLowerInvariant(), b, ct);
+        await ReadAsync(server, b, ct);
         var npc = server.SpawnMonster(OldLady, TestServer.StartX + 300, TestServer.StartY);
         await TestServer.WaitUntilAsync(async () =>
         {
@@ -145,6 +147,16 @@ public sealed class MarriageWeddingTests
         return await scope.ServiceProvider.GetRequiredService<GameDbContext>().MarriageRefunds.CountAsync();
     }
 
+    /// <summary>The pair of who enters is read off the tick: until then the Old Lady and the rest say so</summary>
+    private static Task ReadAsync(TestServer server, string name, CancellationToken ct) =>
+        UntilAsync(server, () => ((PlayerEntity)server.Player(name)).MarriageRead, "the pair of who entered is read", ct);
+
+    private static async Task FollowReadAsync(TestServer server, string account, HeadlessClient bot, string name, CancellationToken ct)
+    {
+        await server.FollowWarpAsync(account, bot, name, ct);
+        await ReadAsync(server, name, ct);
+    }
+
     private static Task UntilAsync(TestServer server, Func<bool> read, string what, CancellationToken ct) => TestServer.WaitUntilAsync(async () =>
     {
         var done = false;
@@ -157,7 +169,8 @@ public sealed class MarriageWeddingTests
         uint vid = 0;
         await UntilAsync(server, () =>
         {
-            vid = server.Services.GetRequiredService<MarriageService>().WeddingOf(player.Marriage!.RowId)?.Planner?.Vid ?? 0;
+            // the pair of who enters is read off the tick: it is there a moment after the entry
+            vid = player.Marriage is { } pair ? server.Services.GetRequiredService<MarriageService>().WeddingOf(pair.RowId)?.Planner?.Vid ?? 0 : 0;
             return vid != 0 && player.Map?.GetEntity(vid) is not null;
         }, "the Planner beside the couple", ct: TestContext.Current.CancellationToken);
         return vid;
@@ -229,7 +242,7 @@ public sealed class MarriageWeddingTests
         await bot.SendAsync(new ClickNpc { Vid = oldLady.Vid }, ct);
         await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.EngagedHello), StringComparison.Ordinal), Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+        await FollowReadAsync(server, name.ToLowerInvariant(), bot, name, ct);
     }
 
     private static async Task MarryAsync(Couple c, uint planner, CancellationToken ct)
@@ -252,8 +265,10 @@ public sealed class MarriageWeddingTests
         await using var c = await CoupleAsync(server, "Festa1", "Festa2", ct);
         var town = server.World.GetMapByName(TestServer.MapName);
         var (grown, _) = await server.EnterGameAsync("conviva1", "Conviva1", ct);
+        await ReadAsync(server, "Conviva1", ct);
         await using var _grown = grown;
         var (young, _) = await server.EnterGameAsync("conviva2", "Conviva2", ct);
+        await ReadAsync(server, "Conviva2", ct);
         await using var _young = young;
         await server.OnTheTickAsync(() =>
         {
@@ -271,7 +286,7 @@ public sealed class MarriageWeddingTests
             await bot.AnswerQuestAsync(2, ct);
             await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("Festa1 & Festa2", StringComparison.Ordinal), Timeout, ct);
             await bot.AnswerQuestAsync(0, ct);
-            await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+            await FollowReadAsync(server, name.ToLowerInvariant(), bot, name, ct);
             server.Player(name).Map.Should().BeSameAs(c.PA.Map);
         }
 
@@ -282,7 +297,7 @@ public sealed class MarriageWeddingTests
         await c.B.SendAsync(new ClickNpc { Vid = planner }, ct);
         await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceEndWedding), StringComparison.Ordinal), Timeout, ct);
         await c.B.AnswerQuestAsync(0, ct);
-        await Task.WhenAll(c.ArriveAsync(ct), server.FollowWarpAsync("conviva1", grown, "Conviva1", ct), server.FollowWarpAsync("conviva2", young, "Conviva2", ct));
+        await Task.WhenAll(c.ArriveAsync(ct), FollowReadAsync(server, "conviva1", grown, "Conviva1", ct), FollowReadAsync(server, "conviva2", young, "Conviva2", ct));
         server.Player("Conviva1").Map.Should().BeSameAs(town);
 
         int Potions(string name) => ((PlayerEntity)server.Player(name)).Inventory.Items.Where(i => i.ItemId == 27002).Sum(i => i.Count);
@@ -293,9 +308,10 @@ public sealed class MarriageWeddingTests
     private static async Task<HeadlessClient> AttendingAsync(TestServer server, Couple c, string name, CancellationToken ct)
     {
         var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+        await ReadAsync(server, name, ct);
         await server.OnTheTickAsync(() => ((PlayerEntity)server.Player(name)).Player.Level = 30);
         await PickTheWeddingAsync(bot, c, ct);
-        await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+        await FollowReadAsync(server, name.ToLowerInvariant(), bot, name, ct);
         return bot;
     }
 
@@ -331,6 +347,7 @@ public sealed class MarriageWeddingTests
         });
 
         var (late, _) = await server.EnterGameAsync("conviva2", "Conviva2", ct);
+        await ReadAsync(server, "Conviva2", ct);
         await using var _late = late;
         await PickTheWeddingAsync(late, c, ct);
         await late.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.HallFull), Timeout, ct);
@@ -364,7 +381,7 @@ public sealed class MarriageWeddingTests
         guests["Tarde"] = await AttendingAsync(server, c, "Tarde", ct);
 
         await server.OnTheTickAsync(() => Guest("Sai").LeaveCopy());
-        await server.FollowWarpAsync("sai", guests["Sai"], "Sai", ct);
+        await FollowReadAsync(server, "sai", guests["Sai"], "Sai", ct);
         for (var i = 0; i < 200; i++)
         {
             try
@@ -388,7 +405,7 @@ public sealed class MarriageWeddingTests
         await server.OnTheTickAsync(() => { }); // the gift is tried again at each tick, without another line
         guests["Ocupada"].TryTake<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.BusyForGift), out _).Should().BeFalse();
         string[] stayed = ["Cheia", "Ocupada", "Igual1", "Igual2", "Tarde"];
-        await Task.WhenAll(stayed.Select(name => server.FollowWarpAsync(name.ToLowerInvariant(), guests[name], name, ct))
+        await Task.WhenAll(stayed.Select(name => FollowReadAsync(server, name.ToLowerInvariant(), guests[name], name, ct))
             .Append(c.ArriveAsync(ct)));
 
         int Potions(string name) => Guest(name).Inventory.Items.Where(i => i.ItemId == 27002).Sum(i => i.Count);
@@ -399,7 +416,7 @@ public sealed class MarriageWeddingTests
         // one who is not back within the minute gets nothing
         clock.Advance(TimeSpan.FromSeconds(61));
         await server.OnTheTickAsync(() => { });
-        await server.FollowWarpAsync("demora", guests["Demora"], "Demora", ct);
+        await FollowReadAsync(server, "demora", guests["Demora"], "Demora", ct);
         await server.OnTheTickAsync(() => Potions("Demora").Should().Be(0));
         foreach (var bot in guests.Values) await bot.DisposeAsync();
     }
@@ -411,6 +428,7 @@ public sealed class MarriageWeddingTests
         await using var server = await StartAsync(new Clock(), more: o => o.Marriage.WeddingMusic = "wedding.mp3");
         await using var c = await CoupleAsync(server, "Neve1", "Neve2", ct);
         var (guest, _) = await server.EnterGameAsync("conviva3", "Conviva3", ct);
+        await ReadAsync(server, "Conviva3", ct);
         await using var _guest = guest;
         await c.EngageAsync(ct);
         await c.ArriveAsync(ct);
@@ -452,7 +470,7 @@ public sealed class MarriageWeddingTests
         await guest.AnswerQuestAsync(2, ct);
         await guest.WaitForAsync<QuestScript>(s => s.Source.Contains("Neve1 & Neve2", StringComparison.Ordinal), Timeout, ct);
         await guest.AnswerQuestAsync(0, ct);
-        await server.FollowWarpAsync("conviva3", guest, "Conviva3", ct);
+        await FollowReadAsync(server, "conviva3", guest, "Conviva3", ct);
         foreach (var line in new[] { "PlayMusic 1 wedding.mp3", "DayMode dark", "xmas_snow 1" }) await SaidAsync(guest, line, ct);
 
         // he leaves: normal again before he goes
@@ -481,7 +499,7 @@ public sealed class MarriageWeddingTests
 
         await server.OnTheTickAsync(() => c.PA.Die());
         await c.A.ChatAsync("/restart_town", ct);
-        await server.FollowWarpAsync("morre1", c.A, "Morre1", ct);
+        await FollowReadAsync(server, "morre1", c.A, "Morre1", ct);
         c.PA.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "the town of a hall is where he came from");
         c.PA.Dead.Should().BeFalse();
         c.PB.SpawnedOn.Should().BeSameAs(hall, "the wedding goes on");
@@ -508,10 +526,11 @@ public sealed class MarriageWeddingTests
         await c.B.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.ToWedding), Timeout, ct);
         await c.B.DisposeAsync(); // before he is taken in
         await server.WaitForTheSessionToEndAsync("sai2", ct);
-        await server.FollowWarpAsync("sai1", c.A, "Sai1", ct);
+        await FollowReadAsync(server, "sai1", c.A, "Sai1", ct);
         ((Map)c.PA.SpawnedOn!).IsCopy.Should().BeTrue("the other one goes in all the same");
 
         var (b2, _) = await server.EnterGameAsync("sai2", "Sai2", ct);
+        await ReadAsync(server, "Sai2", ct);
         await using var _b2 = b2;
         c.PB.SpawnedOn.Should().BeSameAs(town);
         await GoBackAsync(server, b2, "Sai2", c.Npc, ct);
@@ -527,9 +546,10 @@ public sealed class MarriageWeddingTests
         await b2.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.WeddingEnds), Timeout, ct);
         await b2.DisposeAsync();
         await server.WaitForTheSessionToEndAsync("sai2", ct);
-        await server.FollowWarpAsync("sai1", c.A, "Sai1", ct);
+        await FollowReadAsync(server, "sai1", c.A, "Sai1", ct);
         c.PA.SpawnedOn.Should().BeSameAs(town);
         var (b3, _) = await server.EnterGameAsync("sai2", "Sai2", ct);
+        await ReadAsync(server, "Sai2", ct);
         await using var _b3 = b3;
         c.PB.SpawnedOn.Should().BeSameAs(town, "nobody is saved inside a hall");
         (await RowsAsync(server)).Should().ContainSingle().Which.State.Should().Be(MarriageState.Married);
@@ -589,9 +609,10 @@ public sealed class MarriageWeddingTests
         await c.B.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.ToWedding), Timeout, ct);
         await c.B.DisposeAsync(); // he stays outside, the other goes in
         await server.WaitForTheSessionToEndAsync("fim2", ct);
-        await server.FollowWarpAsync("fim1", c.A, "Fim1", ct);
+        await FollowReadAsync(server, "fim1", c.A, "Fim1", ct);
 
         var (b2, _) = await server.EnterGameAsync("fim2", "Fim2", ct);
+        await ReadAsync(server, "Fim2", ct);
         await using var _b2 = b2;
         var guardian = server.SpawnMonster(Guardian, TestServer.StartX + 300, TestServer.StartY);
         await UntilAsync(server, () => c.PB.Map?.GetEntity(guardian.Vid) is not null, "the guardian on the map", ct);
@@ -602,7 +623,7 @@ public sealed class MarriageWeddingTests
         await b2.AnswerQuestAsync(0, ct);
 
         await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.DivorcedYou, "Fim2"), Timeout, ct);
-        await server.FollowWarpAsync("fim1", c.A, "Fim1", ct);
+        await FollowReadAsync(server, "fim1", c.A, "Fim1", ct);
         c.PA.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "the hall closed");
         (await RowsAsync(server)).Should().BeEmpty();
         (await OwedAsync(server)).Should().Be(0, "a divorce is not a lost wedding");
@@ -624,12 +645,13 @@ public sealed class MarriageWeddingTests
         clock.Advance(TimeSpan.FromSeconds(3601));
 
         await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.WeddingLost), Timeout, ct);
-        await server.FollowWarpAsync("hora1", c.A, "Hora1", ct);
+        await FollowReadAsync(server, "hora1", c.A, "Hora1", ct);
         c.PA.SpawnedOn.Should().BeSameAs(town, "nobody is left in the hall");
         await UntilAsync(server, () => c.PA.Inventory.Items.Any(i => i.ItemId == Ring) && c.PA.Inventory.Items.All(i => i.ItemId != Wedding) && c.PA.Player.Gold == Money, "the ring and the yang back", ct);
         (await RowsAsync(server)).Should().BeEmpty();
 
         var (b2, _) = await server.EnterGameAsync("hora2", "Hora2", ct);
+        await ReadAsync(server, "Hora2", ct);
         await using var _b2 = b2;
         await UntilAsync(server, () => c.PB.Inventory.Items.Any(i => i.ItemId == Ring) && c.PB.Inventory.Items.All(i => i.ItemId != Wedding), "his ring back at login", ct);
         c.PB.SpawnedOn.Should().BeSameAs(town);
@@ -644,8 +666,10 @@ public sealed class MarriageWeddingTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = await StartAsync(new Clock());
         var (a, _) = await server.EnterGameAsync("volta1", "Volta1", ct);
+        await ReadAsync(server, "Volta1", ct);
         await using var _a = a;
         var (b, _) = await server.EnterGameAsync("volta2", "Volta2", ct);
+        await ReadAsync(server, "Volta2", ct);
         await using var _b = b;
         var (pa, pb) = ((PlayerEntity)server.Player("Volta1"), (PlayerEntity)server.Player("Volta2"));
         await server.OnTheTickAsync(() => pa.Player.Gold = 0);

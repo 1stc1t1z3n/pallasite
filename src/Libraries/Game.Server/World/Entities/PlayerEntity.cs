@@ -1015,6 +1015,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (Connection is not GameConnection game) return;
         _arrivesMounted = ArrivedByWarp && game.WarpArrival!.Value.Riding;
+        _arrivesWithLoss = ArrivedByWarp ? game.WarpArrival!.Value.Loss : null;
         game.WarpArrival = null;
     }
 
@@ -1374,6 +1375,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The pair of this character (docs/design/marriage.md); null when he has none. Set when he enters, dropped when he leaves</summary>
     internal Marriages.MarriageView? Marriage { get; set; }
 
+    /// <summary>False from his entry until his pair has been read: until then a null <see cref="Marriage"/> says nothing</summary>
+    internal bool MarriageRead { get; set; }
+
+    /// <summary>He asks for something that depends on his pair before it is read: told to try again, and true</summary>
+    internal bool RefuseUnreadMarriage()
+    {
+        if (MarriageRead) return false;
+        this.SendText(Texts.Marriage.NotReadYet);
+        return true;
+    }
+
     /// <summary>In a match from the waiting to the end of the last round</summary>
     internal bool InRound => _pvp.InRound(this);
 
@@ -1424,6 +1436,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>A monster killed this character and the experience it takes has not been settled yet: it is, when he restarts on the spot or leaves the game dead</summary>
     private bool _lossDue;
 
+    /// <summary>What the death settled at a warp has to say where he arrives (<see cref="TellLoss"/>)</summary>
+    private long? _lossOnTheWay;
+
+    /// <summary>The same, brought by the warp that ends at this entry</summary>
+    private long? _arrivesWithLoss;
+
+    /// <summary>The words of a settled death: the experience it took, 0 for none, -1 for a loss the affect spared</summary>
+    private void TellLoss(long lost)
+    {
+        if (lost > 0) this.SendText(Texts.Combat.DeathLost, lost);
+        else this.SendText(lost == 0 ? Texts.Combat.DeathNothingLost : Texts.Combat.DeathProtected);
+    }
+
     /// <summary>A death now could take experience: the rule is on, the level is one that loses, there is a next level and the share is not 0 (the draw is not asked)</summary>
     private bool DeathMayCost()
     {
@@ -1460,21 +1485,28 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (lost > 0 && settings.Halves(HasUniqueItemEquipped, _special.ClassicItems)) lost /= 2; // after the cap; the text and the loss are this number
         if (lost == 0)
         {
-            if (tell) this.SendText(Texts.Combat.DeathNothingLost);
+            if (tell) TellLoss(0);
+            else _lossOnTheWay = 0;
             return;
         }
 
         // the effect is used up only by a loss it spares
         if (RemoveAffects(NoDeathLossAffect))
         {
-            if (tell) this.SendText(Texts.Combat.DeathProtected);
+            if (tell) TellLoss(-1);
+            else _lossOnTheWay = -1;
             return;
         }
 
         AddPoint(EPoint.EXPERIENCE, -(int)Math.Min(lost, int.MaxValue));
-        if (!tell) return;
+        if (!tell)
+        {
+            _lossOnTheWay = lost;
+            return;
+        }
+
         this.SendPointChange(EPoint.EXPERIENCE, (long)GetPoint(EPoint.EXPERIENCE) - before);
-        this.SendText(Texts.Combat.DeathLost, lost);
+        TellLoss(lost);
     }
 
     /// <summary>
@@ -1872,7 +1904,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
             if (!ConnectionClosed)
             {
-                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, StaffWatching);
+                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, StaffWatching, _lossOnTheWay);
                 if (!ConnectionClosed)
                 {
                     Connection.Send(packet);
@@ -2828,9 +2860,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>
     /// His line in the guild window of the members on this process, him too: the list packet with him alone, from his guild as it is in
     /// memory. For what changes of him while they are in the game (the level, the share of experience). While he is hidden as staff it goes to
-    /// him only. On the tick
+    /// him only. The members on other processes are told of his level, unless <paramref name="others"/> is false (they read the guild again) or
+    /// he is hidden. On the tick
     /// </summary>
-    internal void TellGuildOfMe()
+    internal void TellGuildOfMe(bool others = true)
     {
         if (GuildLineOf(Player.Id) is not { } line) return;
         line.Level = Player.Level; // the cached one is from the entry
@@ -2838,6 +2871,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             member.Connection.SendGuildMembers([line], [Player.Id]); // the list and the online sign together, as when he joins
         }
+
+        if (others && !StaffWatching && Services.GetService<IGuildSync>() is { } sync) _ = sync.AnnounceLevelAsync(Guild!.Id, Player.Id, line.Level);
+    }
+
+    /// <summary>A member on another process has a new level: his line alone, with no online sign (he is not shown as online here). On the tick</summary>
+    internal void TellGuildLevel(uint playerId, byte level)
+    {
+        if (GuildLineOf(playerId) is not { } line) return;
+        line.Level = level;
+        KeepGuildLine(line);
+        Connection.SendGuildMembers([line], []);
     }
 
     /// <summary>A copy of a member's line in his guild as it is in memory; null if he has no guild or the line is not in it</summary>
@@ -5687,6 +5731,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             _arrivesMounted = false;
             GetOnHorse(anywhere: true); // every refusal of a mount still holds: refused, he stands on foot
+        }
+
+        if (_arrivesWithLoss is { } taken)
+        {
+            _arrivesWithLoss = null;
+            TellLoss(taken);
         }
 
         // after a load only, with or without affects: the maximum is final now (the passives came with the skills)

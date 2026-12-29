@@ -21,6 +21,9 @@ public sealed class GuildChangedMessage
 
     /// <summary>A guild skill was cast: the members of the guild on the other processes get it too; <c>null</c> for any other change</summary>
     public GuildSkillCast? Cast { get; set; }
+
+    /// <summary>The new level of the member <see cref="PlayerId"/>: the others only get the line, nothing is read again; <c>null</c> for any other change</summary>
+    public byte? Level { get; set; }
 }
 
 /// <summary>

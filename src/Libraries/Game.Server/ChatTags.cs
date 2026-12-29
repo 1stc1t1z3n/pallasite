@@ -8,14 +8,15 @@ namespace Pallasite.Game;
 /// <summary>
 /// The original's text tags in the chat and the whispers for everyone (GMs too):
 /// colour (|c) without an item link (|H) is refused, and each link uses up a prism (71113), the message refused
-/// without enough of them. The link itself is not checked, as in the original. Not here: the original refuses a link
+/// without enough of them. Only an item's link of the right shape is taken (the one of the kingdoms' languages, then its
+/// name between |h and |h); a message with any other is refused. What the link names is not checked. Not here: the original refuses a link
 /// while trading and keeps the prisms on sale in the player's shop, neither of which this server has yet.
 /// </summary>
 internal static class ChatTags
 {
     public const uint Prism = 71113;
 
-    /// <summary>The links and whether there is colour, read as the original reads chat tags: "||" is an escaped bar</summary>
+    /// <summary>The links (-1: one of them is not of the right shape) and whether there is colour; "||" is an escaped bar</summary>
     public static (int Links, bool Colored) Scan(ReadOnlySpan<char> text)
     {
         var links = 0;
@@ -34,7 +35,14 @@ internal static class ChatTags
             switch (text[i + 1])
             {
                 case 'H':
+                    // the data, then the name, which holds no code, then |h
+                    var data = KingdomLanguage.LinkLength(text[i..]);
+                    if (data == 0) return (-1, colored);
+                    var name = text[(i + data)..].IndexOf('|');
+                    var end = i + data + name;
+                    if (name < 0 || end + 1 >= text.Length || text[end + 1] != 'h') return (-1, colored);
                     links++;
+                    i = end;
                     break;
                 case 'c':
                     colored = true;
@@ -53,14 +61,14 @@ internal static class ChatTags
     }
 
     /// <summary>
-    /// True when the text may be sent: no colour without a link, and its links paid in prisms, used up (and written)
+    /// True when the text may be sent: no link of a wrong shape, no colour without a link, and its links paid in prisms, used up (and written)
     /// before it is sent; prisms that expired or are in the sash window do not count. False, with nothing used up,
     /// when it is refused; the caller tells the player.
     /// </summary>
     public static async Task<bool> PayAsync(PlayerEntity player, string text)
     {
         var (links, colored) = Scan(text);
-        if (links == 0) return !colored;
+        if (links <= 0) return links == 0 && !colored;
 
         var prisms = player.Inventory.Items.OfNumber(Prism).Where(x => !player.IsHeld(x)).ToList();
         if (prisms.Sum(x => x.Count) < links) return false;
