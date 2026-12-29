@@ -196,12 +196,8 @@ public abstract partial class Entity
     {
         if (dot.Left <= 0) return;
 
-        // whoever put it on has left (the game, or this map): it ends, with no credit for a gone entity
-        if (dot.Source is { } origin && origin != this && (origin.Map is null || origin.Map != Map))
-        {
-            dot = default;
-            return;
-        }
+        // whoever put it on has left (the game, or this map): the bites go on, credited to nobody
+        if (dot.Source is { } origin && origin != this && (origin.Map is null || origin.Map != Map)) dot.Source = null;
 
         dot.Wait -= delta;
         // a long tick may owe more than one: they all come, in order
@@ -209,11 +205,13 @@ public abstract partial class Entity
         {
             dot.Wait += dot.Interval;
             dot.Left--;
-            var source = dot.Source ?? this;
+            var source = dot.Source;
             if (dot.Left == 0) dot.Source = null;
             // poison never kills: its last blow leaves 1 life (burning does kill)
             var amount = type == EDamageType.POISON ? (int)Math.Min(dot.Amount, Math.Max(0, Health - 1)) : dot.Amount;
-            if (amount > 0 || type != EDamageType.POISON) Damage(source, type, amount);
+            if (amount <= 0 && type == EDamageType.POISON) continue;
+            if (source is not null) Damage(source, type, amount);
+            else BiteOfNobody(type, amount);
         }
     }
 

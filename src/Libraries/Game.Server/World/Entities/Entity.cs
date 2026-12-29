@@ -1134,6 +1134,36 @@ public abstract partial class Entity : IEntity
         return damage;
     }
 
+    /// <summary>
+    /// A tick of a poison or a fire whose giver is gone: the life goes, past the dark protection as any tick, and nobody has a part in it
+    /// (no tally, no experience, no fight between players, and a player it kills loses nothing)
+    /// </summary>
+    private void BiteOfNobody(EDamageType type, int damage)
+    {
+        if (Dead || this is PlayerEntity { Invisible: true } || InSafeZone(this, this)) return;
+
+        var player = this as PlayerEntity;
+        if (player is not null)
+        {
+            player.NoteFight();
+            damage -= player.ShieldedByMana(damage);
+        }
+
+        SendDamageInfo(null, damage, type == EDamageType.POISON ? EDamageFlags.POISON : EDamageFlags.NORMAL);
+        var before = Health;
+        Health = Math.Max(0, before - damage);
+        if (damage > 0) OnHurt();
+        player?.SendPointChange(EPoint.HP, Health - before);
+        foreach (var watcher in TargetedBy)
+        {
+            watcher.SendTarget();
+        }
+
+        if (Health > 0) return;
+        Slayer = null;
+        Die();
+    }
+
     /// <summary>The hit's <see cref="DamageInfo"/>, to the victim and the attacker when they are players</summary>
     private void SendDamageInfo(PlayerEntity? attacker, int damage, EDamageFlags flags)
     {

@@ -69,7 +69,7 @@ level) stays, on each receiver.
 | Two parties and a solo player | Three attackers by their damage |
 | Player joins a party during the fight | What he did before stays his own line; what he does after is the party's |
 | Player leaves the party | His lines of that party stand alone, the damage is not lost |
-| Poison or fire | Counted for the player who started it (the damage over time carries its owner), also after he left the party |
+| Poison or fire | Counted for the player who started it (the damage over time carries its owner), also after he left the party. After he left the game or the map the ticks go on, counted for nobody (no public source) |
 | Skill, melee, ranged | All the same: a hit of the player |
 | Mount | Not an attacker of its own: the rider's hits are the player's |
 | Summoned helper or pet | None exists today; when one does, it must pass its owner as the attacker of its hits |

@@ -314,7 +314,7 @@ public sealed class MonsterHitEffectsTests : IDisposable
     }
 
     [Fact]
-    public void ThePoisonEnds_WhenTheMonsterThatGaveItLeavesTheMap()
+    public void ThePoisonGoesOn_WhenTheMonsterThatGaveItLeavesTheMap()
     {
         Table(Poison, 100);
         _mob.Attack(_player);
@@ -325,7 +325,8 @@ public sealed class MonsterHitEffectsTests : IDisposable
 
         Poisoned();
 
-        (_player.IsPoisoned, _player.Health).Should().Be((false, 5000L));
+        _player.IsPoisoned.Should().BeFalse("its ticks all came");
+        _player.Health.Should().BeLessThan(5000);
     }
 
     // only the status goes on: a whole tick of the world would give life back by itself

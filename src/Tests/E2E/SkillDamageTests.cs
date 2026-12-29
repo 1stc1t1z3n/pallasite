@@ -183,7 +183,7 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
     }
 
     [Fact]
-    public async Task Poison_WhoPutItOnLeft_EndsWithNoCreditAsync()
+    public async Task Poison_WhoPutItOnLeft_GoesOnAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var (bot, player) = await WarriorAsync("Fugitivo", ct);
@@ -196,7 +196,7 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
             "the poisoner to leave", ct);
 
         await server.WaitOnTheTickAsync(() => !dog.IsPoisoned, "the poison to end", ct);
-        dog.Health.Should().BeGreaterThan(hp - 5 * 20, "it did not go on to its 20 hits");
+        (await server.ReadAsync(() => dog.Health)).Should().Be(hp - 5 * 20, "its 20 hits all came");
         dog.Dead.Should().BeFalse();
     }
 
