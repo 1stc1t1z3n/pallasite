@@ -237,6 +237,29 @@ public static partial class Texts
         public static readonly Text NoSkillWaits = new("gm.no-skill-waits",
             "As tuas skills já não esperam, até saíres.",
             "Your skills no longer wait, until you log out.");
+        public static readonly Text NoDuels = new("gm.no-duels",
+            "Não há duelos de arena.",
+            "There are no arena duels.");
+
+        public static readonly Text NotInDuel = new("gm.not-in-duel",
+            "{0} não está num duelo de arena.",
+            "{0} is not in an arena duel.");
+
+        public static readonly Text DuelsEnded = new("gm.duels-ended",
+            "Duelos terminados: {0:D}.",
+            "Duels ended: {0:D}.");
+
+        public static readonly Text NoWars = new("gm.no-wars",
+            "Não há guerras de Guild.",
+            "There are no Guild wars.");
+
+        public static readonly Text NoSuchWar = new("gm.no-such-war",
+            "Não há uma guerra entre {0} e {1} que possa acabar agora.",
+            "There is no war between {0} and {1} that can be ended now.");
+
+        public static readonly Text WarEnding = new("gm.war-ending",
+            "A terminar a guerra entre {0} e {1}.",
+            "Ending the war between {0} and {1}.");
 
         public static readonly Text WeaponDamage = new("gm.weapon-damage",
             "Dano da arma: {0}-{1}",
