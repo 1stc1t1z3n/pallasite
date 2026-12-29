@@ -439,6 +439,8 @@ public sealed class TestServer : IAsyncLifetime
         StartupTime = stopwatch.Elapsed;
     }
 
+    internal string DatabaseFile => Path.Combine(_dataDir, "database.db");
+
     /// <summary>Stops the server and starts it again on the same data folder and database. Bots of before are gone with it</summary>
     public async Task RestartAsync()
     {
@@ -457,7 +459,7 @@ public sealed class TestServer : IAsyncLifetime
     /// </summary>
     public async Task KillAndRestartAsync(bool keepCache = false)
     {
-        _keptCache = keepCache ? CacheStores.Select(type => CopyOf(StoreEntries(type))).ToArray() : null;
+        _keptCache = keepCache ? CacheStores.Select(CopyOf).ToArray() : null;
         var database = Path.Combine(_dataDir, "database.db");
         var kept = database + ".killed";
         using (var from = new SqliteConnection($"Data Source={database};Pooling=False"))
@@ -471,10 +473,24 @@ public sealed class TestServer : IAsyncLifetime
         await StopHostAsync();
         _host!.Dispose(); // first: it lets go of the connections that hold the files
         _host = null;
-        SqliteConnection.ClearAllPools();
-        File.Delete(database + "-wal");
-        File.Delete(database + "-shm");
-        File.Move(kept, database, overwrite: true);
+        // the stop does not wait for everything of a stopped server (the password written anew after a login): under load it still has the file
+        var held = Stopwatch.StartNew();
+        while (true)
+        {
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                File.Delete(database + "-wal");
+                File.Delete(database + "-shm");
+                File.Move(kept, database, overwrite: true);
+                break;
+            }
+            catch (IOException) when (held.Elapsed < StopTimeout)
+            {
+                await Task.Delay(20);
+            }
+        }
+
         _sessions.Clear();
         _stopped = false;
         await StartHostAsync();
@@ -483,17 +499,20 @@ public sealed class TestServer : IAsyncLifetime
     private static readonly CacheStoreType[] CacheStores = [CacheStoreType.SHARED, CacheStoreType.SERVER];
     private Dictionary<string, (object Value, DateTime? Expiry)>[]? _keptCache;
 
-    /// <summary>The entries of the in-memory store, which has no way of its own to be copied</summary>
-    private Dictionary<string, (object Value, DateTime? Expiry)> StoreEntries(CacheStoreType type)
+    /// <summary>The entries of the in-memory store and its lock: it has no way of its own to be copied</summary>
+    private (Dictionary<string, (object Value, DateTime? Expiry)> Entries, Lock Lock) Store(CacheStoreType type)
     {
         var store = (InMemoryRedisStore)Services.GetRequiredKeyedService<IRedisStore>(type);
-        return (Dictionary<string, (object Value, DateTime? Expiry)>)typeof(InMemoryRedisStore)
-            .GetField("_dict", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(store)!;
+        object Field(string name) => typeof(InMemoryRedisStore).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(store)!;
+        return ((Dictionary<string, (object Value, DateTime? Expiry)>)Field("_dict"), (Lock)Field("_lock"));
     }
 
-    // ponytail: copied while the server runs, with no lock: the tests call it when nothing is being written. A list in it is shared with the
-    // killed server, not copied
-    private static Dictionary<string, (object Value, DateTime? Expiry)> CopyOf(Dictionary<string, (object Value, DateTime? Expiry)> entries) => new(entries);
+    // ponytail: a list in it is shared with the killed server, not copied
+    private Dictionary<string, (object Value, DateTime? Expiry)> CopyOf(CacheStoreType type)
+    {
+        var (entries, gate) = Store(type);
+        lock (gate) return new(entries); // the running server renews on a timer
+    }
 
     /// <summary>Called with the services of a host that is built and not yet started: what another process left in the cache</summary>
     internal Action<IServiceProvider>? BeforeStart { get; init; }
@@ -529,7 +548,7 @@ public sealed class TestServer : IAsyncLifetime
             _host = BuildHost(authPort, gamePort);
             for (var i = 0; i < _keptCache?.Length; i++)
             {
-                foreach (var (key, entry) in _keptCache[i]) StoreEntries(CacheStores[i])[key] = entry;
+                foreach (var (key, entry) in _keptCache[i]) Store(CacheStores[i]).Entries[key] = entry;
             }
             BeforeStart?.Invoke(_host.Services);
             await SingleHost.MigrateAsync(_host.Services, cts.Token);
