@@ -18,6 +18,9 @@ internal static class SavedAffectRows
     /// <summary>The guild that gave the effects of its skills saved beside it (<see cref="Pallasite.API.Core.Models.AffectData.Value"/>)</summary>
     public const uint GuildOfEffects = 0xFF02;
 
+    /// <summary>When the next Fruit of Life may be eaten (<see cref="Pallasite.API.Core.Models.AffectData.Value"/>: unix seconds): a row the client never sees</summary>
+    public const uint FruitOfLife = 0xFF03;
+
     /// <summary>This and up: the waits of the skills, one row for each skill number</summary>
     public const uint CooldownBase = 0x10000;
 }

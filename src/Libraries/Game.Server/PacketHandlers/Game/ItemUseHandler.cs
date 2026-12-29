@@ -29,6 +29,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     internal const byte USE_AFFECT = 8;
     internal const byte USE_ABILITY_UP = 7;
     private const byte USE_CURE_POISON = 12;
+    private const uint STONE_COMPASS = 27989, FRUIT_OF_LIFE = 39032, SHOP_FRUIT_OF_LIFE = 71107, SPOUSE_ITEM = 70302, RANDOM_FIREWORK = 71013, HORSE_CALL_BOOK = 50061;
+    private const uint FIRST_POLYMORPH_BOOK = 50314, LAST_POLYMORPH_BOOK = 50316;
+    private const int HORSE_CALL_WAIT_HOURS = 24;
+    private const uint SPIRIT_STONE_BAG = 27999, FIRST_PLAIN_STONE = 28030, LAST_PLAIN_STONE = 28043; // the +0 spirit stones
     private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 
     /// <summary>The subtypes of USE that work on another item (dragged onto it, not used alone): their own packet and handler decide, and nothing is said here</summary>
@@ -277,6 +281,22 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // a script's 'on use', in the place of whatever the item does by itself. Not awaited: the dialog waits for answers this packet loop has to read
             GameEventManager.RunWithoutWaiting(quest.UseAsync(item), _logger);
         }
+        else if (DoesNothing(itemProto.Id))
+        {
+            player.SendText(Texts.Items.NoEffectYet); // kept
+        }
+        else if (itemProto.Id == STONE_COMPASS && player is PlayerEntity seeker)
+        {
+            await seeker.UseStoneCompassAsync(item);
+        }
+        else if (itemProto.Id is FRUIT_OF_LIFE or SHOP_FRUIT_OF_LIFE && player is PlayerEntity penitent)
+        {
+            await penitent.EatFruitOfLifeAsync(item, itemProto.Values.ElementAtOrDefault(0), itemProto.Values.ElementAtOrDefault(1));
+        }
+        else if (itemProto.Id == SPOUSE_ITEM && player is PlayerEntity spouse)
+        {
+            spouse.UseWeddingRing(); // never used up
+        }
         // Skills related
         // note: Should maybe create an ItemUseHandler<ItemId> for this ? Similarly to the commands and packet handlers
         else if (_alchemist?.File.Crystal?.Item == itemProto.Id && player is PlayerEntity charged)
@@ -303,10 +323,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await eater.EatZenBeanAsync(item);
         }
-        else if (SupportBookOf(itemProto) is var support && (support is not null || itemProto.IsType(EItemType.SKILLBOOK)))
+        else if (SupportBookOf(itemProto) is var support && TrainingBookOf(itemProto) is var training &&
+                 (support is not null || training is not null || itemProto.IsType(EItemType.SKILLBOOK)))
         {
             ESkill skill;
-            if (support is { } book) skill = book.Skill;
+            if (training is { } taught) skill = taught.Skill;
+            else if (support is { } book) skill = book.Skill;
             else
             {
                 var skillId = itemProto.Id == _skillsOptions.GenericSkillBookId
@@ -325,6 +347,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // or none, and if the database refuses (dead letter) the book stays and nothing is read.
             if (player is not PlayerEntity entity || entity.Skills is not PlayerSkills skills ||
                 support is { } read && !skills.CanReadSupportBook(skill, read.Volume) ||
+                training is { } asked && !MayTrain(entity, skills, asked) ||
                 !skills.CanLearnSkillByBook(skill, out var learned))
             {
                 return;
@@ -340,11 +363,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 {
                     var experience = entity.Player.Experience;
                     skills.ReadSkillBook(skill, learned, currentTime, useUpAffects: false,
-                        chance: BookChance(support?.Skill, itemProto),
-                        guide: support is { Skill: ESkill.MINING });
+                        chance: training?.Chance ?? BookChance(support?.Skill, itemProto),
+                        guide: support is { Skill: ESkill.MINING }, oneLevel: training is not null);
                     spent = experience - entity.Player.Experience;
-                    var delay = entity.Random.Next(_skillsOptions.SkillBookDelayMin,
-                        _skillsOptions.SkillBookDelayMax + 1);
+                    var delay = skill == ESkill.HORSE_SUMMON
+                        ? HORSE_CALL_WAIT_HOURS * 3600
+                        : entity.Random.Next(_skillsOptions.SkillBookDelayMin, _skillsOptions.SkillBookDelayMax + 1);
                     skills.SetSkillNextReadTime(skill, (int)currentTime + delay);
                     entity.SaveSkill(learned);
                 },
@@ -393,6 +417,27 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             await diner.UseForAffectAsync(item,
                 [.. diner.AffectsToSave(), new AffectData(type, (byte)applyOn, gain, 0, seconds, 0)],
                 () => diner.AddAffect(type, applyOn, gain, 0, seconds, 0));
+        }
+        else if (TimedItems.Of(itemProto.Id) is { } treat && player is PlayerEntity feaster)
+        {
+            if (!treat.Restarts && feaster.HasAffect(treat.Affect))
+            {
+                player.SendText(Texts.Items.EffectAlreadyActive);
+                return;
+            }
+
+            await feaster.UseForAffectAsync(item,
+            [
+                .. feaster.AffectsToSave().Where(a => a.Type != treat.Affect),
+                .. treat.Bonuses.Select(b => new AffectData(treat.Affect, (byte)b.Apply, b.Value, 0, treat.Seconds, 0))
+            ], () =>
+            {
+                foreach (var (apply, value) in treat.Bonuses) feaster.AddAffect(treat.Affect, apply, value, 0, treat.Seconds, 0, evenIfZero: true);
+            });
+        }
+        else if (itemProto.Id == SPIRIT_STONE_BAG && player is PlayerEntity bagHolder)
+        {
+            await OpenStoneBagAsync(bagHolder, item);
         }
         else if (ItemEffects.GrilledHeal(itemProto.Id) is var life and > 0 && player is PlayerEntity hungry)
         {
@@ -509,7 +554,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await sipping.ToggleElixirAsync(item, itemProto.Values.ElementAtOrDefault(0));
         }
-        else if (_special.FireworkOf(itemProto.Id) is { } fly && player is PlayerEntity reveller)
+        else if (FireworkOf(itemProto.Id, player) is { } fly && player is PlayerEntity reveller)
         {
             await reveller.SetOffFireworkAsync(item, fly);
         }
@@ -535,6 +580,33 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
     }
 
+    /// <summary>One of the +0 spirit stones of the item table, each as likely, for the bag, in one write unit; with no room the bag is kept</summary>
+    private async Task OpenStoneBagAsync(PlayerEntity player, ItemInstance bag)
+    {
+        var stones = new List<ItemData>();
+        for (var id = FIRST_PLAIN_STONE; id <= LAST_PLAIN_STONE; id++)
+        {
+            if (_itemManager.GetItem(id) is { } stone && stone.IsType(EItemType.METIN)) stones.Add(stone);
+        }
+
+        if (stones.Count == 0)
+        {
+            player.SendText(Texts.Items.NoEffectYet);
+            return;
+        }
+
+        // a free cell before the draw: with room in some stacks only, what is drawn would decide whether the bag opens
+        if (!player.Bag.HasFreeSlotFor(bag))
+        {
+            player.SendText(Texts.Boxes.NoSpace);
+            return;
+        }
+
+        var made = _itemManager.CreateItem(stones[player.Random.Next(stones.Count)], 1);
+        var granted = await player.GrantAsync(new PlayerEntity.Grant([made], Spend: bag));
+        if (granted.Outcome == PlayerEntity.GrantOutcome.NoSpace) player.SendText(Texts.Boxes.NoSpace);
+    }
+
     /// <summary>The bonus for a time that eating or drinking this gives: a grilled fish told by its number, or what the item's own values say when it is counted</summary>
     private static (EApplyType Apply, int Seconds, int Value)? AbilityUpOf(ItemData proto)
     {
@@ -554,7 +626,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         var (id, v) = (proto.Id, proto.Values);
         int Value(int i) => v is not null && v.Length > i ? v[i] : 0;
         if (id == 0) return false;
-        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0 || AutoElixirs.GivesLife(id) is not null) return true;
+        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0 || AutoElixirs.GivesLife(id) is not null || TimedItems.Of(id) is not null || id == SPIRIT_STONE_BAG ||
+            id is STONE_COMPASS or FRUIT_OF_LIFE or SHOP_FRUIT_OF_LIFE or SPOUSE_ITEM or RANDOM_FIREWORK or HORSE_CALL_BOOK or (>= FIRST_POLYMORPH_BOOK and <= LAST_POLYMORPH_BOOK)) return true;
         if (options.Special.FireworkOf(id) is not null) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id - options.Skills.LanguageBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
@@ -583,6 +656,35 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         ESkill.LANGUAGE_SHINSOO or ESkill.LANGUAGE_CHUNJO or ESkill.LANGUAGE_JINNO => proto.Values.Length > 1 ? Math.Clamp(proto.Values[1], 0, 100) : 0,
         _ => 0,
     };
+
+    /// <summary>The kind of the firework the item is; the rocket of no colour takes one of the six each time</summary>
+    private byte? FireworkOf(uint item, Pallasite.API.Game.World.IPlayerEntity player) =>
+        _special.FireworkOf(item) ?? (item == RANDOM_FIREWORK && _special.ClassicItems && player is PlayerEntity p ? (byte)(7 + p.Random.Next(6)) : null);
+
+    /// <summary>The manual of the horse's call and the three books of the polymorph: the skill, the levels each is for, its chance and the level it asks</summary>
+    private static (ESkill Skill, int From, int To, int Chance, int MinLevel)? TrainingBookOf(ItemData proto) => proto.Id switch
+    {
+        HORSE_CALL_BOOK => (ESkill.HORSE_SUMMON, 0, 10, proto.Values.ElementAtOrDefault(1), 0),
+        >= FIRST_POLYMORPH_BOOK and <= LAST_POLYMORPH_BOOK => (ESkill.POLYMORPH, proto.Values.ElementAtOrDefault(0), proto.Values.ElementAtOrDefault(1),
+            proto.Values.ElementAtOrDefault(2), proto.Values.ElementAtOrDefault(3)),
+        _ => null,
+    };
+
+    private static bool MayTrain(PlayerEntity player, PlayerSkills skills, (ESkill Skill, int From, int To, int Chance, int MinLevel) book)
+    {
+        var level = (int)skills.GetSkillLevel(book.Skill);
+        if (book.Chance <= 0) player.SendText(Texts.Items.NoEffectYet); // a row of the item table with no chance would read at the skill books' own: kept
+        else if (player.GetPoint(EPoint.LEVEL) < book.MinLevel) player.SendText(Texts.Items.BookNeedsLevel, book.MinLevel);
+        else if (level < book.From || level >= book.To) player.SendText(Texts.Skills.WrongBookGrade);
+        else return true;
+
+        return false;
+    }
+
+    /// <summary>Items that do nothing in the classic game, or are of a later time: a click keeps them</summary>
+    private static bool DoesNothing(uint id) => id is 22040 or 22050 or 27996 or 39015 or 39021 or 71025 or 71031 or 50004 or 50062 or 50067 or 50068 or
+        (>= 50805 and <= 50812) or (>= 50902 and <= 50910) or 60004 or 60005 or 70009 or 70207 or 70208 or (>= 70251 and <= 70254) or
+        71022 or 71023 or 71024 or 71047 or (>= 71075 and <= 71079) or 71086 or 71087 or 71091 or 71092 or (>= 100000 and <= 100002);
 
     /// <summary>The books of the Leadership, the Combo and the languages are told by their numbers: the skill and the book's place among the three</summary>
     private (ESkill Skill, uint Volume)? SupportBookOf(ItemData proto)

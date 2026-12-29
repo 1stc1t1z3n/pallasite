@@ -225,6 +225,30 @@ public static partial class Texts
             "Precisas de um espaço livre para separar um elixir.",
             "You need a free space to set one elixir apart.");
 
+        public static readonly Text CompassNothing = new("items.compass-nothing",
+            "A bússola não encontra nenhuma pedra Metin neste mapa.",
+            "The compass finds no Metin stone on this map.");
+
+        public static readonly Text FruitAtTop = new("items.fruit-at-top",
+            "Já tens a patente mais alta.",
+            "You already have the highest rank.");
+
+        public static readonly Text FruitWait = new("items.fruit-wait",
+            "Só podes comer outro fruto daqui a {0} minutos.",
+            "You can eat another fruit in {0} minutes.");
+
+        public static readonly Text BookNeedsLevel = new("items.book-needs-level",
+            "Precisas do nível {0} para ler este livro.",
+            "You need level {0} to read this book.");
+
+        public static readonly Text NoStoneToTake = new("items.no-stone-to-take",
+            "Não há nenhuma pedra para tirar deste item.",
+            "There is no stone to take out of this item.");
+
+        public static readonly Text StonesTaken = new("items.stones-taken",
+            "A pedra voltou para o teu inventário.",
+            "The stone is back in your bag.");
+
         public static readonly Text NoBrokenStone = new("items.no-broken-stone",
             "Não há nenhuma pedra partida para limpar neste item.",
             "There is no broken stone to clean on this item.");

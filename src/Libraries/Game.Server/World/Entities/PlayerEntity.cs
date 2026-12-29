@@ -1848,6 +1848,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         LetKeysFall(); // any way out of where he stands: before the warp's save
         _logger.LogInformation("Warp!");
         ClearFlyTargets();
+        TakeCompassArrowAway(); // it pointed at a place of the map he leaves
         var packet = new Warp
         {
             PositionX = x,
@@ -3058,6 +3059,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// says it to the client, so a monster's look costs one read
     /// </summary>
     internal bool ReviveProtected { get; private set; }
+
+    /// <summary>The fish that hides is eaten: no monster starts on him. Kept when the affect comes and goes, for the monsters' look reads it often</summary>
+    internal bool UnseenByMonsters { get; private set; }
 
     /// <summary>
     /// His own act against somebody (a plain hit, a shot, an offensive skill, whether it lands or not) takes the stealth off, and the ones
@@ -5094,6 +5098,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
         if (Campfire is not null) (_fishing ??= Services.GetRequiredService<Fishing.FishingService>()).EndCampfire(this);
         ClearAffects();
+        TakeCompassArrowAway(); // no event of his is left behind
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
         Storage.Close(this, notify: false);
         OwnShop?.Close(Shops.ShopEndReason.Left); // the items never left the bag: nothing to give back
@@ -5641,6 +5646,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _affectBonus[(byte)applyOn] += value;
         _maxDirty = true;
         if (type == ReviveInvisibleAffect) ReviveProtected = true;
+        if (type == PlayerUtils.TimedItems.Unseen) UnseenByMonsters = true;
         if (type == PolymorphAffect) FormChanged();
         Hidden = ComputeHidden(); // before the update below: it goes to the ones who may see him
 
@@ -5784,6 +5790,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 continue;
             }
 
+            if (a.Type == SavedAffectRows.FruitOfLife)
+            {
+                _fruitAgainAt = DateTimeOffset.FromUnixTimeSeconds(a.Value);
+                continue;
+            }
+
             if (a.Type == SavedAffectRows.GuildOfEffects)
             {
                 _heldGuild = (uint)a.Value;
@@ -5885,6 +5897,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         AppendGuildEffects(rows);
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
         AppendMark(rows);
+        AppendFruit(rows);
         if (Hired) rows.Add(new AffectData(HiredHorseRow, 0, 0, 0, Math.Max(1, (int)Math.Ceiling((_hiredUntil - HitClock).TotalSeconds)), 0));
         return rows;
     }
@@ -6024,7 +6037,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     internal static bool KeptOnDeath(uint type) =>
-        type is ChatBlockAffect or WarFlagAffect or >= 500 and < 600;
+        type is ChatBlockAffect or WarFlagAffect or PlayerUtils.TimedItems.Unseen or >= 500 and < 600;
 
     /// <summary>Turned into a monster (the polymorph affect): status points do not move then (S2-06)</summary>
     internal bool IsPolymorphed => _activeAffects.Exists(a => a.Type == PolymorphAffect);
@@ -6135,6 +6148,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
         }
         else if (affect.Type == (uint)ESkill.FEAR && !affect.IsPassive) PositionChanged = true; // and those Fear held back
+        else if (affect.Type == PlayerUtils.TimedItems.Unseen)
+        {
+            UnseenByMonsters = false;
+            PositionChanged = true; // and those the fish held back
+        }
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });
@@ -6166,6 +6184,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Array.Clear(_affectBonus);
         _maxDirty = true;
         ReviveProtected = false;
+        UnseenByMonsters = false;
     }
 
     /// <summary>Server-side (window, position) to the slot id the original client expects
