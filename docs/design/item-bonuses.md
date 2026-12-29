@@ -292,7 +292,8 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 |---|---|---|
 | `MELEE_MAGIC_ATTACK_BONUS_PER` | Nothing. In the classic game it is a percentage on the whole hit, melee and magic: the same slot as `ATTACK_BONUS` | not drawn |
 | `MAGIC_ATT_GRADE`, `MAGIC_DEF_GRADE` | The character window shows the magic attack and magic defence with them. No damage reads them: our choice, no public source | sashes |
-| `CURSE_PCT`, `MAX_STAMINA`, `ENERGY`, `EXTRACT_HP_PCT`, `PC_BANG_*` | Nothing: no known use in a pack and no system behind them (stamina, energy) | none |
+| `MAX_STAMINA` | Adds to the maximum stamina of running ([running-stamina.md](running-stamina.md)) | items of a pack |
+| `CURSE_PCT`, `ENERGY`, `EXTRACT_HP_PCT`, `PC_BANG_*` | Nothing: no known use in a pack and no system behind them (energy) | none |
 
 ### Buffs and debuffs of the skills
 

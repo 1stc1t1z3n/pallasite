@@ -169,13 +169,14 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence`|none|The lovers' items of a married pair, against monsters only; the numbers are `Game:Marriage:Tiers`|
 |`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
 |`HideRank`|none|The Fugitive's Cape: the rank shows as neutral, and the shown rank says who may hit whom|
+|`StaminaSaver`|1 to 100|The Orc Stubbornness: the running stamina falls so much less|
 |`LanguageRing`|none|The Language Ring: whoever wears it reads every kingdom's language, and every kingdom reads him|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
 
 The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
 
-The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50), `fugitive-cape` (70048, `HideRank`), `leader-book` (70003, `LeaderBook`, 30) and `language-ring` (70006, 70047, 71005 to 71007, `LanguageRing`). A list of your own replaces all of them, so write in it the ones you keep.
+The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50), `fugitive-cape` (70048, `HideRank`), `orc-stubbornness` (70040, `StaminaSaver`, 50), `leader-book` (70003, `LeaderBook`, 30) and `language-ring` (70006, 70047, 71005 to 71007, `LanguageRing`). A list of your own replaces all of them, so write in it the ones you keep.
 
 A full example (the item numbers are an example: write the ones of your item data):
 
@@ -864,3 +865,18 @@ as a map of the world does; the start refuses a map with none. The boss and the 
   }
 }
 ```
+
+## Running stamina (`Game:Stamina`)
+
+The rule and what the client is told are in `docs/design/running-stamina.md`.
+
+|Key|Default|Meaning|
+|---|---|---|
+|`Enabled`|true|Off: nothing falls and nobody is made to walk|
+|`Base`|800|The maximum, before the vitality and worn bonuses|
+|`PerVitality`|5|More maximum for each point of vitality|
+|`FallPerSecond`|25|The fall while running after an attack|
+|`AfterAttackSeconds`|20|It falls only this long after an own attack|
+|`StandSeconds`|3|Standing this long, it is full again|
+|`WalkSeconds`|5|Walking this long, it is full again|
+|`FruitCakeItem`|50022|The item that fills it; 0 for none|

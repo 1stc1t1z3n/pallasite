@@ -30,6 +30,7 @@ With no list, these work (`Game:Special:ClassicItems`, on; off, an empty list me
 | 70006, 70047, 71005 to 71007, Language Ring | every kingdom is read, and reads the wearer (kingdom-languages.md) | the effect: the Language Ring page of the English and German wikis |
 | 70012, Goddess Tear | a death by a monster takes half (`Game:Death:HalfLossItems`) | public wiki, "Goddess Tear"; another page says "at most 1 %", we keep the half |
 | 70048, Fugitive's Cape | the rank shows as neutral (0 points) | public wiki, "Cloak of Secrecy" |
+| 70040, Orc Stubbornness | the running stamina falls half as fast ([running-stamina.md](running-stamina.md)) | no public source |
 | 70049, Lucy's Ring | at a death that takes items, the ring falls in place of them (`Game:Death:Items:GuardItems`) | public wiki, "Other Items" |
 
 How it adds up. The ring multiplies what the timed bonuses, cut to `Game:Rates:TimedExpBonusCap` (100), and the kingdom's bonus (50) already make: 2.5 becomes 3.75, before the

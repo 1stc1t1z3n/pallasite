@@ -411,6 +411,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// (S1-05). Generous on purpose: without data the real speed is unknown.
     /// </summary>
     internal const double FALLBACK_RUN_ANIMATION_SPEED = 600;
+    internal const double FALLBACK_WALK_ANIMATION_SPEED = 240; // without the motion files only
     private bool _isDisposed;
 
     /// <summary>Sends this player the trace of every hit it deals or takes (<c>/debug_damage</c> toggles it)</summary>
@@ -485,6 +486,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Creation = serviceProvider.GetService<CreationBonuses>();
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
+        _stamina = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Stamina ?? new StaminaOptions();
         _special = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Special ?? new SpecialItemsOptions();
         _polymorph = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Polymorph ?? new PolymorphOptions();
         _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
@@ -624,6 +626,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     // Player.MaxHp, MaxSp, Ht, Iq or PlayerClass directly calls MaxChanged after it; a Debug build checks the kept value on every read
     private bool _maxDirty = true;
     private uint _maxHp, _maxSp;
+    private long _maxStamina;
 
     /// <summary>The stored maximum, the stats or the class were written directly: the final maximum is worked out again at the next read</summary>
     internal void MaxChanged() => _maxDirty = true;
@@ -632,6 +635,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         _maxHp = MaxWithBonus(Player.MaxHp, EApplyType.MAX_HP, EApplyType.MAX_HP_PCT, 3500, StatPointsMax(life: true));
         _maxSp = MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800, StatPointsMax(life: false));
+        _maxStamina = Math.Max(0, _stamina.Base + (long)_stamina.PerVitality * BodyStat(Player.Ht, GetBonus(EApplyType.CON), 0, withHorse: false) + GetBonus(EApplyType.MAX_STAMINA));
+        if (Player.Stamina > _maxStamina) Player.Stamina = _maxStamina;
         _maxDirty = false;
     }
 
@@ -983,6 +988,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         NoteFlagWait(saved);
         RecalculateEquipmentBonus(); // the lasting bonuses come from the quests, which are there now
         RecalculateMaxHpSp();
+        if (Player.Stamina <= 0) Player.Stamina = MaxStamina; // a row from before the stamina; a spent one has rested by now
         // the block of duels is kept with the character (a row of the quest states no quest owns)
         if (saved is not null && saved.Any(s => s.QuestId == PvpManager.BlockRow && s.Flags.Any(f => f.Key == PvpManager.BlockFlag && f.Value > 0)))
         {
@@ -1256,7 +1262,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     /// <summary>His speed as the movement check takes it: that of the horse in the saddle, and for a moment after he got off (the step under way)</summary>
-    internal double FootSpeed => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+    internal double FootSpeed => Spent ? WalkSpeed(MovementSpeed) : GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+
+    private double WalkSpeed(byte movement) => GetSpeedPerMs(AnimationType.WALK, movement) ?? RunSpeedPerMs(FALLBACK_WALK_ANIMATION_SPEED, movement);
 
     internal double FootSpeedPerMs => FootSpeed;
 
@@ -2137,7 +2145,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// </summary>
     internal bool AcceptClientPosition(int x, int y)
     {
-        if (IsDisabled)
+        if (IsDisabled || IsRooted)
         {
             // a step that was on its way when the stun came: the place is the server's, as when a step is refused, and it is no abuse.
             // Told to everybody near, so not for each step of a bunch; the others are dropped
@@ -2153,7 +2161,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // in the saddle (and for the step under way after) the bonus of speed of potions and skills does not count: the horse's own pace, 2.6 times that on foot without bonus
         var factor = SpeedFactor;
         var movement = factor > 1.0 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
-        var animationSpeed = GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement);
+        var animationSpeed = Spent && MountVnum == 0 ? WalkSpeed(movement) : GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement); // spent: a walker's pace; a walk of his own choice is not policed
         var speed = animationSpeed * factor;
         if (HitClock < _formStepUntil) speed = Math.Max(speed, _formStepSpeed); // the step under way when the form began or ended is at the old speed
         // the step under way after getting off refills at the speed of the saddle but never above what a walker may have
@@ -3290,6 +3298,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         RecalculateMaxHpSp();
         Health = GetPoint(EPoint.MAX_HP);
         Mana = GetPoint(EPoint.MAX_SP);
+        RefillStamina();
 
         if (Player.Level >= PlayerSkills.MINIMUM_LEVEL && (byte)Player.SkillGroup == 0)
         {
@@ -3397,6 +3406,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             else called.Follow(HitClock, ctx.Timestamp);
         }
 
+        TickStamina();
         if (MountVnum != 0) RefreshHorseBars();
         if (MountVnum != 0 && HitClock >= _throwAt)
         {
@@ -4072,6 +4082,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 return (uint)Health;
             case EPoint.SP:
                 return (uint)Mana;
+            case EPoint.STAMINA:
+                return _stamina.Enabled ? (uint)Math.Max(0, Player.Stamina) : 0;
+            case EPoint.MAX_STAMINA:
+                return (uint)MaxStamina;
             case EPoint.MAX_HP:
                 return KeptMax(life: true);
             case EPoint.MAX_SP:
@@ -5539,11 +5553,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public override void ShowEntity(IConnection connection)
     {
+        ArgumentNullException.ThrowIfNull(connection);
         if (Hidden && !(connection is IGameConnection { Player: { } viewer } && IsSeenBy(viewer))) return; // nothing of him
         // his own screen only: the guild panel is his, and what changes in a guild has a message of its own (NotifyGuild, GuildMembership)
         if (ReferenceEquals(connection, Connection)) SendGuildInfo();
         this.SendCharacter(connection);
         this.SendCharacterAdditional(connection);
+        ShowWalkMode(connection);
         OwnShop?.SendSign(connection); // whoever comes into view sees the sign
     }
 

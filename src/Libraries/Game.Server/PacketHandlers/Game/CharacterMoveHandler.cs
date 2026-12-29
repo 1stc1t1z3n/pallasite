@@ -75,6 +75,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
             // for the natural recovery: a blow of his own is the smallest recovery, a step or a skill motion (the skill's hit makes it an attack) comes next
             if (ctx.Packet.MovementType is CharacterMovementType.ATTACK or CharacterMovementType.COMBO) actor.NoteAttack();
             else actor.NoteAct();
+            actor.NoteStep(ctx.Packet.MovementType == CharacterMovementType.MOVE);
         }
 
         if (ctx.Packet.MovementType == CharacterMovementType.MOVE)

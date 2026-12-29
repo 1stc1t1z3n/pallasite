@@ -22,6 +22,9 @@ public class GameOptions
     /// <summary>The Zen Bean: gives back up to 500 rank points of a negative rank, never past zero. 0: none</summary>
     public uint ZenBeanItem { get; set; } = 70102;
 
+    /// <summary>The stamina of running (docs/design/running-stamina.md)</summary>
+    public StaminaOptions Stamina { get; set; } = new();
+
     public SkillsOptions Skills { get; set; } = new SkillsOptions();
 
     public DropOptions Drops { get; set; } = new DropOptions();
@@ -2048,6 +2051,7 @@ public class SpecialItemsOptions
         new() { Name = "double-items", Items = [70043, 72004, 72005, 72006], Effect = nameof(SpecialItemEffect.DropChance) },
         new() { Name = "experience", Items = [70005, 72001, 72002, 72003], Effect = nameof(SpecialItemEffect.Experience), Percent = 50 },
         new() { Name = "fugitive-cape", Items = [70048], Effect = nameof(SpecialItemEffect.HideRank) },
+        new() { Name = "orc-stubbornness", Items = [70040], Effect = nameof(SpecialItemEffect.StaminaSaver), Percent = 50 },
         new() { Name = "leader-book", Items = [70003], Effect = nameof(SpecialItemEffect.LeaderBook), Percent = 30 },
         new() { Name = "language-ring", Items = [70006, 70047, 71005, 71006, 71007], Effect = nameof(SpecialItemEffect.LanguageRing) },
     ];
@@ -2115,7 +2119,7 @@ public class SpecialItemsOptions
                 return $"Game:Special:Kinds '{kind.Name}': the effect '{kind.Effect}' is not known; the effects are {string.Join(", ", Enum.GetNames<SpecialItemEffect>().Where(n => n != nameof(SpecialItemEffect.None)))}";
             }
 
-            var most = effect switch { SpecialItemEffect.Experience => 1000, SpecialItemEffect.LeaderBook or SpecialItemEffect.MoveSpeed => 100, _ => 0 };
+            var most = effect switch { SpecialItemEffect.Experience => 1000, SpecialItemEffect.LeaderBook or SpecialItemEffect.MoveSpeed or SpecialItemEffect.StaminaSaver => 100, _ => 0 };
             if (most > 0 ? kind.Percent < 1 || kind.Percent > most : kind.Percent != 0)
             {
                 return most > 0
@@ -2172,4 +2176,34 @@ public class LogoutOptions
     public int AfterWindowSeconds { get; set; } = 10;
 
     internal bool IsValid => Seconds is >= 0 and <= 600 && FightSeconds is >= 0 and <= 600 && AfterWindowSeconds is >= 0 and <= 600;
+}
+
+/// <summary>The stamina of running (docs/design/running-stamina.md)</summary>
+public class StaminaOptions
+{
+    /// <summary>Off: nothing falls and nobody is made to walk</summary>
+    public bool Enabled { get; set; } = true;
+
+    public int Base { get; set; } = 800;
+
+    public int PerVitality { get; set; } = 5;
+
+    public int FallPerSecond { get; set; } = 25;
+
+    /// <summary>It falls only this long after an own attack</summary>
+    public int AfterAttackSeconds { get; set; } = 20;
+
+    /// <summary>Standing this long, it is full again</summary>
+    public int StandSeconds { get; set; } = 3;
+
+    /// <summary>Walking this long, it is full again</summary>
+    public int WalkSeconds { get; set; } = 5;
+
+    /// <summary>The Fruit Cake: fills it, and is used up. 0: none</summary>
+    public uint FruitCakeItem { get; set; } = 50022;
+
+    public const string Error = "Game:Stamina: Base 1 to 1000000, PerVitality 0 to 1000, FallPerSecond 1 to 10000, the three times 0 to 3600 seconds";
+
+    public bool IsValid => Base is >= 1 and <= 1_000_000 && PerVitality is >= 0 and <= 1000 && FallPerSecond is >= 1 and <= 10_000 &&
+                           AfterAttackSeconds is >= 0 and <= 3600 && StandSeconds is >= 0 and <= 3600 && WalkSeconds is >= 0 and <= 3600;
 }

@@ -236,7 +236,7 @@ internal sealed class TickWorld : IDisposable
             {
                 // among the mobs (49500..50500), so their moves reach the players' connections (the broadcast)
                 Id = firstPlayerId == 0 ? 0 : firstPlayerId + (uint)i, Name = i.ToString(), PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = centre * 100,
-                PositionY = centre * 100
+                PositionY = centre * 100, Stamina = int.MaxValue // full: cut to the maximum at the first read
             };
             var conn = new FakeConnection(services.GetRequiredService<IServerBase>());
             connections.Add(conn);

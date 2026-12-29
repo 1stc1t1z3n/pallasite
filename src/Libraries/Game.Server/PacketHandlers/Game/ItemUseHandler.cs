@@ -62,7 +62,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly Marriages.MarriageOptions _marriage;
     private readonly PrivateShopOptions _shops;
     private readonly uint _manualItem;
-    private readonly uint _zenBean;
+    private readonly uint _zenBean, _fruitCake;
     private readonly SpecialItemsOptions _special;
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
@@ -84,6 +84,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         _shops = gameOptions.Value.PrivateShops;
         _manualItem = gameOptions.Value.Horse.ManualItem;
         _zenBean = gameOptions.Value.ZenBeanItem;
+        _fruitCake = gameOptions.Value.Stamina.FruitCakeItem;
         _special = gameOptions.Value.Special;
     }
 
@@ -318,6 +319,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         else if (itemProto.Id == HORSE_MEDAL && player is PlayerEntity medalHolder)
         {
             medalHolder.SendText(Texts.Horse.MedalAtStable); // the Stable Boy takes it
+        }
+        else if (itemProto.Id == _fruitCake && player is PlayerEntity runner)
+        {
+            await runner.EatFruitCakeAsync(item);
         }
         else if (itemProto.Id == _zenBean && player is PlayerEntity eater)
         {
@@ -629,7 +634,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0 || AutoElixirs.GivesLife(id) is not null || TimedItems.Of(id) is not null || id == SPIRIT_STONE_BAG ||
             id is STONE_COMPASS or FRUIT_OF_LIFE or SHOP_FRUIT_OF_LIFE or SPOUSE_ITEM or RANDOM_FIREWORK or HORSE_CALL_BOOK or (>= FIRST_POLYMORPH_BOOK and <= LAST_POLYMORPH_BOOK)) return true;
         if (options.Special.FireworkOf(id) is not null) return true;
-        if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || options.PrivateShops.Keeps(id)) return true;
+        if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Stamina.FruitCakeItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || options.PrivateShops.Keeps(id)) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id - options.Skills.LanguageBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
         if (proto.IsType(EItemType.SKILLBOOK) || proto.IsType(EItemType.SKILLFORGET) || proto.IsType(EItemType.POLYMORPH) || proto.IsType(EItemType.BLEND) || proto.Type == TYPE_GIFTBOX) return true;
         return proto.IsType(EItemType.USE) && proto.Subtype switch
