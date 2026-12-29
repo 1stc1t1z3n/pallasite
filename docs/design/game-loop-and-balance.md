@@ -307,7 +307,7 @@ the same 800,000 is earned in half the time or less, so the cap has to grow with
 | Never | Reviving in the city; killed by a player; in a duel, a guild war or the arena, even if a monster gives the last hit; at the maximum level |
 | Items | One halves the loss; the other avoids it and is only spent when there would have been one |
 | Leaving the game while dead, or being warped away dead | Counts as reviving on the spot, and the loss is taken as he leaves. A way out that stands him up first (a war's end, a new floor) takes nothing |
-| Message | The player is always told: how much was lost, or that nothing was |
+| Message | At a restart on the spot (and as a dead character goes into a dungeon) the player is told how much was lost, or that nothing was. One who leaves the world dead (logs out, or is warped away) is not told |
 
 **What it costs**, in minutes of hunting alone (dedicated). "On average" already counts the one in three:
 

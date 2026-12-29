@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Party;
 using Pallasite.API.Packets.Quest;
@@ -261,6 +263,55 @@ public sealed class DungeonEntryTests
                 return (null, e); // refused: the account is in
             }
         }
+    }
+
+    /// <summary>A copy with a share of the loss of its own, closing over a dead character: he pays that share, not the open world's, once</summary>
+    [Fact]
+    public async Task KilledInACopy_AndSentOutDead_HePaysTheCopysShare_OnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File.Replace("\"timeLimitSeconds\": 600", "\"deathLossPercent\": 50, \"timeLimitSeconds\": 600") },
+            GameSettings = o => (o.Portals.WarpSeconds, o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (0, 1, 1, 10),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("masmorra9", "Masmorra9", ct);
+        await using var _a = a;
+        await WaitForTheGuardAsync(server, "Masmorra9", guard, ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("masmorra9", a, "Masmorra9", ct);
+        var player = (PlayerEntity)server.Player("Masmorra9");
+        var (copy, _) = await server.RunOfAsync(player);
+        var dog = server.SpawnMonster(TestServer.WildDog, TestServer.StartX, TestServer.StartY); // only the hand that strikes: it need not be near
+        uint needed = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Level = 4; // the seed table has five levels
+            player.Player.Experience = 1_000;
+            needed = player.GetPoint(EPoint.NEEDED_EXPERIENCE);
+            player.Damage(dog, EDamageType.NORMAL, 1_000_000);
+            player.Dead.Should().BeTrue();
+            copy.Closing = true; // the end of the copy: its own way out, which stands nobody up
+        });
+        var whole = (long)needed * 10 / 100;
+        var left = 1_000 - (uint)(whole / 2);
+        whole.Should().BeGreaterThan(1, "half of the loss is another number than the whole");
+
+        await server.FollowWarpAsync("masmorra9", a, "Masmorra9", ct);
+
+        var arrived = (PlayerEntity)server.Player("Masmorra9");
+        await server.OnTheTickAsync(() =>
+        {
+            (arrived.Dead, arrived.CopyPlace, arrived.PositionX, arrived.PositionY).Should().Be((false, null, EXIT_X, EXIT_Y));
+            arrived.GetPoint(EPoint.EXPERIENCE).Should().Be(left);
+        });
+        await a.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("masmorra9", ct);
+        var (again, _) = await server.EnterGameAsync("masmorra9", "Masmorra9", ct);
+        await using var _again = again;
+        await server.OnTheTickAsync(() => server.Player("Masmorra9").GetPoint(EPoint.EXPERIENCE).Should().Be(left));
     }
 
     [Fact]
