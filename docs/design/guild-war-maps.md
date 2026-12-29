@@ -117,9 +117,10 @@ field war.
 - Within 5 m of his own base with the enemy's flag: 1 point; his own flag need not be home. Both flags return after 10 s.
 - Everybody is told at each taking and each point.
 
+A kill gives no point in the flag war: the score counts flags only (public source: the English Guild War Area (Flag) page).
+
 Decided on 2026-12-29 (our choice, no public source):
 
-- A kill gives no point in the flag war: the score counts flags only.
 - Each flag stands on the same spot as its base, the landing place of its side.
 - A carrier who brings his own flag to his base puts it back; no point.
 - After a point both flags are off the map for the 10 s, also the one the other side was carrying.
