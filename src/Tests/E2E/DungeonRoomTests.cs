@@ -141,7 +141,10 @@ public sealed class DungeonRoomTests
         await inside.UntilAsync(() => Of(Boss) == 1, "the other, up again");
         if (rest) await inside.Server.OnTheTickAsync(() => run.SaidGoOn(inside.Player));
         else await inside.KillAsync(m => ReferenceEquals(m, run.TrueOne));
-        await inside.UntilAsync(() => Of(Boss) == 0 && (rest ? run.Phase == 1 : run.Phase == 0), "it goes with the phase");
+        // Without a rest the next phase begins on the tick after this one ends: a state that lasts one tick is no thing to wait for. Its end is
+        // counted and stays (the next phase has a gate, which does not rise). Looked for on the map: the run forgets its monsters when a phase begins
+        await inside.UntilAsync(() => run.PhasesOver == 1 && (!rest || run.Phase == 1) &&
+            !inside.Copy.Entities.OfType<MonsterEntity>().Any(m => m.Proto.Id == Boss), "it goes with the phase");
         if (rest) (await inside.ReadAsync(() => run.PhasesOver)).Should().Be(1, "what lay in the rest is not revived in the next floor");
     }
 

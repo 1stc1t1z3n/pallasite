@@ -11,6 +11,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Friends;
 using Pallasite.API.Packets.Guild;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets.Party;
 using Pallasite.API.Packets.PrivateShop;
@@ -53,6 +54,7 @@ public sealed class GuildWarMapServer : IAsyncLifetime
                 o.Guild.WarArenaMap = Arena;
                 o.Guild.WarMapReadySeconds = 1;
                 o.Guild.WarStartSeconds = 2;
+                (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (1, 1, 3); // every death by a monster would cost, off the war
             }
         };
         await Server.InitializeAsync();
@@ -652,6 +654,29 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
             fallen.Respawn(town: true); // asked before the client has followed the warp
             At(fallen).Should().Be(fell, "he is on his way out and goes nowhere else");
         });
+    }
+
+    [Fact]
+    public async Task KilledByAMonsterOnTheWarMap_AndWarpedOutDead_LosesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, _) = await FightAsync("Free1", "Free2", "FreeA", "FreeB", ct);
+        await using var _a = ana;
+        await using var _c = cris;
+        var player = (PlayerEntity)Server.Player("Free2");
+        var dog = Server.SpawnMonster(TestServer.WildDog, TestServer.StartX, TestServer.StartY); // only the hand that strikes: it need not be near
+        await Server.OnTheTickAsync(() =>
+        {
+            player.Player.Level = 4;
+            player.Player.Experience = 1_000;
+            player.Damage(dog, EDamageType.NORMAL, 1_000_000);
+            player.Dead.Should().BeTrue();
+            player.LeaveToExit(); // out, still dead
+        });
+
+        await Server.FollowWarpAsync("Free2", cris, "Free2", ct);
+
+        await Server.OnTheTickAsync(() => Server.Player("Free2").GetPoint(EPoint.EXPERIENCE).Should().Be(1_000u));
     }
 
     [Fact]
