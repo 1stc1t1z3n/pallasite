@@ -1113,6 +1113,21 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         await ana.ChatAsync("/war_watchers", ct);
         await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm3", Server.Player("Gm3").Player.Level), ct);
         await HearsAsync(ana, Texts.War.WatcherLine.Format(Language.Pt, "Gm4", Server.Player("Gm4").Player.Level), ct);
+
+        // without the permission: refused, and nothing of it is told
+        await cris.ChatAsync("/war_watchers GmA", ct);
+        await HearsAsync(cris, Pallasite.Game.Commands.CommandTexts.NoPermission.Format(Language.Pt), ct);
+        await cris.SyncAsync(ct);
+        cris.PacketLog.Should().NotContain(e => e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message == Texts.War.WatchersOf.Format(Language.Pt, "GmA", "GmB", 2));
+
+        // the war is over and its map closing, the watchers still on it: it is no war to look at any more
+        await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow.AddSeconds(-1));
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.WaitOnTheTickAsync(() => wars.Wars.All(w => w.Id != war.Id), "the war over", ct);
+        await helper.ChatAsync("/war_watchers GmB", ct);
+        await HearsAsync(helper, Texts.War.NoMapWarOfGuild.Format(Language.Pt, "GmB"), ct);
+        await ana.ChatAsync("/war_watchers", ct);
+        await HearsAsync(ana, Texts.War.NoWarToLookAt.Format(Language.Pt), ct);
     }
 
     [Fact]
