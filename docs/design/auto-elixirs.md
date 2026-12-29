@@ -13,7 +13,7 @@ switch-on and then once a second, with no threshold. What is poured counts as us
 dead or stunned. One Sun and one Moon are on at a time: a second of the same kind switches the first off, which keeps what it has left. From a pile,
 one is set apart into a free place first. While on, an elixir is not moved, traded, dropped, sold, stored or destroyed. A match refuses it and
 switches it off; a duel and a war allow it. It stays on after a death and a logout. The last drink takes what is left, and the empty elixir goes.
-No level and no wait.
+No level and no wait. One whose row has no charge is not switched on, and is kept.
 
 **Our choice:** one elixir drinks in a step of the server at most; nothing is drunk in a quiz; the amount used is written behind, at most every ten
 seconds, at a switch and at the logout.

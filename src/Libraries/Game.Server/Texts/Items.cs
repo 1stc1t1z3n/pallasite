@@ -217,6 +217,10 @@ public static partial class Texts
 
         public static readonly Text ElixirOff = new("items.elixir-off", "Elixir desligado.", "Elixir switched off.");
 
+        public static readonly Text ElixirOffInMatch = new("items.elixir-off-in-match",
+            "O elixir foi desligado: num combate de arena não se bebe nada.",
+            "The elixir was switched off: nothing is drunk in an arena match.");
+
         public static readonly Text ElixirNoRoom = new("items.elixir-no-room",
             "Precisas de um espaço livre para separar um elixir.",
             "You need a free space to set one elixir apart.");
