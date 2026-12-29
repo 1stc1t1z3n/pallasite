@@ -4,6 +4,7 @@ using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.PrivateShop;
@@ -63,6 +64,27 @@ public sealed class ClassicBasicsTests
         await bot.SendAsync(new ClickNpc { Vid = keeper }, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "ShowMeSafeboxPassword", Wait, ct);
         await bot.ChatAsync("/safebox_password 000000", ct);
+    }
+
+    /// <summary>A player's entity has the number of his class, 0 for a male warrior: a click on him is not a click on a person of that number</summary>
+    [Fact]
+    public async Task AClickOnAPlayer_OpensNothingOfThePersonOfHisClassNumberAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var opened = 0;
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E class number", (uint)EPlayerClassGendered.WARRIOR_MALE, (_, _) =>
+        {
+            Interlocked.Increment(ref opened);
+            return Task.CompletedTask;
+        });
+        var (bot, _) = await server.EnterGameAsync("classe1", "Classe1", ct, EPlayerClassGendered.WARRIOR_MALE);
+        await using var _b = bot;
+
+        await bot.SendAsync(new ClickNpc { Vid = server.Player("Classe1").Vid }, ct); // on himself, as on any other
+        await bot.SyncAsync(ct);
+
+        Volatile.Read(ref opened).Should().Be(0);
     }
 
     [Fact]
