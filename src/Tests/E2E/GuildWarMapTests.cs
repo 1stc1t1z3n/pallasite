@@ -803,11 +803,14 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         var (ben, _) = await Server.EnterGameAsync("Watch3", "Watch3", ct);
         await using var ___ = ben;
         var wars = Server.Services.GetRequiredService<GuildWarManager>();
-        var (x, y, index) = (0, 0, 0);
+        var (x, y) = (0, 0);
         await Server.OnTheTickAsync(() =>
         {
             (x, y) = At((PlayerEntity)Server.Player("Watch3"));
-            index = wars.Watchable().FindIndex(w => w.Id == war.Id);
+            // the bailiff lists 8 wars at most, and the tests before this one may leave as many open: this one goes first
+            var list = (List<War>)wars.Wars;
+            list.Remove(war);
+            list.Insert(0, war);
         });
         var bailiff = Server.SpawnMonster(11001, x + 300, y);
         await Server.WaitOnTheTickAsync(() => Server.Player("Watch3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
@@ -815,7 +818,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         async Task AnswerAsync()
         {
             await ben.WaitForAsync<QuestScript>(s => s.Source.Contains(Texts.War.WatchQuestion.Format(Language.Pt), StringComparison.Ordinal), Timeout, ct);
-            await ben.AnswerQuestAsync((byte)index, ct);
+            await ben.AnswerQuestAsync(0, ct); // the first war listed
         }
 
         // no room: said, and he stays
