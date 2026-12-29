@@ -183,6 +183,22 @@ public static partial class Texts
             "As guerras ainda não estão disponíveis. Tenta outra vez dentro de instantes.",
             "The wars are not available yet. Try again in a moment.");
 
+        public static readonly Text NoWarToLookAt = new("war.no-war-to-look-at",
+            "Não há aqui nenhuma guerra para ver.",
+            "There is no war here to look at.");
+
+        public static readonly Text NoMapWarOfGuild = new("war.no-map-war-of-guild",
+            "A Guild {0} não tem guerra com mapa neste canal.",
+            "The guild {0} has no war with a map on this channel.");
+
+        public static readonly Text WatchersOf = new("war.watchers-of",
+            "Guerra {0} contra {1}, a assistir: {2}.",
+            "War {0} against {1}, watching: {2}.");
+
+        public static readonly Text WatcherLine = new("war.watcher-line",
+            "{0}, nível {1}",
+            "{0}, level {1}");
+
         public static readonly Text WatchWait = new("war.watch-wait",
             "Aguarda um momento antes de voltares a assistir a uma guerra.",
             "Wait a moment before you watch a war again.");
