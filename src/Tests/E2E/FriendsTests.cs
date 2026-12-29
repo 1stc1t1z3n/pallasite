@@ -9,7 +9,10 @@ using Pallasite.API.Packets.Friends;
 using Pallasite.Caching;
 using Pallasite.Game;
 using Pallasite.API;
+using Pallasite.Game.Friends;
+using Pallasite.Game.World.Entities;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -279,10 +282,41 @@ public sealed class FriendsFailedReadTests
         server.Logs.Count(l => l.Contains("could not be read", StringComparison.Ordinal)).Should().Be(1);
 
         Volatile.Write(ref cacheDown, false);
-        var list = await ana.WaitForAsync<MessengerList>(null, ReadRetry.After + Timeout, ct);
+        var list = await ana.WaitForAsync<MessengerList>(null, ReadRetry.Delay(id, 1) + Timeout, ct);
         list.Friends.Should().ContainSingle().Which.Name.Should().Be("Amigo6");
         await rui.SendAsync(new MessengerAddByName { Name = "Amiga5" }, ct);
         await ana.WaitForAsync<ChatOutcoming>(m => m.Message == "messenger_auth Amigo4", Timeout, ct);
+    }
+
+    [Fact]
+    public async Task WhoWatchesUnseen_WithHisListNotRead_IsAnsweredForAsOfflineAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var reads = new FailedRead();
+        await using var server = new TestServer { ReplaceServices = services => services.AddSingleton<IInterceptor>(reads) };
+        await server.InitializeAsync();
+        var (staff, _) = await server.EnterGameAsync("amiga3", "Amiga3", ct);
+        await using var _ = staff;
+        var (rui, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct);
+        await using var __ = rui;
+        await rui.WaitForAsync<MessengerList>(null, Timeout, ct);
+        await staff.WaitForAsync<MessengerList>(null, Timeout, ct);
+        var watcher = (PlayerEntity)server.Player("Amiga3");
+        var friends = server.Services.GetRequiredService<FriendsManager>();
+        await server.OnTheTickAsync(() => watcher.Groups.Add(PermGroup.OperatorGroup));
+        await staff.ChatAsync("/invisible", ct);
+        await rui.WaitForAsync<RemoveCharacter>(r => r.Vid == watcher.Vid, Timeout, ct);
+
+        // as at an entry by a warp while watching, with a read that fails
+        await server.OnTheTickAsync(() =>
+        {
+            friends.Leave(watcher);
+            reads.FailNext();
+            return friends.EnterAsync(watcher);
+        });
+
+        await rui.SendAsync(new MessengerAddByName { Name = "Amiga3" }, ct);
+        await rui.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Friends.RequestSent.Format(Language.Pt, "Amiga3"), Timeout, ct);
     }
 
     private sealed class FailedRead : DbCommandInterceptor
