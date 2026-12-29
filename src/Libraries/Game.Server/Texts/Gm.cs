@@ -211,6 +211,26 @@ public static partial class Texts
             "Classe inválida.",
             "Job not valid.");
 
+        public static readonly Text ItemBusy = new("gm.item-busy",
+            "Fecha a troca ou a loja primeiro.",
+            "Close the trade or the shop first.");
+
+        public static readonly Text ItemCellEmpty = new("gm.item-cell-empty",
+            "Não há item na posição {0:D} da mochila.",
+            "There is no item in cell {0:D} of the bag.");
+
+        public static readonly Text ItemNotChangeable = new("gm.item-not-changeable",
+            "Este item não pode receber essa alteração.",
+            "This item cannot take that change.");
+
+        public static readonly Text ItemChanged = new("gm.item-changed",
+            "Item alterado.",
+            "Item changed.");
+
+        public static readonly Text MonsterUnknown = new("gm.monster-unknown",
+            "Não há monstro com esse número.",
+            "There is no monster with that number.");
+
         public static readonly Text WeaponDamage = new("gm.weapon-damage",
             "Dano da arma: {0}-{1}",
             "Weapon damage: {0}-{1}");
