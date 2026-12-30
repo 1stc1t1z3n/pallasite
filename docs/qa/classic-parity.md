@@ -87,7 +87,6 @@ The short name in the Source column is a link to the page.
 | Reflection of a magic hit (reflect curse) | none | - | a bonus of ours, of the final damage; `S/World/Entities/PlayerEntity.HitBonuses.cs:62` | `HitBonusTests.ReflectCurse_SendsAMagicHitBack_AndNotAPlainOne` | DIFFERENT ON PURPOSE |
 | Poison tick and the dark protection | the tick goes through the shield and the 90 % | no public source | the same; `S/World/Entities/Entity.cs:934` | `PoisonTests.ThePoisonTick_GoesThroughTheDarkProtection_LikeAnyHit` | TESTED |
 | Item shop attack and defence percents (at most +300 and -200) | taken after the 90 % rule | no public source | not there: the item shop sells looks only (owner's decision) | - | DIFFERENT ON PURPOSE |
-| The ruler's blessing of the kingdom (+10 % attacker's, -10 % victim's) | taken after the 90 % rule | no public source | not there | - | MISSING |
 | Poison | never kills | no public source | a last tick leaves 1 life, burning still kills; `S/World/Entities/Entity.Status.cs:194` | `PoisonTests` | TESTED |
 | Poison on a monster | once in its life; less likely on a higher level | no public source | `S/World/Entities/Entity.Status.cs:106` | `SkillDamageTests` | TESTED |
 | A monster's plain hit: slow, poison, stun, critical, piercing | each kind of monster has its own chances; how a value counts is not said anywhere public | no public source | the value of the monster table is the percent of the plain hits that land (melee, arrow, bolt; not its skills), scaled by `Game:Battle:MonsterEffectChancePercent` (100); the effects, resistances, immunities and lengths are those of a player's hit, and after a monster's stun no monster stuns that player for `Game:Battle:MonsterStunRestSeconds` (3; a protection of ours, on by default, so that a group of monsters cannot hold a player for ever); our choice, no public source; `S/World/Entities/MonsterEntity.HitEffects.cs` | `MonsterHitEffectsTests`, `E2E/MonsterHitEffectsTests` | TESTED |
@@ -382,9 +381,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 |---:|---|---|---|---|
 | 1 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | a realm's script with the numbers of the game |
 | 2 | Fishing: the Fisherman's quests | MISSING | S | E2E: a quest of the Fisherman is taken and finished |
-| 3 | The special items of features we lack | MISSING | M | A table or E2E each |
-| 4 | Belt, guild land, Lycan, classic dungeons | MISSING | L | A design page, then an E2E each |
-| 5 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
+| 3 | Belt, guild land, Lycan, classic dungeons | MISSING | L | A design page, then an E2E each |
 
 [fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
 [berserk]: https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch
