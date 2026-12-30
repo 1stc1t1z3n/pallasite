@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using Pallasite;
 using Pallasite.Game.Quest.Files;
 using Pallasite.Single;
@@ -8,5 +9,7 @@ if (await QuestCheck.RunAsync(args, Console.Out) is { } questCode) return questC
 if (args is [CreateAccountCommand.Name, ..]) return await CreateAccountCommand.RunAsync(args);
 if (HostArguments.Check(args, Console.Error, [.. QuestCheck.Commands, "--check-dungeons", CreateAccountCommand.Name]) is { } refused) return refused;
 
-var host = SingleHost.CreateBuilder(args).Build();
+HostApplicationBuilder builder = null!;
+if (await ServerStartException.RunAsync(() => { builder = SingleHost.CreateBuilder(args); return Task.CompletedTask; }) is var faulty and not 0) return faulty;
+var host = builder.Build();
 return await SingleHost.RunAsync(host);

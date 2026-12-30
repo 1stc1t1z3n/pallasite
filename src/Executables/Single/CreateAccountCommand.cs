@@ -23,6 +23,11 @@ public static class CreateAccountCommand
             await SingleHost.MigrateAsync(host.Services);
             return await AskAndCreateAsync(host.Services, args.Length > 1 ? args[1] : null, Console.In, Console.Out);
         }
+        catch (ServerStartException e)
+        {
+            await Console.Error.WriteLineAsync($"No account was made: {e.Message}");
+            return ServerStartException.ExitCode;
+        }
         catch (Exception e) when (IsBusy(e))
         {
             await Console.Error.WriteLineAsync("The database is busy: stop the server first and try again. No account was made.");

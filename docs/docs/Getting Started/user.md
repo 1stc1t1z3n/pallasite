@@ -96,6 +96,17 @@ MARKADDR_DICT = {
 
 For more information see [Client](client.md)
 
+### Your own settings
+
+Put your settings in `appsettings.local.json`, next to `appsettings.json` (it is not in the download, so an update that
+replaces the shipped files leaves it). `Pallasite.Single`, `Pallasite.Game` and `Pallasite.Auth` read it after
+`appsettings.json` and `appsettings.{Environment}.json`; environment variables and the command line still win. A fault in
+it stops the start, with the line. Keep it when you move to a new version.
+
+```json
+{ "Hosting": { "IpAddress": "0.0.0.0" } }
+```
+
 ### Startup
 
 ```sh
