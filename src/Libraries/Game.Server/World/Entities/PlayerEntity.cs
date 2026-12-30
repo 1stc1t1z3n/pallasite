@@ -3176,7 +3176,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var wasDead = Dead;
         if (wasDead) PlaceAt(x, y); // dead: not shown; Revive shows him once, there
         if (wasDead) Revive(false);
-        OnBadStatusRemoved();
+        RemoveBadStatus(); // what runs on him too (poison, fire, stun, slow), not only the affects that show it
         Health = GetPoint(EPoint.MAX_HP);
         Mana = GetPoint(EPoint.MAX_SP);
         this.SendPoints();
