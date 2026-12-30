@@ -164,31 +164,17 @@ public class QuadTree : IQuadTree
         _se = new QuadTree(X + halfWidth1, Y + halfHeight1, halfWidth2, halfHeight2, Capacity);
         Subdivided = true;
 
-        // Move our own objects to our children
+        // Move our own objects to our children. By where each one is now against the middle, never by the children's bounds: one that moved and
+        // the tree was not told yet may be outside this quad, and it goes to the nearest child, whose bounds its next UpdatePosition looks at
+        var midX = X + halfWidth1;
+        var midY = Y + halfHeight1;
         foreach (var entity in _objects)
         {
-            entity.LastQuadTree = null;
-            var addedOnNw = false;
-            var addedOnNe = false;
-            var addedOnSw = false;
-            var addedOnSe = false;
-            addedOnNw = _nw.Insert(entity);
-            if (!addedOnNw)
-            {
-                addedOnNe = _ne.Insert(entity);
-            }
-
-            if (!addedOnNe)
-            {
-                addedOnSw = _sw.Insert(entity);
-            }
-
-            if (!addedOnSw)
-            {
-                addedOnSe = _se.Insert(entity);
-            }
-
-            Debug.Assert(addedOnNw || addedOnNe || addedOnSw || addedOnSe, "Entity must be added to any quadrant");
+            var child = entity.PositionX < midX
+                ? entity.PositionY < midY ? _nw : _ne
+                : entity.PositionY < midY ? _sw : _se;
+            entity.LastQuadTree = child;
+            child._objects.Add(entity);
         }
 
         _objects.Clear();
@@ -205,7 +191,8 @@ public class QuadTree : IQuadTree
 
         if (entity.LastQuadTree is QuadTree qt)
         {
-            if (!qt.Bounds.Contains(entity.PositionX, entity.PositionY))
+            // a position outside the whole tree has no quad: the entity stays filed where it was, not nowhere
+            if (!qt.Bounds.Contains(entity.PositionX, entity.PositionY) && Bounds.Contains(entity.PositionX, entity.PositionY))
             {
                 qt.Remove(entity);
                 Insert(entity);
