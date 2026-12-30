@@ -56,6 +56,8 @@ public partial class PlayerEntity
 
     private async Task LearnFromManualAsync(PlayerSkills skills, ItemInstance manual, ESkill id)
     {
+        if (SkillResetInFlight) return; // as the removing scroll: nothing changes in the skills while a reset is being written
+
         await UseOneAsync(manual,
             effect: () => SaveSkill(skills.Grant(id)),
             undo: () => skills.SetLevel(id, ESkillLevel.UNLEARNED));
@@ -87,7 +89,7 @@ public partial class PlayerEntity
         }
 
         if (await window.PickAsync(window.Word(Texts.Skills.WardRemove), window.Word(Texts.Skills.ResetYes)) != 0 ||
-            !StillUsable(scroll) || SkillResetInFlight || skills.Chosen(boost: false) == ESkill.UNKNOWN)
+            !StillUsable(scroll) || SkillResetInFlight || SnapshotHeld || skills.Chosen(boost: false) == ESkill.UNKNOWN)
         {
             return;
         }

@@ -111,6 +111,45 @@ public sealed class WardAndBoostTests : IDisposable
         player.GetPoint(EPoint.SKILL).Should().Be(2);
     }
 
+    /// <summary>With a yang unit in flight the player's row waits: the point taken would not be saved with its count, and could be refunded twice</summary>
+    [Fact]
+    public void APoint_IsNotTaken_WhileThePlayersRowIsHeld()
+    {
+        var (_, player, skills) = Sura();
+        skills.Grant(ESkill.WARD_AMBUSH);
+        player.SetPoint(EPoint.SKILL, 3);
+
+        player.BeginYang();
+        skills.SkillUp(ESkill.WARD_AMBUSH);
+        skills.GetSkillLevel(ESkill.WARD_AMBUSH).Should().Be((ESkillLevel)1);
+        player.GetPoint(EPoint.SKILL).Should().Be(3);
+
+        player.EndYang();
+        skills.SkillUp(ESkill.WARD_AMBUSH);
+        skills.GetSkillLevel(ESkill.WARD_AMBUSH).Should().Be((ESkillLevel)2);
+    }
+
+    [Theory]
+    [InlineData(ESkill.WARD_AMBUSH)]
+    [InlineData(ESkill.BOOST_FINGER_STRIKE)]
+    public void From17_ItCanJumpToMaster_AsAClassSkill(ESkill id)
+    {
+        var (_, player, skills) = Sura();
+        skills.Grant(id);
+        skills.SetLevel(id, ESkillLevel.NORMAL17 - 1);
+        player.SetPoint(EPoint.SKILL, 1);
+        player.Random = new EveryDrawLands();
+
+        skills.SkillUp(id);
+
+        skills.GetSkillLevel(id).Should().Be(ESkillLevel.MASTER_M1);
+    }
+
+    private sealed class EveryDrawLands : Random
+    {
+        public override int Next(int minValue, int maxValue) => minValue;
+    }
+
     [Fact]
     public void WithTheOptionOff_NothingGoesIntoThem()
     {
@@ -132,15 +171,18 @@ public sealed class WardAndBoostTests : IDisposable
     [InlineData(true)]
     public void ForgettingTheSkills_OrAnotherPath_UnlearnsThem(bool otherPath)
     {
-        var (_, _, skills) = Sura();
+        var (_, player, skills) = Sura();
         skills.Grant(ESkill.WARD_AMBUSH);
         skills.Grant(ESkill.BOOST_FINGER_STRIKE);
+        player.SetPoint(EPoint.SKILL, 3);
 
         if (otherPath) skills.SetSkillGroup(ESkillGroup.BRANCH_B);
         else skills.ClearSkills();
 
         skills[ESkill.WARD_AMBUSH]!.Level.Should().Be(ESkillLevel.UNLEARNED, "the row stays, so the save writes it over");
         skills[ESkill.BOOST_FINGER_STRIKE]!.Level.Should().Be(ESkillLevel.UNLEARNED);
+        // forgetting all gives back every point of the levels, a ward's too; another path gives back none, as for the class skills
+        player.GetPoint(EPoint.SKILL).Should().Be(otherPath ? 3 : player.GetPoint(EPoint.LEVEL) - 1);
     }
 
     [Theory]

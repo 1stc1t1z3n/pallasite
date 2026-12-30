@@ -172,6 +172,7 @@ public partial class PlayerSkills : IPlayerSkills
         if (_player.GetPoint(EPoint.LEVEL) < MINIMUM_LEVEL) return;
 
         // todo: prevent changing skill group in certain situations
+        if (_player.SkillResetInFlight) return; // a refused write would put back a skill of the path left behind
 
         if (_player.Player.SkillGroup != skillGroup) ForgetWardAndBoost(); // the boost was of the path left behind
 
@@ -381,6 +382,8 @@ public partial class PlayerSkills : IPlayerSkills
         }
 
         if (method == ESkillLevelMethod.POINT && _player.SkillResetInFlight) return;
+        // the point, its count and the skill are written in one unit: not while the player's row would be left out of it
+        if (method == ESkillLevelMethod.POINT && wardOrBoost && _player.SnapshotHeld) return;
 
         if (method == ESkillLevelMethod.POINT)
         {
