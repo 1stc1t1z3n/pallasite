@@ -264,6 +264,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         [EPoint.RESIST_ASSASSIN]          = EApplyType.RESIST_ASSASSIN,
         [EPoint.RESIST_SURA]              = EApplyType.RESIST_SURA,
         [EPoint.RESIST_SHAMAN]            = EApplyType.RESIST_SHAMAN,
+        [EPoint.ATTACK_BONUS_LYCAN]       = EApplyType.ATTACK_BONUS_LYCAN,
+        [EPoint.RESIST_LYCAN]             = EApplyType.RESIST_LYCAN,
+        [EPoint.RESIST_CLAW]              = EApplyType.RESIST_CLAW,
         [EPoint.MALL_ATT_BONUS]           = EApplyType.MALL_ATTACK_BONUS,
         [EPoint.MALL_DEF_BONUS]           = EApplyType.MALL_DEF_BONUS,
         [EPoint.MALL_EXP_BONUS]           = EApplyType.MALL_EXP_BONUS,
@@ -731,7 +734,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // EApplyType.SKILL packs a skill vnum and a value (not a sum), and EApplyType.NONE is nothing: neither is a bonus here
         _equipmentBonus[(byte)EApplyType.NONE] = 0;
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
-        Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
+        Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, ApplyTypes.OwnCount); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
         var hid = _specialGains.HideRank;
         _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit

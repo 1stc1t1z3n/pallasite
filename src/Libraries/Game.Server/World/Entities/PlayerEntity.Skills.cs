@@ -75,6 +75,7 @@ public partial class PlayerEntity
             EWeaponType.DAGGER => EPoint.RESIST_DAGGER,
             EWeaponType.BELL => EPoint.RESIST_BELL,
             EWeaponType.FAN => EPoint.RESIST_FAN,
+            EWeaponType.CLAW => EPoint.RESIST_CLAW,
             _ => null
         }
         : null;

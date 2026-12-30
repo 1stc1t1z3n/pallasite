@@ -840,7 +840,7 @@ A fifth class, which the classic game does not have (look 8). **He is male only.
 |---|---|---|---|
 |`Game:Lycan:Enabled`|`bool`|`false`|Off, creating one is refused like any failed creation and nothing else changes. A character made while it was on still enters when it is off (our choice)|
 
-On, it is made from level 1 in all three kingdoms (our choice: no public source gives a condition). So far it has no skill path, no claws and no armour of its own.
+On, it is made from level 1 in all three kingdoms (our choice: no public source gives a condition). Its claws and armour are the third thing below; the shipped item table has none yet.
 
 |What|Value|Source|
 |---|---|---|
@@ -848,7 +848,7 @@ On, it is made from level 1 in all three kingdoms (our choice: no public source 
 |HP|600, 40 a VIT, 36 to 44 a level|[HP page](https://de-wiki.metin2.gameforge.com/index.php/Trefferpunkte)|
 |SP|200, 20 an INT, 18 to 22 a level|the growth: [SP page](https://de-wiki.metin2.gameforge.com/index.php/Magiepunkte); the base has no public source (the other classes' 200)|
 |Attack|twice the level + VIT + DEX + INT; STR gives none|VIT's 1 and STR's none: the status page; DEX and INT: our choice|
-|Equipment|only what is closed to none of the four classes; no costumes|our choice, until his own equipment exists|
+|Equipment|claws (weapon subtype 8) and items with the Lycan's mark; of the rest only what is closed to none of the four classes, and no weapon of theirs (but the wedding's) nor a costume|our choice|
 |Movement and attack pace|timed by the male ninja's motions|our choice, until it has its own|
 |Quests|`by class` may have a `lycan` line; without one he has the warrior's|our choice|
 
@@ -879,8 +879,25 @@ Sources: the skill pages of https://de-wiki.metin2.gameforge.com (Zerreißen, At
 **Our choice** (no public source): the rate of the bleeding on monsters; the numbers 170 to 175; the reach (3, 5, 3 and 8 metres); the waits read as seconds; a wait of 2 for the crimson soul at its first
 level; the chance to bleed (5 + 15 K %) and to faint (5 + 10 K %) and the 2 seconds of the faint; the claw's effects landing on every hit for 10 seconds; the bleeding
 drawn as poison (the client has no mark for it); the jump of Wolf Pounce: for 2 seconds after a cast on a victim in reach the movement check takes a way towards that victim, not past it, of up to the skill's reach, also with
-nothing saved of the walking budget, never on top of it. The shield penetration the page gives the indigo soul from G2 has no number and is not there. No claw is asked for
-yet: claws and the Lycan's armour come later.
+nothing saved of the walking budget, never on top of it. The shield penetration the page gives the indigo soul from G2 has no number and is not there. Each of the six skills asks for a claw in the hand.
+
+### The Lycan's claws, armour and bonuses
+
+A claw is a weapon of subtype 8: only the Lycan wears it, it counts in close skills, and its blows are timed by the daggers' motions. The item table marks what else is
+his, armour and helmets, with the anti flag 64 (the bit after the shaman's, which the classic table does not use): no other class wears a marked item, and the Lycan does,
+also one closed to all four. No claw or armour of his ships with the server: a new one starts with potions only (`Game:NewCharacter:Items:Lycan`).
+
+| Apply type | Number | What it does |
+|---|---|---|
+| `ATTACK_BONUS_LYCAN` | 103 | strong against Lycans, % |
+| `RESIST_LYCAN` | 104 | defence against Lycans, % |
+| `RESIST_CLAW` | 105 | defence against claws, % |
+| `BLEEDING_PCT` | 106 | chance, %, that a plain blow makes the victim bleed (the rules of Shred's bleeding) |
+| `BLEEDING_REDUCE` | 107 | taken off the per mille of each bite on a player, never down to nothing |
+
+The kinds of bonus are those of the public pages [Bonuses](https://en-wiki.metin2.gameforge.com/index.php/Bonuses) and
+[Three Emperors Shield](https://en-wiki.metin2.gameforge.com/index.php/Three_Emperors_Shield). **Our choice:** the numbers, the mark, how resistance lowers the bleeding,
+and strong against Lycans (no page has it; without it he would be the only class nothing is strong against). The original client shows no line for these five.
 
 ## Movements
 

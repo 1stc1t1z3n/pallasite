@@ -141,8 +141,8 @@ internal sealed class ItemManager : IItemManager, ILoadable
     internal static uint WearFlagsOf(byte type, uint flags, bool belts) => belts && type == (byte)EItemType.BELT ? (uint)EWearFlags.BELT : flags;
 
     /// <summary>
-    /// The applies of one item as the item table defines them: a type from <see cref="ApplyTypes.FirstOwn"/> up is the server's own
-    /// (what a skill gives) and is left out, with one log line for the item; the rest loads as it is
+    /// The applies of one item as the item table defines them: a type the tables may not define
+    /// (<see cref="ApplyTypes.OfTheTables"/>) is left out, with one log line for the item; the rest loads as it is
     /// </summary>
     internal static ItemApplyData[] TableApplies(ILogger logger, uint id, IEnumerable<ItemApplyData> applies)
     {
@@ -150,7 +150,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
         var left = new List<byte>();
         foreach (var apply in applies)
         {
-            if (apply.Type >= ApplyTypes.FirstOwn) left.Add(apply.Type);
+            if (!ApplyTypes.OfTheTables(apply.Type)) left.Add(apply.Type);
             else kept.Add(new ItemApplyData { Type = apply.Type, Value = apply.Value });
         }
 

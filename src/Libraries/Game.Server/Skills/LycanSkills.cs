@@ -33,8 +33,8 @@ internal static class LycanSkills
     /// One bite: on a monster our poison's rate of its rank (our choice; the page gives a flat 5 %), on a player our poison's rate of a player, with
     /// none of the reductions of poison
     /// </summary>
-    internal static int Bite(long maxHp, int? rank, SkillsOptions options) =>
-        SkillDamage.PoisonPerTick(maxHp, rank is { } of ? options.PoisonRateByRank.ElementAtOrDefault(of) : options.PoisonRatePlayer);
+    internal static int Bite(long maxHp, int? rank, SkillsOptions options, int reduce = 0) =>
+        SkillDamage.PoisonPerTick(maxHp, rank is { } of ? options.PoisonRateByRank.ElementAtOrDefault(of) : Math.Max(1, options.PoisonRatePlayer - reduce));
 
     internal static readonly TimeSpan ClawTime = TimeSpan.FromSeconds(10);
 

@@ -840,6 +840,7 @@ public sealed partial class MonsterEntity : Entity
             case >= EPoint.ATTACK_BONUS_HUMAN and <= EPoint.RESIST_SHAMAN:
             case >= EPoint.RESIST_ICE and <= EPoint.RESIST_DARK:
             case >= EPoint.ATTACK_BONUS_STONE and <= EPoint.ATTACK_BONUS_DARK:
+            case >= EPoint.ATTACK_BONUS_LYCAN and <= EPoint.RESIST_CLAW:
                 return 0;
         }
 

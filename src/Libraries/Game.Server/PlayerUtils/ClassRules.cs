@@ -29,22 +29,30 @@ internal readonly record struct ClassRules(
         EPlayerClass.NINJA => new("Assassin", EAntiFlags.ASSASSIN, EPoint.ATTACK_BONUS_ASSASSIN, EPoint.RESIST_ASSASSIN, 31),
         EPlayerClass.SURA => new("Sura", EAntiFlags.SURA, EPoint.ATTACK_BONUS_SURA, EPoint.RESIST_SURA, 61),
         EPlayerClass.SHAMAN => new("Shaman", EAntiFlags.SHAMAN, EPoint.ATTACK_BONUS_SHAMAN, EPoint.RESIST_SHAMAN, 91),
-        EPlayerClass.LYCAN => new("Lycan", 0, null, null, 170),
+        EPlayerClass.LYCAN => new("Lycan", 0, EPoint.ATTACK_BONUS_LYCAN, EPoint.RESIST_LYCAN, 170),
         _ => throw new ArgumentOutOfRangeException(nameof(@class), @class, "a class without rules"),
     };
 
     /// <summary>
-    /// Whether the class may wear an item (the sex is another question). A classic class: the item does not have its flag. The
-    /// Lycan (our choice): only an item closed to none of the four classes, since one closed to all four may mean that nobody
-    /// wears it, and his own equipment does not exist yet; costumes are closed to him until they have a look for him.
+    /// Whether the class may wear an item (the sex is another question). A classic class: the item has neither its flag nor the
+    /// Lycan's mark, and is not a claw. The Lycan (our choice): a claw, or an item with his mark; of the rest only what is closed to
+    /// none of the four classes, since one closed to all four may mean that nobody wears it, and no weapon of theirs (but the
+    /// wedding's) nor a costume, which have no look for him.
     /// </summary>
-    public bool CanUse(uint antiFlags, byte itemType)
+    public bool CanUse(uint antiFlags, byte itemType, byte subtype)
     {
-        if (AntiFlag != 0) return (antiFlags & (uint)AntiFlag) == 0;
-        return itemType != (byte)EItemType.COSTUME && ((EAntiFlags)antiFlags & Classic) == 0;
+        var flags = (EAntiFlags)antiFlags;
+        var weapon = itemType == (byte)EItemType.WEAPON;
+        var claw = weapon && subtype == (byte)EWeaponType.CLAW;
+        if (AntiFlag != 0) return !claw && (flags & (AntiFlag | EAntiFlags.LYCAN)) == 0;
+        if (claw || (flags & EAntiFlags.LYCAN) != 0) return true;
+        return itemType != (byte)EItemType.COSTUME && (!weapon || subtype == (byte)EWeaponType.WEDDING) && (flags & Classic) == 0;
     }
 
     /// <summary>The motions the server times a character by: the Lycan has none, and stands in with the male ninja's (our choice)</summary>
     public static EPlayerClassGendered MotionLook(EPlayerClassGendered look) =>
         look == EPlayerClassGendered.LYCAN_MALE ? EPlayerClassGendered.NINJA_MALE : look;
+
+    /// <summary>The weapon whose motions time a blow: claws stand in with the daggers' (our choice)</summary>
+    public static EWeaponType MotionWeapon(EWeaponType weapon) => weapon == EWeaponType.CLAW ? EWeaponType.DAGGER : weapon;
 }

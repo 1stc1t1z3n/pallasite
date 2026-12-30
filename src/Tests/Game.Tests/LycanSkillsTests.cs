@@ -78,6 +78,15 @@ public sealed class LycanSkillsTests
     public void ABite_IsOfOurPoisonsRate(int? rank, int bite) =>
         LycanSkills.Bite(100_000, rank, new Pallasite.Game.Extensions.SkillsOptions()).Should().Be(bite);
 
+    [Fact]
+    public void ResistanceToBleeding_LowersAPlayersBite_AndNeverToNothing()
+    {
+        var options = new Pallasite.Game.Extensions.SkillsOptions();
+        LycanSkills.Bite(100_000, null, options, 5).Should().Be(4500);
+        LycanSkills.Bite(100_000, null, options, 500).Should().Be(100);
+        LycanSkills.Bite(100_000, 0, options, 500).Should().Be(8000); // a monster has no resistance to it
+    }
+
     /// <summary>A jump's reach counts with nothing saved, is spent as it is covered, is not added to what is saved, and ends after its time</summary>
     [Fact]
     public void AJumpsReach_IsTakenOnce_AndOnlyForItsTime()

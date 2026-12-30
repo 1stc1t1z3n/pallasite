@@ -95,6 +95,12 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>A quest item (QM-05): not tradable, sellable, storable or fit for a private shop</summary>
     public const uint QuestClaw = 30028;
 
+    /// <summary>
+    /// Test items for the Lycan, not in the seed: a claw; his armour (closed to the four classes and marked his; bleeding on every plain
+    /// hit); a helmet anybody wears (strong 50 % against Lycans, 10 % defence against them and 20 % against claws)
+    /// </summary>
+    public const uint LycanClaw = 69001, LycanArmour = 69002, LycanBaneHelmet = 69003;
+
     /// <summary>The sash cleaning scroll (USE_DETACHMENT, VALUE0 7), not in the seed either (F2-24)</summary>
     public const uint SashClean = 85009;
 
@@ -1143,6 +1149,18 @@ public sealed class TestServer : IAsyncLifetime
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HastePotion => HastePotionProto, AntidotePerch => AntidotePerchProto, StoneHandbook => StoneHandbookProto, GrilledSmelt or GrilledShiri or GrilledMirrorCarp => Fish(id), ExtractionScroll => ExtractionScrollProto, CorrectionScroll => CorrectionScrollProto, ShopCorrection => UseProto(id, 10), StoneBag => UseProto(id, 9), BigFirecracker or Goodies or WarmWine => UseProto(id, 10), HidingFish => UseProto(id, 13), StoneCompass or ColourlessRocket or KeptTrinket or SpouseCharm => UseProto(id, 10), FruitOfLife or ShopFruit => UseProto(id, 10, 2000, 8), HorseCallBook => UseProto(id, 10, 131, 50), PolymorphBook => UseProto(id, 10, 0, 20, 80, 15), EmptyPolymorphBook => UseProto(id, 10), SunElixir or SunElixirMedium => Elixir(id), SunElixirLargest => Stackable(Elixir(id)), SunElixirNoCharge => UseProto(id, 10, 0), HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             PlainBelt => _belts[0], Belt => _belts[1],
+            LycanClaw => new() { Id = id, Name = "Test Claw", Size = 2, Type = (byte)EItemType.WEAPON, Subtype = (byte)EWeaponType.CLAW, WearFlags = (uint)EWearFlags.WEAPON, Values = [0, 0, 0, 13, 15, 0] },
+            LycanArmour => new()
+            {
+                Id = id, Name = "Test Lycan Armour", Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 0, WearFlags = (uint)EWearFlags.BODY, Values = new int[6],
+                AntiFlags = (uint)(EAntiFlags.WARRIOR | EAntiFlags.ASSASSIN | EAntiFlags.SURA | EAntiFlags.SHAMAN | EAntiFlags.LYCAN),
+                Applies = [new() { Type = (byte)EApplyType.BLEEDING_PCT, Value = 100 }],
+            },
+            LycanBaneHelmet => new()
+            {
+                Id = id, Name = "Test Bane Helmet", Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1, WearFlags = (uint)EWearFlags.HEAD, Values = new int[6],
+                Applies = [new() { Type = (byte)EApplyType.ATTACK_BONUS_LYCAN, Value = 50 }, new() { Type = (byte)EApplyType.RESIST_CLAW, Value = 20 }, new() { Type = (byte)EApplyType.RESIST_LYCAN, Value = 10 }],
+            },
             _ => items.GetItem(id),
         };
 

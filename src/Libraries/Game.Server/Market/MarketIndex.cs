@@ -197,7 +197,7 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
     {
         var @class = (EPlayerClass)job;
         // a number that is no class, or a class that is off, filters nothing
-        return !Enum.IsDefined(@class) || @class == EPlayerClass.LYCAN && !lycan || ClassRules.Of(@class).CanUse(x.Anti, x.Type);
+        return !Enum.IsDefined(@class) || @class == EPlayerClass.LYCAN && !lycan || ClassRules.Of(@class).CanUse(x.Anti, x.Type, x.Subtype);
     }
 }
 

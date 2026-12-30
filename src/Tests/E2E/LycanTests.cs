@@ -132,6 +132,7 @@ public sealed class LycanTests
         var (bot, _) = await server.EnterGameAsync("lobo3", "Lobo3", ct, EPlayerClassGendered.LYCAN_MALE);
         await using var _b = bot;
         var player = (PlayerEntity)server.Player("Lobo3");
+        await WearAsync(server, bot, player, TestServer.LycanClaw);
         await server.OnTheTickAsync(() =>
         {
             player.SetPoint(EPoint.LEVEL, 30);
@@ -187,6 +188,7 @@ public sealed class LycanTests
         var (bot, _) = await server.EnterGameAsync("lobo5", "Lobo5", ct, EPlayerClassGendered.LYCAN_MALE);
         await using var _b = bot;
         var player = (PlayerEntity)server.Player("Lobo5");
+        await WearAsync(server, bot, player, TestServer.LycanClaw);
         await server.OnTheTickAsync(() =>
         {
             player.SetPoint(EPoint.LEVEL, 30);
@@ -252,6 +254,7 @@ public sealed class LycanTests
         var (bot, _) = await server.EnterGameAsync("lobo6", "Lobo6", ct, EPlayerClassGendered.LYCAN_MALE);
         await using var _b = bot;
         var player = (PlayerEntity)server.Player("Lobo6");
+        await WearAsync(server, bot, player, TestServer.LycanClaw);
         var (x, y, drain) = (0, 0, 0);
         await server.OnTheTickAsync(() =>
         {
@@ -287,6 +290,73 @@ public sealed class LycanTests
         (await MoveToAsync(victim.X, victim.Y)).Should().Be(victim, "the jump itself");
     }
 
+    /// <summary>A claw and his armour are his alone, no skill goes without a claw, and the bonuses for and against him count</summary>
+    [Fact]
+    public async Task HisEquipment_IsHisAlone_AndTheBonusesForAndAgainstHimCountAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("lobo7", "Lobo7", ct, EPlayerClassGendered.LYCAN_MALE);
+        await using var _b = bot;
+        var (other, _) = await server.EnterGameAsync("guerra7", "Guerra7", ct);
+        await using var _o = other;
+        var player = (PlayerEntity)server.Player("Lobo7");
+        var warrior = (PlayerEntity)server.Player("Guerra7");
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.CRIMSON_WOLF_SOUL, ESkillLevel.PERFECT_MASTER_P);
+            (player.NoSkillWaits, player.Mana) = (true, 10_000);
+        });
+
+        async Task<bool> SoulAsync()
+        {
+            await server.OnTheTickAsync(() => player.Mana = 10_000); // wearing brings it back within the maximum, less than the soul costs
+            await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.CRIMSON_WOLF_SOUL }, ct);
+            await bot.SyncAsync(ct);
+            var on = false;
+            await server.OnTheTickAsync(() => on = player.HasAffect((uint)ESkill.CRIMSON_WOLF_SOUL));
+            return on;
+        }
+
+        (await SoulAsync()).Should().BeFalse("no claw");
+        await WearAsync(server, bot, player, TestServer.LycanClaw);
+        await WearAsync(server, bot, player, TestServer.LycanArmour);
+        await WearAsync(server, other, warrior, TestServer.LycanClaw);
+        await WearAsync(server, other, warrior, TestServer.LycanArmour);
+        await WearAsync(server, other, warrior, TestServer.LycanBaneHelmet);
+        (await SoulAsync()).Should().BeTrue();
+
+        await server.OnTheTickAsync(() =>
+        {
+            player.Inventory.EquipmentWindow.Weapon!.ItemId.Should().Be(TestServer.LycanClaw);
+            player.Inventory.EquipmentWindow.Body!.ItemId.Should().Be(TestServer.LycanArmour);
+            warrior.Inventory.EquipmentWindow.Weapon.Should().BeNull("no other class wears a claw");
+            warrior.Inventory.EquipmentWindow.Body.Should().BeNull("nor his armour");
+
+            (warrior.GetPoint(EPoint.ATTACK_BONUS_LYCAN), warrior.GetPoint(EPoint.RESIST_CLAW), warrior.GetPoint(EPoint.RESIST_LYCAN)).Should().Be((50u, 20u, 10u));
+            warrior.CalculateAttackBonus(player, 1000).Should().Be(1500); // strong against him
+            player.CalculateAttackBonus(warrior, 1000).Should().Be(900); // his own blows meet the defence against Lycans
+            player.WeaponResistPoint.Should().Be(EPoint.RESIST_CLAW);
+        });
+
+        // the armour's chance of bleeding, on a plain blow
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() => dog.Health = 1_000_000);
+        await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
+        await server.WaitOnTheTickAsync(() => dog.IsBleeding, "a plain blow makes it bleed", ct);
+    }
+
+    private static async Task WearAsync(TestServer server, HeadlessClient bot, PlayerEntity player, uint id)
+    {
+        var item = await server.GiveItemAsync(player, id);
+        await bot.SendAsync(new ItemUse { Window = item.Window, Position = (ushort)item.Position }, TestContext.Current.CancellationToken);
+        await bot.SyncAsync(TestContext.Current.CancellationToken);
+    }
+
     /// <summary>The crimson soul ends whole when the SP runs out; the indigo one reaches the party</summary>
     [Fact]
     public async Task HisSouls_OneForHimselfOneForTheParty_Async()
@@ -299,6 +369,7 @@ public sealed class LycanTests
         var (friend, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct, EPlayerClassGendered.WARRIOR_MALE);
         await using var _f = friend;
         var player = (PlayerEntity)server.Player("Lobo4");
+        await WearAsync(server, bot, player, TestServer.LycanClaw);
         var warrior = (PlayerEntity)server.Player("Amigo4");
 
         await bot.SendAsync(new PartyInviteRequest { Vid = warrior.Vid }, ct);
