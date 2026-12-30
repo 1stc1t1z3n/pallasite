@@ -381,6 +381,22 @@ public sealed class QuestBooksTests : IDisposable
         report.Faults.Where(f => f.Severity == ContentFault.Error).Select(f => f.Message).Should().HaveCount(fault is null ? 0 : 1).And.OnlyContain(m => m.StartsWith(fault!, StringComparison.Ordinal));
     }
 
+    /// <summary>A drawn prize is checked option by option: one in the middle of its line that is over a limit is a fault too</summary>
+    [Theory]
+    [InlineData("experience 5000 or 10000 or", "experience 5000 or 99000 or", "experience; Game:Quests:Limits:MaxExperienceRepeating is 70000.")]
+    [InlineData("yang 4000 or 6000 or", "yang 4000 or 99000 or", "yang; Game:Quests:Limits:MaxYangRepeating is 20000.")]
+    [InlineData("item 1 claw or 5 potion", "item 1 claw or 9 potion or 1 claw", "9 of an item; Game:Quests:Limits:MaxItemCount is 5.")]
+    public void EachOptionOfADrawnPrize_IsHeldToTheLimits(string line, string instead, string fault)
+    {
+        var report = new ContentReport();
+        var quest = ScriptCompiler.Read("books.quest", Encoding.UTF8.GetBytes(Books.Replace(line, instead, StringComparison.Ordinal)), report)!;
+        var items = new QuestDefinitionChecksTests.Items([.. new uint[] { 50307, 50308, 27001, 30028 }.Select(i => new Pallasite.API.Core.Models.ItemData { Id = i, Type = 3, Flags = (uint)Pallasite.Game.PlayerUtils.Inventory.StackableFlag })]);
+
+        QuestDefinitionChecks.Check(quest, null, null, items, new QuestLimits { MaxExperienceRepeating = 70_000, MaxYangRepeating = 20_000, MaxItemCount = 5 }, new HashSet<uint>(), report);
+
+        report.Faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
+    }
+
     [Fact]
     public async Task EveryWay_ReachesEachHuntAsync()
     {
