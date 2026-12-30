@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Pallasite.Networking.Cipher;
@@ -44,7 +45,7 @@ public static class Program
                 default: throw new ArgumentException("Unknown command " + args[0]);
             }
         }
-        catch (Exception e) when (e is ArgumentException or IOException or JsonException or CryptographicException
+        catch (Exception e) when (e is ArgumentException or IOException or JsonException or InvalidDataException or InvalidOperationException or CryptographicException
                                       or FormatException or OverflowException or UnauthorizedAccessException)
         {
             error.WriteLine(e.Message);
@@ -124,9 +125,10 @@ public static class Program
         var id = One(o, "realm");
         var at = realms.FindIndex(r => r?.Id == id);
         if (at < 0) throw new ArgumentException($"{p[0]} has no realm '{id}'");
-        // as the server reads it: comments and a last comma are allowed, and the case of a key says nothing
-        var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(One(o, "settings")), Lenient);
-        var list = settings?.Game?.Channels ?? [];
+        // as the server reads it, with the owner's appsettings.local.json beside the file
+        var file = Path.GetFullPath(One(o, "settings"));
+        var settings = new ConfigurationBuilder().AddJsonFile(file).AddJsonFile(Path.Combine(Path.GetDirectoryName(file)!, "appsettings.local.json"), optional: true).Build();
+        var list = settings.GetSection("Game:Channels").Get<List<ChannelLine>>() ?? [];
         var channels = new List<ManifestChannel>();
         foreach (var c in list)
         {
@@ -149,13 +151,14 @@ public static class Program
     }
 
     private static readonly JsonSerializerOptions Written = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private static readonly JsonSerializerOptions Lenient = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
-    private sealed record Settings(GameSection? Game);
-
-    private sealed record GameSection(List<ChannelLine>? Channels);
-
-    private sealed record ChannelLine(int Id, string? Name, string? Host, int Port);
+    private sealed class ChannelLine
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public string? Host { get; set; }
+        public int Port { get; set; }
+    }
 
     private static ECDsa LoadPrivateKey(string file)
     {

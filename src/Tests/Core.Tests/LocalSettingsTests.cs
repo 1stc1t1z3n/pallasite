@@ -42,6 +42,17 @@ public sealed class LocalSettingsTests : IDisposable
         start.Should().Throw<ServerStartException>().Which.Message.Should().StartWith("appsettings.local.json, line 3:").And.NotContain("hidden");
     }
 
+    [Fact]
+    public void AFileThatCannotBeOpenedStopsTheStartWithItsName()
+    {
+        Write(LocalSettings.FileName, "{}");
+        using var held = new FileStream(Path.Combine(_dir, LocalSettings.FileName), FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var start = () => PallasiteHost.CreateBuilder([$"--contentRoot={_dir}"]);
+
+        start.Should().Throw<ServerStartException>().Which.Message.Should().Be("appsettings.local.json: the file cannot be read");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

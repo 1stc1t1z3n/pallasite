@@ -62,6 +62,12 @@ public static class ServiceExtensions
             if (horse?["MedalItem"] is not null) log?.LogWarning("Game:Horse:MedalItem is no longer read: copy quests/shipped/horse_training.quest to quests/ and change the number there (docs/docs/Guides/horse-training.md)");
             if (provider.GetService<IConfiguration>()?["Game:Skills:SoulStoneId"] is not null) log?.LogWarning("Game:Skills:SoulStoneId is no longer read: copy quests/shipped/soul_stone.quest to quests/ and change the number there (docs/docs/Configuration/game.md)");
         });
+        // here and not in the configuration: a shorter list of an owner would keep the end of the default one
+        services.AddOptions<GameOptions>().PostConfigure(o =>
+        {
+            if (o.Drops.MetinStones.Count == 0) o.Drops.MetinStones = DropOptions.OriginalMetinStones;
+            if (o.Drops.SpiritStones.Count == 0) o.Drops.SpiritStones = DropOptions.OriginalSpiritStones;
+        });
         services.AddOptions<GameOptions>().BindOptions("Game")
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
                 $"Game:TickRate must be between {GameOptions.MinTickRate} and {GameOptions.MaxTickRate}")

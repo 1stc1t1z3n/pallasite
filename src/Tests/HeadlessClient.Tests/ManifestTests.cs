@@ -227,6 +227,12 @@ public sealed class ManifestTests : IDisposable
             Written().Channels.Should().HaveCount(2, "a refusal writes nothing");
             Run("{}").Should().Be(0);
             Written().Channels.Should().BeNull();
+
+            // the owner's file beside the one given wins, key by key, as in the server
+            File.WriteAllText(P("appsettings.local.json"), """{ "Game": { "Channels": [ { "Host": "home.example.com" } ] } }""");
+            Run("""{ "Game": { "Channels": [ { "Id": 1, "Name": "CH1", "Host": "play.example.com", "Port": 13001 } ] } }""").Should().Be(0);
+            Written().Game.Address.Should().Be("home.example.com:13001");
+            File.Delete(P("appsettings.local.json"));
         }
         finally
         {

@@ -1,13 +1,19 @@
 ﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Memory;
 
 namespace Pallasite.Game.Extensions;
 
 public static class ConfigurationExtensions
 {
+    /// <summary>The built-in defaults, under every other source whenever this is called: settings files, environment and command line win</summary>
     public static IConfigurationBuilder AddPallasiteDefaults(this IConfigurationBuilder config)
     {
+        ArgumentNullException.ThrowIfNull(config);
+        var first = 0;
+        void Add(Dictionary<string, string?> values) => config.Sources.Insert(first++, new MemoryConfigurationSource { InitialData = values });
+
         // Empire Start Locations
-        config.AddInMemoryCollection(new Dictionary<string, string?>
+        Add(new Dictionary<string, string?>
         {
             {"game:empire:0:x", "0"}, // Ignored
             {"game:empire:0:y", "0"},
@@ -20,7 +26,7 @@ public static class ConfigurationExtensions
         });
 
         // Character Stats, one entry per job (warrior, ninja, sura, shaman, lycan); both genders share it
-        config.AddInMemoryCollection(new Dictionary<string, string?>
+        Add(new Dictionary<string, string?>
         {
             {"job:0:Id", "0"},
             {"job:0:Name", "warrior"},
@@ -100,110 +106,7 @@ public static class ConfigurationExtensions
             {"job:4:AttackStatus", "HT"},
         });
 
-        // Item drop deltas: the original tables are the defaults of DeltaChances (GameOptions)
-
-        config.AddInMemoryCollection(new Dictionary<string, string?>()
-        {
-            // metin of battle
-            {"game:drops:metinstones:0:monsterprotoid", "8005"},
-            {"game:drops:metinstones:0:dropchance", "60"},
-            {"game:drops:metinstones:0:rankchance:0", "30"},
-            {"game:drops:metinstones:0:rankchance:1", "30"},
-            {"game:drops:metinstones:0:rankchance:2", "30"},
-            {"game:drops:metinstones:0:rankchance:3", "9"},
-            {"game:drops:metinstones:0:rankchance:4", "1"},
-            // metin of greed
-            {"game:drops:metinstones:1:monsterprotoid", "8006"},
-            {"game:drops:metinstones:1:dropchance", "60"},
-            {"game:drops:metinstones:1:rankchance:0", "28"},
-            {"game:drops:metinstones:1:rankchance:1", "29"},
-            {"game:drops:metinstones:1:rankchance:2", "31"},
-            {"game:drops:metinstones:1:rankchance:3", "11"},
-            {"game:drops:metinstones:1:rankchance:4", "1"},
-            // metin of black
-            {"game:drops:metinstones:2:monsterprotoid", "8007"},
-            {"game:drops:metinstones:2:dropchance", "60"},
-            {"game:drops:metinstones:2:rankchance:0", "24"},
-            {"game:drops:metinstones:2:rankchance:1", "29"},
-            {"game:drops:metinstones:2:rankchance:2", "32"},
-            {"game:drops:metinstones:2:rankchance:3", "13"},
-            {"game:drops:metinstones:2:rankchance:4", "2"},
-            // metin of darkness
-            {"game:drops:metinstones:3:monsterprotoid", "8008"},
-            {"game:drops:metinstones:3:dropchance", "60"},
-            {"game:drops:metinstones:3:rankchance:0", "22"},
-            {"game:drops:metinstones:3:rankchance:1", "28"},
-            {"game:drops:metinstones:3:rankchance:2", "33"},
-            {"game:drops:metinstones:3:rankchance:3", "15"},
-            {"game:drops:metinstones:3:rankchance:4", "2"},
-            // metin of jealousy
-            {"game:drops:metinstones:4:monsterprotoid", "8009"},
-            {"game:drops:metinstones:4:dropchance", "60"},
-            {"game:drops:metinstones:4:rankchance:0", "21"},
-            {"game:drops:metinstones:4:rankchance:1", "27"},
-            {"game:drops:metinstones:4:rankchance:2", "33"},
-            {"game:drops:metinstones:4:rankchance:3", "17"},
-            {"game:drops:metinstones:4:rankchance:4", "2"},
-            // metin of soul
-            {"game:drops:metinstones:5:monsterprotoid", "8010"},
-            {"game:drops:metinstones:5:dropchance", "60"},
-            {"game:drops:metinstones:5:rankchance:0", "18"},
-            {"game:drops:metinstones:5:rankchance:1", "26"},
-            {"game:drops:metinstones:5:rankchance:2", "34"},
-            {"game:drops:metinstones:5:rankchance:3", "20"},
-            {"game:drops:metinstones:5:rankchance:4", "2"},
-            // metin of shadow
-            {"game:drops:metinstones:6:monsterprotoid", "8011"},
-            {"game:drops:metinstones:6:dropchance", "60"},
-            {"game:drops:metinstones:6:rankchance:0", "14"},
-            {"game:drops:metinstones:6:rankchance:1", "26"},
-            {"game:drops:metinstones:6:rankchance:2", "35"},
-            {"game:drops:metinstones:6:rankchance:3", "22"},
-            {"game:drops:metinstones:6:rankchance:4", "3"},
-            // metin of toughness
-            {"game:drops:metinstones:7:monsterprotoid", "8012"},
-            {"game:drops:metinstones:7:dropchance", "60"},
-            {"game:drops:metinstones:7:rankchance:0", "10"},
-            {"game:drops:metinstones:7:rankchance:1", "26"},
-            {"game:drops:metinstones:7:rankchance:2", "37"},
-            {"game:drops:metinstones:7:rankchance:3", "24"},
-            {"game:drops:metinstones:7:rankchance:4", "3"},
-            // metin of devil
-            {"game:drops:metinstones:8:monsterprotoid", "8013"},
-            {"game:drops:metinstones:8:dropchance", "60"},
-            {"game:drops:metinstones:8:rankchance:0", "2"},
-            {"game:drops:metinstones:8:rankchance:1", "26"},
-            {"game:drops:metinstones:8:rankchance:2", "40"},
-            {"game:drops:metinstones:8:rankchance:3", "29"},
-            {"game:drops:metinstones:8:rankchance:4", "3"},
-            // metin of fall
-            {"game:drops:metinstones:9:monsterprotoid", "8014"},
-            {"game:drops:metinstones:9:dropchance", "60"},
-            {"game:drops:metinstones:9:rankchance:0", "0"},
-            {"game:drops:metinstones:9:rankchance:1", "26"},
-            {"game:drops:metinstones:9:rankchance:2", "41"},
-            {"game:drops:metinstones:9:rankchance:3", "30"},
-            {"game:drops:metinstones:9:rankchance:4", "3"},
-        });
-
-        // Spirit Stone Drops
-        config.AddInMemoryCollection(new Dictionary<string, string?>()
-        {
-            {"game:drops:spiritstones:0", "28030"},
-            {"game:drops:spiritstones:1", "28031"},
-            {"game:drops:spiritstones:2", "28032"},
-            {"game:drops:spiritstones:3", "28033"},
-            {"game:drops:spiritstones:4", "28034"},
-            {"game:drops:spiritstones:5", "28035"},
-            {"game:drops:spiritstones:6", "28036"},
-            {"game:drops:spiritstones:7", "28037"},
-            {"game:drops:spiritstones:8", "28038"},
-            {"game:drops:spiritstones:9", "28039"},
-            {"game:drops:spiritstones:10", "28040"},
-            {"game:drops:spiritstones:11", "28041"},
-            {"game:drops:spiritstones:12", "28042"},
-            {"game:drops:spiritstones:13", "28043"},
-        });
+        // the spirit and metin stones are lists, joined by index in configuration: their defaults are in DropOptions, for who sets none
 
         return config;
     }
