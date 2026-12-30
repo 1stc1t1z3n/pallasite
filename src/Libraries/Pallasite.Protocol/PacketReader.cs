@@ -22,7 +22,16 @@ public class PacketReader : IPacketReader
     {
         _logger = logger;
         _packetManager = serviceProvider.GetRequiredKeyedService<IPacketManager>(serviceKey);
-        _bufferSize = configuration.GetValue<int?>("BufferSize") ?? 4096;
+        try
+        {
+            _bufferSize = configuration.GetValue<int?>("BufferSize") ?? 4096;
+        }
+        catch (InvalidOperationException)
+        {
+#pragma warning disable CA2201, CA2208 // nothing of what was thrown: it says the value, which may be a secret
+            throw new InvalidOperationException("the value at BufferSize cannot be read");
+#pragma warning restore CA2201, CA2208
+        }
         _logger.LogDebug("Using buffer size {BufferSize}", _bufferSize);
     }
 

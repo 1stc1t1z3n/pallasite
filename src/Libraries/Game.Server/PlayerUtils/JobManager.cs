@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game.Extensions;
 
@@ -14,7 +15,7 @@ public class JobManager : IJobManager
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var jobs = configuration.GetSection("job").Get<Job[]>();
+        var jobs = configuration.GetSection("job").GetSettings<Job[]>();
 
         if (jobs is null || jobs.Length == 0)
         {

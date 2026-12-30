@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.API.Extensions;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
@@ -70,7 +71,7 @@ public sealed partial class ManagementCommandService : BackgroundService
 
         _realm = configuration["Management:Realm"] is { Length: > 0 } r ? r : "realm";
         _channel = Channels.ChannelInfo.From(configuration, null).Id; // Hosting:ChannelId, or the old key
-        _channels = [.. (configuration.GetSection("Game:Channels").Get<ChannelEntry[]>() ?? []).Select(c => c.Id)];
+        _channels = [.. (configuration.GetSection("Game:Channels").GetSettings<ChannelEntry[]>() ?? []).Select(c => c.Id)];
         _owner = $"{_realm}:{_channel}"; // stable across restarts: after one, the instance finds its own commands
         _othersAfter = TimeSpan.FromMinutes(int.TryParse(configuration["Management:Commands:RecoverOthersAfterMinutes"], out var after) && after > 0 ? after : 10);
         _maxPerHourPerType = int.TryParse(configuration["Management:Commands:MaxPerHourPerType"], out var perType) && perType > 0 ? perType : 200;

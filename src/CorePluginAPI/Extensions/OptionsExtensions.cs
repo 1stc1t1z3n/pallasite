@@ -23,12 +23,15 @@ public static partial class OptionsExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configSectionPath);
         // what BindConfiguration does, through the binding below; and the class is one of those read before the start
-        builder.Configure<IConfiguration>((o, cfg) => cfg.GetSection(configSectionPath).BindOptions(o));
+        builder.Configure<IConfiguration>((o, cfg) => Section(cfg, configSectionPath).BindOptions(o));
         builder.Services.AddSingleton<IOptionsChangeTokenSource<T>>(provider =>
-            new ConfigurationChangeTokenSource<T>(builder.Name, provider.GetRequiredService<IConfiguration>().GetSection(configSectionPath)));
+            new ConfigurationChangeTokenSource<T>(builder.Name, Section(provider.GetRequiredService<IConfiguration>(), configSectionPath)));
         builder.Services.AddSingleton(new BoundSettings(provider => provider.GetRequiredService<IOptionsFactory<T>>().Create(builder.Name)));
         return builder;
     }
+
+    // an empty path is the root: the settings that sit beside the sections
+    private static IConfiguration Section(IConfiguration configuration, string path) => path.Length == 0 ? configuration : configuration.GetSection(path);
 
     /// <summary><see cref="ConfigurationBinder.Bind(IConfiguration, object)"/>, with a configured list replacing its default</summary>
     public static void BindOptions(this IConfiguration section, object target)
@@ -36,14 +39,34 @@ public static partial class OptionsExtensions
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(target);
         ClearConfiguredLists(section, target);
-        try
+        Read(section, target.GetType(), () =>
         {
             section.Bind(target);
-        }
-        catch (InvalidOperationException e) when (UnreadKey().Match(e.Message) is { Success: true } unread)
+            return target;
+        });
+    }
+
+    /// <summary><see cref="ConfigurationBinder.Get{T}(IConfiguration)"/>, refusing a value that cannot be read as
+    /// <see cref="BindOptions(IConfiguration, object)"/> does</summary>
+    public static T? GetSettings<T>(this IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        return Read(section, typeof(T), section.Get<T>);
+    }
+
+    private static TResult Read<TResult>(IConfiguration section, Type target, Func<TResult> read)
+    {
+        try
         {
-            // without what was thrown: it, and what it wraps, say the value, which may be a secret, and this gets logged
-            throw new UnreadSettingException(unread.Groups[1].Value, target.GetType());
+            return read();
+        }
+        catch (InvalidOperationException e)
+        {
+            // without what was thrown: it, and what it wraps, may say the value, which may be a secret, and this gets logged. A message of
+            // another wording names no key: then the section, or the class at the root
+            var key = UnreadKey().Match(e.Message) is { Success: true } unread ? unread.Groups[1].Value
+                : (section as IConfigurationSection)?.Path ?? target.Name;
+            throw new UnreadSettingException(key, target);
         }
     }
 

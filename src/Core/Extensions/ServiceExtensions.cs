@@ -34,6 +34,7 @@ public static class ServiceExtensions
     {
         services.AddKeyedSingleton<IPacketLocationProvider, T>(mode);
         services.AddKeyedSingleton<IPacketReader, PacketReader>(mode);
+        services.AddOptions<PacketBufferSettings>().BindOptions(""); // the reader reads it at the first connection: refused at the start
         services.AddKeyedSingleton<IPacketManager>(mode, (provider, key) =>
         {
             var packetLocationProvider = provider.GetRequiredKeyedService<IPacketLocationProvider>(key);
@@ -64,6 +65,11 @@ public static class ServiceExtensions
                 direction == EDirection.INCOMING ? OriginalClientPackets.Sizes : null);
         });
         return services;
+    }
+
+    private sealed class PacketBufferSettings
+    {
+        public int? BufferSize { get; set; }
     }
 
     /// <summary>

@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## A setting that cannot be read
+
+Breaking for a plugin that catches the binder's error: `BindOptions` (`OptionsExtensions`, on a section and a target) throws `OptionsValidationException` for a value that cannot be read as its type, where the `InvalidOperationException` of the binder came before; it names the key and never the value. `BindOptions` on an `OptionsBuilder` also registers the class to be read before the server starts, so that such a value stops the start. `OptionsExtensions.ReadBoundSettings` and `GetSettings<T>` are new.
+
 ## The core handles packet 106
 
 The core now has the handler of `ChangeNameRequest` (the new name of a marked character). A plugin or feature that
