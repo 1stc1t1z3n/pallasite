@@ -1,4 +1,5 @@
-﻿using CommandLine;
+﻿using Pallasite.Game.Skills;
+using CommandLine;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Skills;
@@ -26,7 +27,7 @@ public class SkillUpCommand : ICommandHandler<SkillUpCommandOptions>
             return Task.CompletedTask;
         }
 
-        if (player.Skills.CanUse(skill))
+        if (player.Skills.CanUse(skill) || WardAndBoost.IsOurs(skill))
         {
             player.Skills.SkillUp(skill);
             return Task.CompletedTask;

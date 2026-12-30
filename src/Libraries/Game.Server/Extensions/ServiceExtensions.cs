@@ -75,6 +75,7 @@ public static class ServiceExtensions
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
             .Validate(o => o.Periods.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Periods is not valid") // the text says which entry
             .Validate(o => o.Polymorph.IsValid, PolymorphOptions.Error)
+            .Validate(o => o.Skills.WardAndBoost.IsValid, WardAndBoostOptions.Error)
             .Validate(o => o.Pvp.IsValid, PvpOptions.Error)
             .Validate(o => o.NewCharacter.IsValid, NewCharacterOptions.Error)
             .Validate(o => o.Storage.IsValid, StorageOptions.Error)
@@ -278,6 +279,7 @@ public static class ServiceExtensions
         services.AddSingleton<Microsoft.Extensions.Options.IOptions<SkillsOptions>>(provider =>
             Microsoft.Extensions.Options.Options.Create(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Skills));
         services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
+        services.AddLoadable<Skills.WardAndBoostNumbers, Skills.WardAndBoostNumbers>();
         services.AddLoadable<IQuestManager, QuestManager>();
         services.AddSingleton<ServerFlags>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<ServerFlags>());
