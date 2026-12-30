@@ -68,7 +68,7 @@ public class CreateCharacterAnswerTests
     public async Task ANameTheGameDoesNotAllow_IsZeroAsync() => (await CreateAsync("a")).Should().Be(0);
 
     [Theory]
-    [InlineData(8)]
+    [InlineData(9)]
     [InlineData(255)]
     public async Task AClassThatDoesNotExist_IsZero_AndNothingIsCreatedAsync(byte look)
     {
