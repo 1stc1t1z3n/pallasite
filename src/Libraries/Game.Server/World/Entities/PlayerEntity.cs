@@ -739,6 +739,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, ApplyTypes.OwnCount);
         const int pastTheLast = (int)EApplyType.BLEEDING_REDUCE + 1; // between the two: the Lycan's, which are worn
         Array.Clear(_equipmentBonus, pastTheLast, _equipmentBonus.Length - pastTheLast); // the server's own types come from skills, never from what is worn
+        // Game:Lycan off: nothing for or against him counts, also what an item kept from when it was on
+        if (!_lycanOn) Array.Clear(_equipmentBonus, (int)EApplyType.ATTACK_BONUS_LYCAN, pastTheLast - (int)EApplyType.ATTACK_BONUS_LYCAN);
         _maxDirty = true; // the bonuses are final now
         var hid = _specialGains.HideRank;
         _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
