@@ -40,7 +40,7 @@ public class CreateCharacterHandler : IGamePacketHandler<CreateCharacter>
         }
 
         // as the original: 2 to 24 ASCII letters and digits (the 25th byte of the field is the terminator)
-        if (!Names.IsValid(ctx.Packet.Name, 2, PlayerConstants.PLAYER_NAME_MAX_LENGTH - 1))
+        if (!Names.IsValid(ctx.Packet.Name, 2, PlayerConstants.PLAYER_NAME_MAX_LENGTH - 1) || !Enum.IsDefined(ctx.Packet.Class))
         {
             ctx.Connection.Send(new CreateCharacterFailure { Error = REFUSED });
             return;

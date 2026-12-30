@@ -127,6 +127,38 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
         await SingleSessionTests.WaitUntilCreatedAsync(server, list[0].Id, ct);
     }
 
+    /// <summary>A damaged row (a stored look that is no look) is not loaded: the others of the account stay usable and its slot stays taken</summary>
+    [Fact]
+    public async Task ACharacterWithAStoredLookThatIsNone_IsNotLoaded_AndTheOthersAreUsableAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using (await ThreeAsync(server, "vagas5", "Vaga5x", ct))
+        {
+        }
+
+        await server.WaitForTheSessionToEndAsync("vagas5", ct);
+        uint damaged;
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            damaged = (await db.Players.AsNoTracking().SingleAsync(x => x.Name == "Vaga5x1", ct)).Id;
+            await db.Players.Where(x => x.Id == damaged).ExecuteUpdateAsync(x => x.SetProperty(p => p.PlayerClass, (byte)200), ct);
+        }
+
+        await using var again = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "vagas5", TestServer.Password, cancellationToken: ct);
+        var list = again.Characters.CharacterList;
+        (list[0].Name, list[1].Id, list[2].Name).Should().Be(("Vaga5x0", 0u, "Vaga5x2"));
+        server.Logs.Should().ContainSingle(l => l.Contains($"Character {damaged} is not loaded", StringComparison.Ordinal));
+
+        // its slot is still taken
+        await again.SendAsync(new CreateCharacter { Slot = 1, Name = "Vaga5y", Class = EPlayerClassGendered.SURA_MALE }, ct);
+        await again.WaitForAsync<CreateCharacterFailure>(null, HeadlessClient.DefaultTimeout, ct);
+        (await NamesAsync("Vaga5x1", "Vaga5y")).Should().Equal("Vaga5x1");
+
+        await again.SendAsync(new SelectCharacter { Slot = 2 }, ct);
+        await SingleSessionTests.WaitUntilCreatedAsync(server, list[2].Id, ct);
+    }
+
     [Fact]
     public async Task AnAccountWithACharacter_CannotChooseAnotherKingdomAsync()
     {
