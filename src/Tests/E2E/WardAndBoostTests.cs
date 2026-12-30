@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
@@ -42,6 +42,7 @@ public sealed class WardAndBoostTests
         var (victim, _) = await server.EnterGameAsync("warda", "Warda", ct, EPlayerClassGendered.WARRIOR_MALE);
         var a = (PlayerEntity)server.Player("Boosta");
         var v = (PlayerEntity)server.Player("Warda");
+        await RefusedAsync(server, attacker, a, WardManual, Texts.Skills.WardNoPath, ct);
         await server.OnTheTickAsync(() =>
         {
             a.SetPoint(EPoint.LEVEL, 30);
@@ -79,6 +80,9 @@ public sealed class WardAndBoostTests
             v.Skills.SetLevel(ESkill.WARD_FINGER_STRIKE, ESkillLevel.GRAND_MASTER_G1);
             ((Pallasite.API.Game.Skills.Skill)v.Skills[ESkill.WARD_FINGER_STRIKE]!).GrandMasterReads = 100; // past the most reads of a grade
         });
+        await server.OnTheTickAsync(() => v.AddAlignment(-200_000));
+        await RefusedAsync(server, victim, v, StonePlus, Texts.Skills.WardAlignment, ct);
+        await server.OnTheTickAsync(() => v.AddAlignment(200_000));
         var alignment = v.Alignment;
         var stone = await server.GiveItemAsync(v, StonePlus);
         await UseAsync(victim, stone, ct);
@@ -87,6 +91,7 @@ public sealed class WardAndBoostTests
         await server.WaitOnTheTickAsync(() => v.Skills[ESkill.WARD_FINGER_STRIKE]!.Level == ESkillLevel.GRAND_MASTER_G1 + 1, "a grade up", ct);
         await server.WaitOnTheTickAsync(() => !v.Inventory.Items.Contains(stone), "the stone is used up", ct);
         v.Alignment.Should().BeLessThan(alignment);
+        await RefusedAsync(server, victim, v, StonePlus, Texts.Skills.WardNotReady, ct);
 
         // the boost: the attacker's ward at P, then the manual gives the one of his path
         await server.OnTheTickAsync(() =>
@@ -97,8 +102,13 @@ public sealed class WardAndBoostTests
         });
         await UseAsync(attacker, await server.GiveItemAsync(a, BoostManual), ct);
         await server.WaitOnTheTickAsync(() => a.Skills[ESkill.BOOST_FINGER_STRIKE]?.Level == (ESkillLevel)1, "the boost", ct);
+        await RefusedAsync(server, attacker, a, BoostManual, Texts.Skills.WardAlready, ct);
         await server.OnTheTickAsync(() =>
         {
+            // one point into the ward, to be given back by the scroll after the relog
+            v.Skills.SetLevel(ESkill.WARD_FINGER_STRIKE, (ESkillLevel)1);
+            v.SetPoint(EPoint.SKILL, 1);
+            v.Skills.SkillUp(ESkill.WARD_FINGER_STRIKE);
             a.Skills.SetLevel(ESkill.BOOST_FINGER_STRIKE, ESkillLevel.PERFECT_MASTER_P);
             v.Skills.SetLevel(ESkill.WARD_FINGER_STRIKE, ESkillLevel.PERFECT_MASTER_P);
         });
@@ -120,12 +130,6 @@ public sealed class WardAndBoostTests
         (await HitAsync(server, attacker2, a, v, ct)).Should().Be(both, "both are still there");
 
         // the removing scroll: one point put in comes back, the manual's level does not
-        await server.OnTheTickAsync(() =>
-        {
-            v.Skills.SetLevel(ESkill.WARD_FINGER_STRIKE, (ESkillLevel)1);
-            v.SetPoint(EPoint.SKILL, 1);
-            v.Skills.SkillUp(ESkill.WARD_FINGER_STRIKE);
-        });
         var scroll = await server.GiveItemAsync(v, Scroll);
         await UseAsync(victim2, scroll, ct);
         await victim2.ReadQuestAsync(Timeout, ct);
@@ -134,6 +138,7 @@ public sealed class WardAndBoostTests
             "removed, the point is back", ct);
         await server.WaitOnTheTickAsync(() => !v.Inventory.Items.Contains(scroll), "the scroll is used up", ct);
         (await HitAsync(server, attacker2, a, v, ct)).Should().Be(WardAndBoost.Damage(plain, 40, 20, 0, 30), "the boost alone");
+        await RefusedAsync(server, victim2, v, Scroll, Texts.Skills.WardNothingToRemove, ct);
     }
 
     /// <summary>Two kingdoms: they may hit each other with no duel (a second duel of the pair would have to wait)</summary>
