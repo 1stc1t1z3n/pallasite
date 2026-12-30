@@ -170,8 +170,7 @@ public static class QuestCheck
             var files = ContentFiles.List(folder, ".json", faults).Select(p => (Name: Path.GetFileName(p), Bytes: ContentFiles.Read(folder, p, Dungeons.DungeonCheck.MaxBytes, faults)));
             foreach (var (_, d) in Dungeons.DungeonCheck.Run(files.Where(f => f.Bytes is not null).Select(f => (f.Name, f.Bytes!)), dungeons.Limits, faults))
             {
-                prizes.UnionWith(d.Prize?.ItemList.Select(i => i.Item) ?? []);
-                prizes.UnionWith(d.PhaseList.Select(p => p.GoOn?.Takes).Append(d.Entry.Takes).Select(t => t?.Item ?? 0).Where(i => i != 0));
+                prizes.UnionWith(Dungeons.DungeonManager.PrizeItemsOf(d));
                 if (d.Enabled) guards.Add(d.Entry.Npc);
             }
         }
