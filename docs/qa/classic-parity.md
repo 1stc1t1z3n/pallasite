@@ -48,7 +48,7 @@ The short name in the Source column is a link to the page.
 | Spending several points with one command | the classic command spends one | no public source | any count up to what is left (the server's own choice); `S/Commands/StatValCommand.cs` | `CommandTests` | DIFFERENT ON PURPOSE |
 | Skill points | 4 at level 5, then 1 a level (level - 1 in all) | [exp] | `S/Skills/PlayerSkills.cs:184` | `ClearSkillsTests.AReset_LeavesLevelLessOnePoints` | PROVEN |
 | Support skill points | 1 a level from level 10 | no public source | worked out from the level less the levels spent on support skills, so a level gained alone gives one; `S/Skills/PlayerSkills.cs:199`, `S/World/Entities/PlayerEntity.cs:3633` | `CommandTests.SupportPoints_AreOneForEachLevelFromTen_WhetherTheLevelsComeOneByOneOrTogether`, `CommandTests.ASupportPoint_IsSpentByLearning_AndTheClientIsToldAsync`, `E2E/LevelUpPointsTests` | TESTED |
-| Lycan class | a fifth class of today's game | [status] | four classes | - | MISSING |
+| Lycan class | a fifth class of today's game | [status] | there with `Game:Lycan:Enabled`, off by default: four classes | - | DIFFERENT ON PURPOSE |
 
 ## 2. Combat
 
@@ -382,7 +382,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 |---:|---|---|---|---|
 | 1 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | a realm's script with the numbers of the game |
 | 2 | Fishing: the Fisherman's quests | MISSING | S | E2E: a quest of the Fisherman is taken and finished |
-| 3 | Lycan, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 3 | Classic dungeons | MISSING | L | A design page, then an E2E each |
 
 [fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
 [berserk]: https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch
