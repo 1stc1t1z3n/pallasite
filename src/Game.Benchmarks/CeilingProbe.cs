@@ -10,7 +10,7 @@ using Pallasite.Tests;
 namespace Game.Benchmarks;
 
 /// <summary>
-/// `ceiling [ticks] [places]`: the classic respawn at its ceiling of leaderless groups. A full map (1,000 places of a group of 4) runs one
+/// `ceiling [ticks] [places] [groups]` (groups: Game:Respawn:MaxLeaderlessGroups, 10 by default): the classic respawn at its ceiling of leaderless groups. A full map (1,000 places of a group of 4) runs one
 /// simulated hour in which only the leaders are killed, so that every place stands at its ceiling of 42 monsters. The comparison is as many
 /// monsters in whole places (10,500 of 4), after the same hour with nobody killed. A third run is the ceiling again with 100 players who
 /// walk. Each then runs 10,000 ticks of 10 ms (the default tick rate), one after the other with no pacing. Run it in Release on a quiet machine.
@@ -27,9 +27,11 @@ internal static class CeilingProbe
     {
         var ticks = args.Length > 0 ? int.Parse(args[0], CultureInfo.InvariantCulture) : 10_000;
         var places = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 1_000; // even: the whole places are 10.5 times as many
-        var whole = Measure("whole", places * 21 / 2, ticks, killLeaders: false, walkers: 0);
-        var ceiling = Measure("ceiling", places, ticks, killLeaders: true, walkers: 0);
-        var walking = Measure("walking", places, ticks, killLeaders: true, walkers: Walkers);
+        var groups = args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 10;
+        var perPlace = (groups * 4 + 2) / 3 * 3; // followers only, three a group, until they number `groups` groups of 4 or more
+        var whole = Measure("whole", places * perPlace / 4, ticks, killLeaders: false, walkers: 0, groups);
+        var ceiling = Measure("ceiling", places, ticks, killLeaders: true, walkers: 0, groups);
+        var walking = Measure("walking", places, ticks, killLeaders: true, walkers: Walkers, groups);
         var worse = ceiling.NsPerMonster / whole.NsPerMonster - 1;
         Console.WriteLine($"CEILING per monster, against whole places: {whole.NsPerMonster:F1} -> {ceiling.NsPerMonster:F1} ns ({worse:+0.0%;-0.0%}), bound +{PerMonsterBound:0%}: {Verdict(worse <= PerMonsterBound)}");
         // What a tick allocates is one movement packet of about 40 bytes for each monster step that somebody sees, shared by all who see it and gone
@@ -37,22 +39,21 @@ internal static class CeilingProbe
         Console.WriteLine($"CEILING allocation for each step seen (the movement packet made for it): {whole.BytesPerPacket:F0} -> {ceiling.BytesPerPacket:F0} B " +
                           $"({whole.BytesPerTick:F1} -> {ceiling.BytesPerTick:F1} B a tick), bound +{PacketBytesBound:0%}: {Verdict(ceiling.BytesPerPacket <= whole.BytesPerPacket * (1 + PacketBytesBound))}");
         Console.WriteLine($"CEILING p99 with {Walkers} walking players: {walking.P99:F0} us, bound {P99BoundUs:F0}: {Verdict(walking.P99 <= P99BoundUs)}");
-        // 10 of the largest groups of the place (4) without a leader; three followers a group, so the last one takes it to 42
-        var reached = whole.Monsters == places * 42 && ceiling.Monsters == places * 42 && walking.Monsters == places * 42;
+        var reached = whole.Monsters == places * perPlace && ceiling.Monsters == places * perPlace && walking.Monsters == places * perPlace;
         Console.WriteLine($"CEILING reached: {(reached ? "yes" : "NO")} ({ceiling.Monsters / (double)places:F1} monsters a place)");
         return reached ? 0 : 1;
     }
 
     private static string Verdict(bool ok) => ok ? "PASS" : "FAIL";
 
-    private static Result Measure(string name, int places, int ticks, bool killLeaders, int walkers)
+    private static Result Measure(string name, int places, int ticks, bool killLeaders, int walkers, int limit)
     {
         var groups = Substitute.For<ISpawnGroupProvider>();
         groups.GetSpawnGroupsAsync().Returns(Task.FromResult<IEnumerable<SpawnGroup>>(
             [new SpawnGroup { Id = Group, Leader = 42, Members = [new SpawnMember { Id = 42 }, new SpawnMember { Id = 42 }, new SpawnMember { Id = 42 }] }]));
         groups.GetSpawnGroupCollectionsAsync().Returns(Task.FromResult<IEnumerable<SpawnGroupCollection>>([]));
         using var world = new TickWorld(places, players: walkers > 0 ? walkers : 10, spreadMobs: true, groups: groups, spawnGroup: Group, respawnTime: RespawnSeconds,
-            dice: new Random(7), settings: new Dictionary<string, string?> { ["Game:Respawn:Classic"] = "true" });
+            dice: new Random(7), settings: new Dictionary<string, string?> { ["Game:Respawn:Classic"] = "true", ["Game:Respawn:MaxLeaderlessGroups"] = limit.ToString(CultureInfo.InvariantCulture) });
         // the world's first order walks everybody to one corner of the map: here they stay where they spawned
         foreach (var monster in world.Monsters) monster.Stop();
         foreach (var player in world.Players) player.Stop();

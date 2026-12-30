@@ -19,9 +19,11 @@ using Pallasite.LoadTest;
 Options options;
 try
 {
-    options = Options.Parse(args.Length > 0 && args[0] is "serve" or "war" or "guildwar" ? args[1..] : args);
+    options = Options.Parse(args.Length > 0 && args[0] is "serve" or "war" or "guildwar" or "ceiling" ? args[1..] : args);
     if (args.Length > 0 && args[0] == "war") options = options with { War = true };
     if (args.Length > 0 && args[0] == "guildwar") options = options.ForGuildWar(args);
+    if (args.Length > 0 && args[0] == "ceiling")
+        options = options with { Ceiling = options.Ceiling == 0 ? 10 : options.Ceiling, Bots = args.Contains("--bots") ? options.Bots : 100 };
 }
 catch (ArgumentException e)
 {
@@ -31,6 +33,8 @@ catch (ArgumentException e)
 
 return args.Length > 0 && args[0] == "serve"
     ? await Serve.RunAsync(options)
+    : args.Length > 0 && args[0] == "ceiling"
+    ? await CeilingRun.RunAsync(options)
     : options.GuildWar
         ? await GuildWarRun.RunAsync(options)
         : options.War
@@ -56,6 +60,8 @@ namespace Pallasite.LoadTest
                           war [--bots 300] [--ground-monsters 500] [--land-monsters 200] [--fight-seconds 60] [--idle-seconds 15]
               guildwar:   the measurement of the guild war on a map of its own (docs/design/guild-war-maps.md, WM-8):
                           guildwar [--bots 200] [--watchers 100] [--fight-seconds 60] [--idle-seconds 15]
+              ceiling:    the respawn ceiling of groups without a leader (S2-119):
+                          ceiling [--ceiling 10] [--places 1000] [--bots 100] [--window-seconds 120]
               serve:      only the server, with the accounts <prefix>0..N-1; writes MARK/STOP to the console
             """;
 
@@ -108,6 +114,13 @@ namespace Pallasite.LoadTest
             GuildWar = true, Bots = args.Contains("--bots") ? Bots : 200, Monsters = 5
         };
 
+        /// <summary>Game:Respawn:MaxLeaderlessGroups of the respawn measurement; 0 = no such measurement</summary>
+        public int Ceiling { get; init; }
+
+        /// <summary>Places of a group of 4 of the respawn measurement, and the seconds it times</summary>
+        public int Places { get; init; } = 1000;
+        public int WindowSeconds { get; init; } = 120;
+
         public int GroundMonsters { get; init; } = 500;
         public int LandMonsters { get; init; } = 200;
         public int FightSeconds { get; init; } = 60;
@@ -133,6 +146,9 @@ namespace Pallasite.LoadTest
                     "--war" => o with { War = v == "1" },
                     "--guild-war" => o with { GuildWar = v == "1" },
                     "--watchers" => o with { Watchers = int.Parse(v, inv) },
+                    "--ceiling" => o with { Ceiling = int.Parse(v, inv) },
+                    "--places" => o with { Places = int.Parse(v, inv) },
+                    "--window-seconds" => o with { WindowSeconds = int.Parse(v, inv) },
                     "--ground-monsters" => o with { GroundMonsters = int.Parse(v, inv) },
                     "--land-monsters" => o with { LandMonsters = int.Parse(v, inv) },
                     "--fight-seconds" => o with { FightSeconds = int.Parse(v, inv) },
@@ -484,7 +500,7 @@ namespace Pallasite.LoadTest
         }
 
         /// <summary>Moves and waits until the server has the bot there: a hit before that is out of reach</summary>
-        private static async Task RunToAsync(Bot bot, int x, int y, CancellationToken ct)
+        internal static async Task RunToAsync(Bot bot, int x, int y, CancellationToken ct)
         {
             var distance = Math.Sqrt(Math.Pow(x - bot.Position.X, 2) + Math.Pow(y - bot.Position.Y, 2));
             await MoveAsync(bot, x, y, ct);
@@ -670,6 +686,7 @@ namespace Pallasite.LoadTest
                          "--monsters", o.MonsterCount.ToString(CultureInfo.InvariantCulture), "--war", o.War ? "1" : "0",
                          "--guild-war", o.GuildWar ? "1" : "0", "--watchers", o.Watchers.ToString(CultureInfo.InvariantCulture),
                          "--ground-monsters", o.GroundMonsters.ToString(CultureInfo.InvariantCulture),
+                         "--ceiling", o.Ceiling.ToString(CultureInfo.InvariantCulture), "--places", o.Places.ToString(CultureInfo.InvariantCulture),
                          "--land-monsters", o.LandMonsters.ToString(CultureInfo.InvariantCulture)
                      })
                 info.ArgumentList.Add(arg);
