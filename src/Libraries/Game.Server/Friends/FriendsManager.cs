@@ -78,7 +78,10 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         Removed,
 
         /// <summary>The list of ToId is not read: the request of FromId was not delivered</summary>
-        NotRead
+        NotRead,
+
+        /// <summary>FromId changed its name, FromName being the old one: it leaves every list</summary>
+        Renamed
     }
 
     private sealed class Member(IPlayerEntity player)
@@ -336,6 +339,9 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         if (list.Count == 0) _watchers.Remove(friendId);
     }
 
+    /// <summary>A character got a new name (the database already has no friendship of it)</summary>
+    public Task RenamedAsync(uint id, string oldName) => SendAsync(new Message { Kind = MessageKind.Renamed, FromId = id, FromName = oldName });
+
     /// <summary>Tells this core's players at once, and the other cores through the channel</summary>
     private async Task SendAsync(Message message)
     {
@@ -463,6 +469,16 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
                 break;
             case MessageKind.Removed:
                 if (_members.TryGetValue(message.ToId, out var removed)) NoLongerListed(removed, message.FromId, message.FromName);
+                break;
+            case MessageKind.Renamed:
+                // ponytail: a list still being read at this moment was read after the delete, or keeps the entry until the next login
+                foreach (var member in _members.Values)
+                {
+                    if (member.Friends.RemoveAll(f => f.Id == message.FromId) == 0) continue;
+                    Unwatch(message.FromId, member);
+                    member.Player.Connection.Send(new MessengerLogout { Name = message.FromName });
+                }
+
                 break;
         }
     }

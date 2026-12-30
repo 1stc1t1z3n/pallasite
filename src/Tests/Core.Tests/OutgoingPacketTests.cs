@@ -278,6 +278,14 @@ public class OutgoingPacketTests
     }
 
     [Fact]
+    public void ChangeNameSuccess_IsTheIdAndTheNameOf25Bytes()
+    {
+        // TPacketGCChangeName (GC 107): header, pid (4), name[25]
+        _serializer.Serialize(new ChangeNameSuccess { Id = 0x01020304, Name = "Ana" }).Should().Equal(
+            new byte[] { 0x6B, 4, 3, 2, 1, (byte)'A', (byte)'n', (byte)'a' }.Concat(new byte[22]));
+    }
+
+    [Fact]
     public void DeleteCharacterSuccess()
     {
         var obj = new AutoFaker<DeleteCharacterSuccess>().Generate();

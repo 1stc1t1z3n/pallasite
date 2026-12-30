@@ -10,7 +10,7 @@ public sealed class MarriageView(uint rowId, uint partnerId, string partnerName,
 {
     public uint RowId { get; } = rowId;
     public uint PartnerId { get; } = partnerId;
-    public string PartnerName { get; } = partnerName;
+    public string PartnerName { get; set; } = partnerName;
     public MarriageState State { get; set; } = state;
     public DateTime EngagedAt { get; } = engagedAt;
     public long FightUnits { get; set; } = fightUnits;

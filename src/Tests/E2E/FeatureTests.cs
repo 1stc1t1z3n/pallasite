@@ -79,11 +79,11 @@ public sealed class FeatureTests
         });
     }
 
-    private sealed class ProbeHandler : IGamePacketHandler<ChangeNameRequest>
+    private sealed class ProbeHandler : IGamePacketHandler<ItemDropMoney>
     {
-        public Task ExecuteAsync(GamePacketContext<ChangeNameRequest> ctx, CancellationToken token = default)
+        public Task ExecuteAsync(GamePacketContext<ItemDropMoney> ctx, CancellationToken token = default)
         {
-            ctx.Connection.Player!.SendChatInfo($"cast {ctx.Packet.Index}");
+            ctx.Connection.Player!.SendChatInfo($"cast {ctx.Packet.Gold}");
             return Task.CompletedTask;
         }
     }
@@ -108,7 +108,7 @@ public sealed class FeatureTests
 
         await bot.ChatAsync("/probe", ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "heard 2", Timeout, ct);
-        await bot.SendAsync(new ChangeNameRequest { Index = 7, Name = "x" }, ct);
+        await bot.SendAsync(new ItemDropMoney { Gold = 7 }, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "cast 7", Timeout, ct);
 
         await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = server.Player("Outro").Vid }, ct);

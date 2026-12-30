@@ -66,9 +66,9 @@ public class FeatureHostTests
     }
 
     /// <summary>A packet with a placeholder: a feature may take it</summary>
-    private sealed class Fishing : IGamePacketHandler<ChangeNameRequest>
+    private sealed class Fishing : IGamePacketHandler<ItemDropMoney>
     {
-        public Task ExecuteAsync(GamePacketContext<ChangeNameRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
+        public Task ExecuteAsync(GamePacketContext<ItemDropMoney> ctx, CancellationToken token = default) => Task.CompletedTask;
     }
 
     /// <summary>A packet of the core</summary>

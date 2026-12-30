@@ -19,7 +19,7 @@ public class SelectGameCharacterHandler : IGamePacketHandler<SelectCharacter>
 
     // One selection of a character at a time in this core (a few characters share a gate): a selection of the same
     // account's older connection that is still waiting for the database cannot take a number after the newer one
-    private static readonly SemaphoreSlim[] Gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    internal static readonly SemaphoreSlim[] Gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     public SelectGameCharacterHandler(ILogger<SelectGameCharacterHandler> logger,
         IPlayerManager playerManager, IPlayerFactory playerFactory, IWorld world)
@@ -54,6 +54,14 @@ public class SelectGameCharacterHandler : IGamePacketHandler<SelectCharacter>
         {
             // an empty slot, or not one of the account's: there is nothing to enter
             _logger.LogWarning("Account {AccountId} selected slot {Slot}, which has no character", accountId, ctx.Packet.Slot);
+            ctx.Connection.Close();
+            return;
+        }
+
+        if (found.MustChangeName)
+        {
+            // the client asks the new name at the character screen instead of selecting: nothing enters before it
+            _logger.LogInformation("Character {PlayerId} needs a new name: selection refused", found.Id);
             ctx.Connection.Close();
             return;
         }
