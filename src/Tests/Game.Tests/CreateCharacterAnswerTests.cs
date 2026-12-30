@@ -20,10 +20,10 @@ public class CreateCharacterAnswerTests
 
     public CreateCharacterAnswerTests() => _connection.AccountId.Returns(Guid.NewGuid());
 
-    private async Task<byte> CreateAsync(string name = "Caixa")
+    private async Task<byte> CreateAsync(string name = "Caixa", EPlayerClassGendered look = EPlayerClassGendered.WARRIOR_MALE)
     {
         await new CreateCharacterHandler(NullLogger<CreateCharacterHandler>.Instance, Substitute.For<IWorld>(), _players)
-            .ExecuteAsync(new GamePacketContext<CreateCharacter>(new CreateCharacter { Slot = 2, Name = name }, _connection),
+            .ExecuteAsync(new GamePacketContext<CreateCharacter>(new CreateCharacter { Slot = 2, Name = name, Class = look }, _connection),
                 TestContext.Current.CancellationToken);
         _connection.DidNotReceive().Send(Arg.Any<CreateCharacterSuccess>());
         var sent = _connection.ReceivedCalls().Select(c => c.GetArguments().FirstOrDefault()).OfType<CreateCharacterFailure>().ToArray();
@@ -66,6 +66,15 @@ public class CreateCharacterAnswerTests
 
     [Fact]
     public async Task ANameTheGameDoesNotAllow_IsZeroAsync() => (await CreateAsync("a")).Should().Be(0);
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(255)]
+    public async Task AClassThatDoesNotExist_IsZero_AndNothingIsCreatedAsync(byte look)
+    {
+        (await CreateAsync(look: (EPlayerClassGendered)look)).Should().Be(0);
+        await _players.DidNotReceiveWithAnyArgs().CreateAsync(default, default, default!, default, default);
+    }
 
     [Fact]
     public async Task BeforeTheLogin_IsZero_AndTheConnectionClosesAsync()

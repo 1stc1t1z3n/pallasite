@@ -47,6 +47,8 @@ public class PlayerManager : IPlayerManager
             return null;
         }
 
+        if (!CanBeLoaded(player)) return null;
+
         await _cachePlayerRepository.SetPlayerAsync(player);
         return player;
     }
@@ -61,7 +63,7 @@ public class PlayerManager : IPlayerManager
             {
                 _logger.LogWarning("Could not find player with ID {PlayerId}", playerId);
             }
-            else
+            else if (CanBeLoaded(player))
             {
                 await _cachePlayerRepository.SetPlayerAsync(player);
                 return player;
@@ -85,11 +87,23 @@ public class PlayerManager : IPlayerManager
         // get players always from db not from cache
 
         var players = await _dbPlayerRepository.GetPlayersAsync(accountId);
+        players = Array.FindAll(players, CanBeLoaded);
 
         // update cache
         await Task.WhenAll(players.Select((x, _) => _cachePlayerRepository.SetPlayerAsync(x)));
 
         return players;
+    }
+
+    /// <summary>
+    /// The stored look is read as a class all over the game, the tick included, and one that is no look throws there: a
+    /// damaged row is not loaded. Creation reads the repository itself, so the slot of such a row stays taken.
+    /// </summary>
+    private bool CanBeLoaded(PlayerData player)
+    {
+        if (Enum.IsDefined(player.PlayerClass)) return true;
+        _logger.LogWarning("Character {PlayerId} is not loaded: its stored look {Look} is no look", player.Id, (byte)player.PlayerClass);
+        return false;
     }
 
     public Task<bool> IsNameInUseAsync(string name)
