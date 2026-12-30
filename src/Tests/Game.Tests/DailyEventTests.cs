@@ -100,9 +100,9 @@ public class DailyEventTests
         (daily.EndsAt, Percent(daily)).Should().Be((null, 0));
 
         pt.Should().Equal("Começou o evento! Até às 21:00, os monstros largam mais 100% de itens.",
-            "O evento acabou. Obrigado a todos!");
+            "O evento acabou.");
         en.Should().Equal("The event has begun! Until 21:00, monsters drop 100% more items.",
-            "The event is over. Thank you all!");
+            "The event is over.");
         At("2026-12-23T20:30:00");
         daily.EndsAt.Should().Be(Utc("2026-12-23T21:00:00"), "the next day too, and a server that starts late joins in");
     }
