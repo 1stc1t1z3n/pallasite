@@ -15,6 +15,7 @@ if (HostArguments.Check(args, Console.Error) is { } refused) return refused;
 
 var hostBuilder = WebApplication.CreateBuilder(args);
 
+if (await ServerStartException.RunAsync(() => { hostBuilder.AddLocalSettings(); return Task.CompletedTask; }) is var faulty and not 0) return faulty;
 hostBuilder.AddServiceDefaults();
 hostBuilder.Services.Configure<ConsoleLifetimeOptions>(opts => opts.SuppressStatusMessages = true);
 hostBuilder.Services.AddCoreServices(hostBuilder.Configuration);

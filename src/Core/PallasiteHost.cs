@@ -26,6 +26,7 @@ public static class PallasiteHost
 
         var contentRoot = Path.Combine(preferredDir, "data");
         var host = new HostApplicationBuilder(args) { Environment = { ContentRootPath = contentRoot } };
+        host.AddLocalSettings(); // beside appsettings.json, in the folder the program runs from
         if (!host.Environment.IsDevelopment())
         {
             host.Services.Configure<ConsoleLifetimeOptions>(opts => opts.SuppressStatusMessages = true);

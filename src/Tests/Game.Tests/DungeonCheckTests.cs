@@ -26,6 +26,15 @@ public sealed class DungeonCheckTests : IDisposable
     private static (string, byte[]) F(string name, string json) => (name, System.Text.Encoding.UTF8.GetBytes(json));
 
     [Fact]
+    public void AStartIsNoCheck_AndLeavesAFaultySettingsFileToTheServer()
+    {
+        var settings = Path.Combine(_dir, "appsettings.json");
+        File.WriteAllText(settings, "{ not json");
+
+        ContentCommands.TryRun(["--settings", settings], TextWriter.Null, TextWriter.Null).Should().BeNull();
+    }
+
+    [Fact]
     public void ADungeonWithoutAName_IsKept_WarnsAndIsReadAsItsIdMadeReadable_NeverTheRawId()
     {
         var report = new ContentReport();

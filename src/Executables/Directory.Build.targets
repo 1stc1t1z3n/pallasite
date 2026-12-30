@@ -1,0 +1,7 @@
+<Project>
+  <!-- The owner's own settings (Core/LocalSettings.cs): the web SDK would else take a developer's file into the build and the publish. -->
+  <ItemGroup>
+    <Content Remove="appsettings.local.json" />
+    <None Remove="appsettings.local.json" />
+  </ItemGroup>
+</Project>

@@ -19,7 +19,8 @@ if (await Pallasite.Game.Quest.Files.QuestCheck.RunAsync(args, Console.Out) is {
 if (Pallasite.Game.Dungeons.ContentCommands.TryRun(args) is { } checkCode) return checkCode; // --check-dungeons
 if (HostArguments.Check(args, Console.Error, [.. Pallasite.Game.Quest.Files.QuestCheck.Commands, "--check-dungeons"]) is { } refused) return refused;
 
-var hostBuilder = PallasiteHost.CreateBuilder(args);
+HostApplicationBuilder hostBuilder = null!;
+if (await ServerStartException.RunAsync(() => { hostBuilder = PallasiteHost.CreateBuilder(args); return Task.CompletedTask; }) is var faulty and not 0) return faulty;
 hostBuilder.AddServiceDefaults();
 hostBuilder.Configuration.AddPallasiteDefaults();
 hostBuilder.Services.AddGameServices();

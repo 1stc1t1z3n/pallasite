@@ -1,5 +1,5 @@
+using Microsoft.Extensions.Configuration;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Pallasite.Game.Content;
 
 namespace Pallasite.Game.Dungeons;
@@ -82,6 +82,8 @@ public static class ContentCommands
     {
         ArgumentNullException.ThrowIfNull(args);
         // the limits are the realm's: --settings <file> (default appsettings.json beside the program or in the folder it runs from), section Game:Dungeons:Limits
+        // a start is not a check: its settings, faults and all, are the server's to read
+        if (Array.IndexOf(args, "--check-dungeons") < 0) return null;
         var limits = new DungeonLimits();
         var at = Array.IndexOf(args, "--settings");
         var settings = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
@@ -99,14 +101,14 @@ public static class ContentCommands
         {
             try
             {
-                var node = JsonNode.Parse(File.ReadAllText(settings), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                if (node?["Game"]?["Dungeons"]?["Limits"] is { } section) limits = section.Deserialize<DungeonLimits>(LimitOptions) ?? limits;
-                if (node?["Game"]?["Dungeons"]?["MaxMonstersAtOnce"] is { } most && int.TryParse(most.ToString(), out var n) && n is >= 1 and <= DungeonFile.MaxMonstersAtOnceLimit)
-                    limits.MaxMonsters = n;
-                if (node?["Game"]?["Dungeons"]?["MaxMonstersOfCopies"] is { } all && int.TryParse(all.ToString(), out var m) && m >= 1)
-                    limits.MaxOfCopies = m;
+                // as the server reads them: appsettings.local.json beside the file wins
+                var read = new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(settings)).AddJsonFile(LocalSettings.Beside(settings), optional: true).Build();
+                var dungeons = read.GetSection("Game:Dungeons");
+                dungeons.GetSection("Limits").Bind(limits);
+                if (int.TryParse(dungeons["MaxMonstersAtOnce"], out var n) && n is >= 1 and <= DungeonFile.MaxMonstersAtOnceLimit) limits.MaxMonsters = n;
+                if (int.TryParse(dungeons["MaxMonstersOfCopies"], out var m) && m >= 1) limits.MaxOfCopies = m;
             }
-            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
             {
                 var report = new ContentReport();
                 report.Error(Path.GetFileName(settings), "", ContentCodes.FileUnreadable, "the settings file cannot be read");
