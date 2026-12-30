@@ -264,7 +264,7 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
             pa.Push(pa.PositionX - 100, pa.PositionY, 100).Should().BeFalse();
             ((Pallasite.Game.World.Map)pa.Map!).PlayerCount.Should().Be(counted - 1, "not counted");
         });
-        pa.Health.Should().Be(health);
+        pa.Health.Should().BeGreaterThanOrEqualTo(health, "nothing took life from him; what the dog bit before he watched may come back");
         await server.OnTheTickAsync(() => dog.Target = null);
         await Task.Delay(700, ct);
         dog.Target.Should().NotBe(pa);
