@@ -79,6 +79,9 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
         AdvertisedIpAddress = IPAddress.TryParse(hostingOptions.AdvertisedIpAddress, out var advertisedIp)
             ? advertisedIp
             : IpAddress;
+        if (mode == HostingOptions.MODE_GAME && (AdvertisedIpAddress.Equals(IPAddress.Any) || AdvertisedIpAddress.Equals(IPAddress.IPv6Any)))
+            logger.LogWarning("The clients would be told to come to {Address}, which they cannot reach: set Hosting:AdvertisedIpAddress to the address they use",
+                AdvertisedIpAddress);
         Listener = new TcpListener(IpAddress, Port);
         _perIp = new ConnectionLimiter(hostingOptions.MaxConnectionsPerIp);
         _cipher = CipherNegotiator.Create(hostingOptions, mode, logger); // fails the start if its key is not usable

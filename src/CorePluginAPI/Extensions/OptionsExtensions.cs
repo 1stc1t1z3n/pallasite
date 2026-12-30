@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -12,7 +13,7 @@ namespace Pallasite.API.Extensions;
 /// ones. Here a list (array, list, set) that is configured is emptied before the binding, and one that is not keeps
 /// its defaults. A dictionary is left to the binder: a configured key replaces its default and the other keys stay.
 /// </summary>
-public static class OptionsExtensions
+public static partial class OptionsExtensions
 {
     /// <summary><see cref="OptionsBuilderConfigurationExtensions.BindConfiguration{TOptions}"/>, with a configured list
     /// replacing its default</summary>
@@ -21,10 +22,12 @@ public static class OptionsExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configSectionPath);
-        // the Configure actions run in their order: this one empties the lists before the binding fills them
-        return builder
-            .Configure<IConfiguration>((o, cfg) => ClearConfiguredLists(cfg.GetSection(configSectionPath), o))
-            .BindConfiguration(configSectionPath);
+        // what BindConfiguration does, through the binding below; and the class is one of those read before the start
+        builder.Configure<IConfiguration>((o, cfg) => cfg.GetSection(configSectionPath).BindOptions(o));
+        builder.Services.AddSingleton<IOptionsChangeTokenSource<T>>(provider =>
+            new ConfigurationChangeTokenSource<T>(builder.Name, provider.GetRequiredService<IConfiguration>().GetSection(configSectionPath)));
+        builder.Services.AddSingleton(new BoundSettings(provider => provider.GetRequiredService<IOptionsFactory<T>>().Create(builder.Name)));
+        return builder;
     }
 
     /// <summary><see cref="ConfigurationBinder.Bind(IConfiguration, object)"/>, with a configured list replacing its default</summary>
@@ -33,8 +36,51 @@ public static class OptionsExtensions
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(target);
         ClearConfiguredLists(section, target);
-        section.Bind(target);
+        try
+        {
+            section.Bind(target);
+        }
+        catch (InvalidOperationException e) when (UnreadKey().Match(e.Message) is { Success: true } unread)
+        {
+            // without what was thrown: it, and what it wraps, say the value, which may be a secret, and this gets logged
+            throw new UnreadSettingException(unread.Groups[1].Value, target.GetType());
+        }
     }
+
+    // the end of the binder's message: "... at 'Section:Key' to type 'System.Int32'."
+    [GeneratedRegex(@" at '([^']*)' to type '[^']*'\.?$")]
+    private static partial Regex UnreadKey();
+
+    /// <summary>
+    /// Reads every settings class bound with <see cref="BindOptions{T}"/>, and refuses those with a value that cannot be read as its type, one
+    /// failure for each. What their validations say is left to whoever reads them
+    /// </summary>
+    public static void ReadBoundSettings(IServiceProvider services)
+    {
+        var faults = new List<string>();
+        foreach (var settings in services.GetServices<BoundSettings>())
+        {
+            try
+            {
+                settings.Read(services);
+            }
+            catch (UnreadSettingException e)
+            {
+                faults.AddRange(e.Failures);
+            }
+            catch (OptionsValidationException)
+            {
+                // ValidateOnStart, or the first use
+            }
+        }
+
+        if (faults.Count > 0) throw new OptionsValidationException("", typeof(object), faults.Distinct());
+    }
+
+    private sealed record BoundSettings(Action<IServiceProvider> Read);
+
+    private sealed class UnreadSettingException(string key, Type options)
+        : OptionsValidationException("", options, [$"the value at {key} cannot be read"]);
 
     /// <summary>Empties every list of <paramref name="target"/> (and of the objects in it) that <paramref name="section"/>
     /// configures</summary>

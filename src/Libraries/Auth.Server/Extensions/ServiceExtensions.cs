@@ -17,6 +17,8 @@ public static class ServiceExtensions
         services.KeepLastValidOptions<HostingOptions>(); // a refused reload keeps the values before it
         services.AddOptions<HostingOptions>(HostingOptions.MODE_AUTH).BindOptions("Hosting")
             .ConfigureCipher(HostingOptions.MODE_AUTH)
+            .Validate(o => HostingOptions.IsAddress(o.IpAddress), HostingOptions.IpAddressError)
+            .Validate(o => HostingOptions.IsAddress(o.AdvertisedIpAddress), HostingOptions.AdvertisedIpAddressError)
             .Validate(o => o.LoginLimitsAreValid, HostingOptions.LoginLimitsError)
             .Validate(o => o.MaxQueuedSendBytesIsValid, HostingOptions.MaxQueuedSendBytesError)
             .Validate(o => o.MinClientVersionIsValid, HostingOptions.MinClientVersionError).ValidateOnStart();

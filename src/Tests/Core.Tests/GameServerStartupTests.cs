@@ -20,6 +20,46 @@ namespace Core.Tests;
 
 public class GameServerStartupTests
 {
+    private sealed class Warnings : ILoggerProvider, ILogger
+    {
+        public List<string> Lines { get; } = [];
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) Lines.Add(formatter(state, exception));
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    [Theory]
+    [InlineData("0.0.0.0", null, true)]
+    [InlineData("0.0.0.0", "203.0.113.7", false)]
+    [InlineData("127.0.0.1", null, false)]
+    public void AGameServerWhoseClientsWouldBeToldNoAddressWarns(string listens, string? advertised, bool warns)
+    {
+        using var warnings = new Warnings();
+        var provider = new ServiceCollection()
+            .AddKeyedSingleton(HostingOptions.MODE_GAME, Substitute.For<IPacketManager>())
+            .AddSingleton(Substitute.For<ICommandManager>())
+            .AddSingleton(Substitute.For<IWorld>())
+            .AddSingleton(new ServerClock(TimeProvider.System))
+            .AddSingleton<EventSystem>()
+            .AddOptions<HostingOptions>(HostingOptions.MODE_GAME)
+            .Configure(options => (options.IpAddress, options.AdvertisedIpAddress) = (listens, advertised))
+            .Services
+            .AddLogging(l => l.AddProvider(warnings))
+            .BuildServiceProvider();
+
+        using var server = ActivatorUtilities.CreateInstance<GameServer>(provider); // not started: nothing listens
+
+        warnings.Lines.Where(l => l.Contains("Hosting:AdvertisedIpAddress", StringComparison.Ordinal)).Should().HaveCount(warns ? 1 : 0);
+    }
+
     [Fact]
     public async Task StartAsync_GamePortOnlyAcceptsAfterTheWorldIsLoadedAsync()
     {

@@ -15,10 +15,14 @@ if (HostArguments.Check(args, Console.Error) is { } refused) return refused;
 
 var hostBuilder = WebApplication.CreateBuilder(args);
 
-if (await ServerStartException.RunAsync(() => { hostBuilder.AddLocalSettings(); return Task.CompletedTask; }) is var faulty and not 0) return faulty;
-hostBuilder.AddServiceDefaults();
+if (await ServerStartException.RunAsync(() =>
+    {
+        hostBuilder.AddLocalSettings();
+        hostBuilder.AddServiceDefaults();
+        hostBuilder.Services.AddCoreServices(hostBuilder.Configuration); // reads LogFiles
+        return Task.CompletedTask;
+    }) is var faulty and not 0) return faulty;
 hostBuilder.Services.Configure<ConsoleLifetimeOptions>(opts => opts.SuppressStatusMessages = true);
-hostBuilder.Services.AddCoreServices(hostBuilder.Configuration);
 hostBuilder.Services.AddAuthServices();
 hostBuilder.Services.AddGameErasure(); // the erasure of an account reaches the game's tables too (same database): the context and the eraser only
 hostBuilder.Services.AddHostedService<AuthServer>();

@@ -195,6 +195,8 @@ public static class ServiceExtensions
         services.AddGameOptions();
         services.AddOptions<HostingOptions>(HostingOptions.MODE_GAME).BindOptions("Hosting")
             .ConfigureCipher(HostingOptions.MODE_GAME)
+            .Validate(o => HostingOptions.IsAddress(o.IpAddress), HostingOptions.IpAddressError)
+            .Validate(o => HostingOptions.IsAddress(o.AdvertisedIpAddress), HostingOptions.AdvertisedIpAddressError)
             .Validate(o => o.LoginLimitsAreValid, HostingOptions.LoginLimitsError)
             .Validate(o => o.MaxQueuedSendBytesIsValid, HostingOptions.MaxQueuedSendBytesError).ValidateOnStart();
         // the calls to the auth server: the check of a delete code (Single replaces it with the auth server's own, in process)
