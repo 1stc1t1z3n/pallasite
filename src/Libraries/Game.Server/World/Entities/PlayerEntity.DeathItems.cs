@@ -98,7 +98,7 @@ public partial class PlayerEntity
 
     /// <summary>Neither bound, nor held, nor a quest's, nor refused by its table</summary>
     private bool MayFall(ItemInstance item) =>
-        !item.Bound && !IsHeld(item) && _itemManager.GetItem(item.ItemId) is { } proto && !proto.IsType(EItemType.QUEST) &&
+        !item.Bound && !IsHeld(item) && !(IsWornBelt(item) && !BeltKeepsAll(null)) && _itemManager.GetItem(item.ItemId) is { } proto && !proto.IsType(EItemType.QUEST) &&
         (proto.AntiFlags & WayOut.Death) == 0;
 
     /// <summary>

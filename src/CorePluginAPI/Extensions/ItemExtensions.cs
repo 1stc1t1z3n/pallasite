@@ -100,6 +100,11 @@ public static class ItemExtensions
 
     private static EquipmentSlot? GetWearSlot(this EWearFlags wearFlags)
     {
+        if ((wearFlags & EWearFlags.BELT) == EWearFlags.BELT)
+        {
+            return EquipmentSlot.BELT;
+        }
+
         if ((wearFlags & EWearFlags.HEAD) == EWearFlags.HEAD)
         {
             return EquipmentSlot.HEAD;

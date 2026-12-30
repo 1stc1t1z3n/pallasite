@@ -7,6 +7,7 @@ using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Skills;
+using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
 using Pallasite.Core.Utils;
@@ -28,7 +29,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private const byte USE_SCROLL = 1; // the item_proto use subtypes
     internal const byte USE_AFFECT = 8;
     internal const byte USE_ABILITY_UP = 7;
-    private const byte USE_CURE_POISON = 12;
+    internal const byte USE_CURE_POISON = 12;
     private const uint STONE_COMPASS = 27989, FRUIT_OF_LIFE = 39032, SHOP_FRUIT_OF_LIFE = 71107, SPOUSE_ITEM = 70302, RANDOM_FIREWORK = 71013, HORSE_CALL_BOOK = 50061;
     private const uint FIRST_POLYMORPH_BOOK = 50314, LAST_POLYMORPH_BOOK = 50316;
     private const int HORSE_CALL_WAIT_HOURS = 24;
@@ -134,7 +135,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
         // a form keeps the equipment on and a new one off: the weapon is not his in it, and the look is the monster's
         if (player is PlayerEntity { IsPolymorphed: true } formed &&
-            (player.IsEquippable(item) || (ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size)))
+            (player.IsEquippable(item) || IsWorn(player, ctx.Packet.Window, ctx.Packet.Position)))
         {
             formed.SendText(Texts.Polymorph.NotNow);
             return;
@@ -142,7 +143,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
         // in an arena match, from the waiting, the fighters bring their equipment and nothing is drunk or used (docs/design/arenas.md, section 3); wearing is as always
         if (player is PlayerEntity { InRound: true } fighter && !player.IsEquippable(item) &&
-            !(ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size))
+            !IsWorn(player, ctx.Packet.Window, ctx.Packet.Position))
         {
             fighter.SendText(Texts.Match.NoUse);
             return;
@@ -155,11 +156,11 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return;
         }
 
-        if (ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size)
+        if (IsWorn(player, ctx.Packet.Window, ctx.Packet.Position))
         {
             if (player is PlayerEntity worn && !worn.CanUnequip(item))
             {
-                player.SendText(Texts.Items.WeaponCostumeFirst);
+                player.SendText(worn.WhyNotTakeOff(item) ?? Texts.Items.WeaponCostumeFirst);
                 return;
             }
 
@@ -207,6 +208,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                     if (player is PlayerEntity worn && worn.IsHeld(item2))
                     {
                         worn.SayWhyHeld(item2); // the one that would come out is ended or busy: it stays, as for every way out of a cell
+                        return;
+                    }
+
+                    if (player is PlayerEntity belted && belted.IsWornBelt(item2) && !belted.BeltKeepsAll(itemProto))
+                    {
+                        belted.SendText(Texts.Items.EmptyBeltFirst); // the new belt would close a cell that holds something
                         return;
                     }
 
@@ -687,6 +694,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     }
 
     /// <summary>Items that do nothing in the classic game, or are of a later time: a click keeps them</summary>
+    // a cell of the belt's bag is past the bag like the equipment, and what lies there is used, not taken off
+    private static bool IsWorn(IPlayerEntity player, WindowType window, ushort position) =>
+        window == WindowType.INVENTORY && position >= player.Inventory.Size && !(player is PlayerEntity p && p.Bag.IsBeltCell(position));
+
     private static bool DoesNothing(uint id) => id is 22040 or 22050 or 27996 or 39015 or 39021 or 71025 or 71031 or 50004 or 50062 or 50067 or 50068 or
         (>= 50805 and <= 50812) or (>= 50902 and <= 50910) or 60004 or 60005 or 70009 or 70207 or 70208 or (>= 70251 and <= 70254) or
         71022 or 71023 or 71024 or 71047 or (>= 71075 and <= 71079) or 71086 or 71087 or 71091 or 71092 or (>= 100000 and <= 100002);

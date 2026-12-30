@@ -203,6 +203,16 @@ A full example (the item numbers are an example: write the ones of your item dat
 }
 ```
 
+### Belts
+
+Section: `Game:Belts`. Belts and their own bag, not classic (design: `docs/design/belts.md`).
+
+|Key|Type|Default|Required|Example|Description|
+|-|-|-|-|-|-|
+|`Enabled`|`bool`|`false`|`false`|`true`|Whether belts can be worn. Read when the item table loads|
+|`Cells`|list of numbers|empty (then `[0,1,2,4,6,9,12,16]`)|`false`|`[0,2,4,8]`|Open cells of the belt's bag by the grade of the belt; the last entry counts for every higher grade. Each 0 to 16|
+|`BagStart`|`int`|`242`|`false`|`224`|The first item position of the belt's bag: the client's number. 212 to 1000; the quick bar reaches positions up to 255|
+
 ### Sash
 
 Section: `Game:Sash`

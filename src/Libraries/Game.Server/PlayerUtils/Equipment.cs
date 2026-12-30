@@ -24,8 +24,22 @@ public class Equipment : IEquipment
     public ItemInstance? Arrow { get; private set; }
     public ItemInstance? Unique1 { get; private set; }
     public ItemInstance? Unique2 { get; private set; }
+    private ItemInstance? _worn; // the belt: read by its slot
 
     private long _offset;
+
+    /// <summary>The cells of the belt's own bag, open or not (docs/design/belts.md)</summary>
+    internal const int BeltCells = 16;
+
+    private readonly ItemInstance?[] _belt = new ItemInstance?[BeltCells];
+
+    /// <summary>The first position of the belt's bag, the same for the client and the server; 0: belts are off, so neither the bag nor the belt's place exists</summary>
+    internal long BeltStart { get; init; }
+
+    internal ReadOnlySpan<ItemInstance?> Belt => _belt;
+
+    /// <summary>The cell of the belt's bag at this position, or -1</summary>
+    internal int BeltCell(long position) => BeltStart > 0 && position >= BeltStart && position < BeltStart + BeltCells ? (int)(position - BeltStart) : -1;
 
     /// <summary>Told at every write of a place (<see cref="Inventory.Written"/>)</summary>
     internal Action? Written { get; init; }
@@ -45,6 +59,12 @@ public class Equipment : IEquipment
     public bool SetItem(ItemInstance item, ushort position)
     {
         Written?.Invoke(); // before the write: the tick looks after this is over
+        if (BeltCell(position) is var cell and >= 0)
+        {
+            _belt[cell] = item;
+            return true;
+        }
+
         switch ((EquipmentSlot)(position - _offset))
         {
             case EquipmentSlot.BODY:
@@ -92,6 +112,9 @@ public class Equipment : IEquipment
             case EquipmentSlot.UNIQUE2:
                 Unique2 = item;
                 return true;
+            case EquipmentSlot.BELT when BeltStart > 0:
+                _worn = item;
+                return true;
         }
 
         return false;
@@ -131,6 +154,8 @@ public class Equipment : IEquipment
                 return Unique1;
             case EquipmentSlot.UNIQUE2:
                 return Unique2;
+            case EquipmentSlot.BELT:
+                return _worn;
         }
 
         return null;
@@ -138,6 +163,7 @@ public class Equipment : IEquipment
 
     public ItemInstance? GetItem(ushort position)
     {
+        if (BeltCell(position) is var cell and >= 0) return _belt[cell];
         return GetItem((EquipmentSlot)(position - _offset));
     }
 
@@ -145,6 +171,13 @@ public class Equipment : IEquipment
     {
         ArgumentNullException.ThrowIfNull(item);
         Written?.Invoke();
+        if (BeltCell(item.Position) is var cell and >= 0)
+        {
+            if (!ReferenceEquals(_belt[cell], item)) return false;
+            _belt[cell] = null;
+            return true;
+        }
+
         switch ((EquipmentSlot)(item.Position - _offset))
         {
             case EquipmentSlot.BODY:
@@ -191,6 +224,9 @@ public class Equipment : IEquipment
                 return true;
             case EquipmentSlot.UNIQUE2:
                 Unique2 = null;
+                return true;
+            case EquipmentSlot.BELT:
+                _worn = null;
                 return true;
         }
 
@@ -274,6 +310,17 @@ public class Equipment : IEquipment
         {
             player.SendItem(Unique2);
         }
+
+        if (_worn is not null)
+        {
+            player.SendItem(_worn);
+        }
+
+        // after the belt: the client opens its cells by the worn one
+        foreach (var item in _belt)
+        {
+            if (item is not null) player.SendItem(item);
+        }
     }
 
     public bool IsSuitable(IItemManager itemManager, ItemInstance item, ushort position)
@@ -311,6 +358,8 @@ public class Equipment : IEquipment
             case EquipmentSlot.UNIQUE1:
             case EquipmentSlot.UNIQUE2:
                 return (wearFlags & EWearFlags.UNIQUE) == EWearFlags.UNIQUE && proto.IsType(EItemType.UNIQUE);
+            case EquipmentSlot.BELT:
+                return (wearFlags & EWearFlags.BELT) == EWearFlags.BELT;
             case EquipmentSlot.COSTUME:
                 return proto.IsType(EItemType.COSTUME) && proto.IsSubtype(EItemSubtype.COSTUME_BODY);
             case EquipmentSlot.HAIR:

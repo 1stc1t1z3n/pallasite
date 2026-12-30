@@ -16,5 +16,8 @@ public enum EquipmentSlot : byte
     COSTUME = 19,
     HAIR = 20,
     COSTUME_SASH = 21,
-    COSTUME_WEAPON = 22
+    COSTUME_WEAPON = 22,
+
+    /// <summary>The belt, only with <c>Game:Belts:Enabled</c> (docs/design/belts.md): where the client shows it</summary>
+    BELT = 26
 }

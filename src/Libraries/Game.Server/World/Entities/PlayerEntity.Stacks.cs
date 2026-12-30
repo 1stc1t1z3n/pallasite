@@ -176,7 +176,8 @@ public partial class PlayerEntity
     /// <summary>The two are stacks of the same plain item and nothing holds either (a trade, a shop, a write in flight)</summary>
     internal bool CanJoinStacks(ItemInstance source, ItemInstance target) =>
         source.Window == WindowType.INVENTORY && target.Window == WindowType.INVENTORY &&
-        source.Position < Inventory.Size && target.Position < Inventory.Size && Bag.CanJoin(source, target) &&
+        (source.Position < Inventory.Size || Bag.IsBeltCell(source.Position)) &&
+        (target.Position < Inventory.Size || BeltTakes(target, (ushort)target.Position)) && Bag.CanJoin(source, target) &&
         !IsHeld(source) && !IsHeld(target);
 
     /// <summary>
@@ -265,8 +266,8 @@ public partial class PlayerEntity
     internal async Task<bool> SplitStackAsync(ItemInstance source, ushort position, byte count)
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (count == 0 || count >= source.Count || position >= Inventory.Size || source.Window != WindowType.INVENTORY ||
-            source.Position >= Inventory.Size || !Bag.CanStack(source) || IsHeld(source)) return false;
+        if (count == 0 || count >= source.Count || (position >= Inventory.Size && !BeltTakes(source, position)) || source.Window != WindowType.INVENTORY ||
+            (source.Position >= Inventory.Size && !Bag.IsBeltCell(source.Position)) || !Bag.CanStack(source) || IsHeld(source)) return false;
 
         var part = new ItemInstance { ItemId = source.ItemId, Count = count, Bound = source.Bound, Sockets = [.. source.Sockets] };
         if (!Inventory.IsSpaceAvailable(part, position)) return false;
@@ -308,7 +309,7 @@ public partial class PlayerEntity
                 {
                     source.Count = sourceCount;
                     // asked of the inventory itself (see StoreMarkedAsync), and the cache entry goes with it
-                    if (Inventory.Items.Contains(part))
+                    if (Inventory.Items.Contains(part) || Bag.IsBeltCell(part.Position) && Bag.IsInCell(part))
                     {
                         Inventory.RemoveItem(part);
                         await ForgetCachedAfterCommitAsync(part);

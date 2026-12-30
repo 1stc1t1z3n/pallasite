@@ -546,7 +546,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
-            InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES);
+            InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES, Belts.Enabled ? Belts.BagStart : 0);
         Inventory.OnSlotChanged += Inventory_OnSlotChanged;
         ((Inventory)Inventory).Written = LookAtQuickBar;
         Player = player;
@@ -3632,6 +3632,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             if (Inventory.EquipmentWindow.GetItem(slot) is { } item) CheckExpiry(item, now, true);
         }
+
+        foreach (var item in ((Equipment)Inventory.EquipmentWindow).Belt)
+        {
+            if (item is not null) CheckExpiry(item, now, false);
+        }
     }
 
     private void CheckExpiry(ItemInstance item, long now, bool worn)
@@ -5244,11 +5249,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public bool IsSpaceAvailable(ItemInstance item, WindowType window, ushort position)
     {
+        ArgumentNullException.ThrowIfNull(item);
         (window, position) = ToInternalItemPosition(window, position);
 
         switch (window)
         {
             case WindowType.INVENTORY:
+                if (Bag.IsBeltCell(position)) return BeltTakes(item, position) && Inventory.EquipmentWindow.GetItem(position) is null;
+
                 if (position >= Inventory.Size)
                 {
                     // Equipment
@@ -5305,7 +5313,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// The worn weapon can't come off while a weapon costume is worn; everything else can
     /// </summary>
     internal bool CanUnequip(ItemInstance item) =>
-        !(IsPolymorphed && item.Window == WindowType.INVENTORY && item.Position >= Inventory.Size) && // the equipment stays on in a form
+        !(IsPolymorphed && item.Window == WindowType.INVENTORY && IsWornPosition(item.Position)) && // the equipment stays on in a form
+        !(IsWornBelt(item) && !BeltKeepsAll(null)) &&
         (Inventory.EquipmentWindow.CostumeWeapon is null || item != Inventory.EquipmentWindow.Weapon ||
          !LooksLikeTheWeapon(_itemManager.GetItem(item.ItemId))) && !IsHeld(item);
 
@@ -5407,7 +5416,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 if (item.Position >= Inventory.Size)
                 {
                     // Equipment
+                    var worn = IsWornPosition(item.Position);
                     Inventory.RemoveEquipment(item);
+                    if (!worn) break;
                     this.SendCharacterUpdate();
                     this.SendPoints();
                 }
@@ -5447,7 +5458,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         try
         {
             await SetItemAtAsync(item, window, position);
-            if (position >= Inventory.Size && from < Inventory.Size) ShowAmulet(item); // only the handlers put items on: never at login
+            if (IsWornPosition(position) && from < Inventory.Size) ShowAmulet(item); // only the handlers put items on: never at login
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
@@ -5521,7 +5532,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         switch (window)
         {
             case WindowType.INVENTORY:
-                if (position >= Inventory.Size)
+                if (Bag.IsBeltCell(position))
+                {
+                    if (Inventory.EquipmentWindow.GetItem(position) is null)
+                    {
+                        Inventory.SetEquipment(item, position);
+                        await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
+                    }
+                }
+                else if (position >= Inventory.Size)
                 {
                     // Equipment
                     if (Inventory.EquipmentWindow.GetItem(position) is null)
