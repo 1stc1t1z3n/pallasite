@@ -11,6 +11,7 @@ public static class Program
     private const string Usage = """
         pallasite-manifest keygen <private-file> <public-file>
         pallasite-manifest pubkey <private-key-file>        (prints the "keys" entry for realms.json)
+        pallasite-manifest channels <realms.json> --realm <id> --settings <appsettings.json> [--out realms.json]   (writes the channels of Game:Channels in the realm)
         pallasite-manifest create <folder> --version N --valid-days D --out manifest.json [--realms realms.json] [--next-key public-file]   (--valid-days up to 14)
         pallasite-manifest pack <folder> --out <release-folder> --version N --valid-days D [--previous <release-folder>] [--average 65536] [--issued-at <ISO date>] [--realms realms.json] [--next-key public-file]
         pallasite-manifest sign <manifest> --key <private-file> [--out manifest.json.sig]
@@ -35,6 +36,7 @@ public static class Program
             {
                 case "keygen": return KeyGen(positional, output);
                 case "pubkey": return PubKey(positional, output);
+                case "channels": return Channels(positional, options, output);
                 case "pack": return Pack(positional, options, output);
                 case "create": return Create(positional, options, output, error);
                 case "sign": return Sign(positional, options, output);
@@ -110,6 +112,50 @@ public static class Program
         output.WriteLine(JsonSerializer.Serialize(ManifestKey.For(key), Web));
         return 0;
     }
+
+    /// <summary>
+    /// The channels of one realm of <c>realms.json</c>, from the list the game servers of that realm read, so that it is written once. The first
+    /// channel is where <c>game</c> points. With no list, or with one channel, the realm has no <c>channels</c>
+    /// </summary>
+    private static int Channels(List<string> p, Dictionary<string, List<string>> o, TextWriter output)
+    {
+        if (p.Count != 1) throw new ArgumentException("channels needs the realms file");
+        var realms = JsonSerializer.Deserialize<List<ManifestRealm>>(File.ReadAllBytes(p[0]), Web) ?? throw new ArgumentException("Empty realms file");
+        var id = One(o, "realm");
+        var at = realms.FindIndex(r => r?.Id == id);
+        if (at < 0) throw new ArgumentException($"{p[0]} has no realm '{id}'");
+        // as the server reads it: comments and a last comma are allowed, and the case of a key says nothing
+        var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(One(o, "settings")), Lenient);
+        var list = settings?.Game?.Channels ?? [];
+        var channels = new List<ManifestChannel>();
+        foreach (var c in list)
+        {
+            if (string.IsNullOrWhiteSpace(c.Host) || c.Port is < 1 or > 65535)
+                throw new ArgumentException($"Game:Channels: the channel {c.Id} needs a Host and a Port that the clients reach");
+            channels.Add(new ManifestChannel(c.Id, c.Name ?? "", $"{c.Host}:{c.Port}"));
+        }
+
+        if (!ManifestSigning.ValidChannels(channels) && channels.Count > 0)
+            throw new ArgumentException($"Game:Channels: ids are 1 to {ManifestSigning.MaxChannels} and not repeated, names are 1 to 32 characters");
+        var game = realms[at].Game;
+        realms[at] = realms[at] with
+        {
+            Channels = channels.Count > 1 ? channels : null,
+            Game = channels.Count > 0 ? game with { Address = channels[0].Address } : game,
+        };
+        File.WriteAllBytes(o.ContainsKey("out") ? One(o, "out") : p[0], JsonSerializer.SerializeToUtf8Bytes(realms, Written));
+        output.WriteLine($"{id}: {Math.Max(1, channels.Count)} channel(s), game at {realms[at].Game.Address}");
+        return 0;
+    }
+
+    private static readonly JsonSerializerOptions Written = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private static readonly JsonSerializerOptions Lenient = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+
+    private sealed record Settings(GameSection? Game);
+
+    private sealed record GameSection(List<ChannelLine>? Channels);
+
+    private sealed record ChannelLine(int Id, string? Name, string? Host, int Port);
 
     private static ECDsa LoadPrivateKey(string file)
     {

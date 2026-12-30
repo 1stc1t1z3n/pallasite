@@ -17,6 +17,9 @@ public class Token
     /// <summary>The key was issued by a core that hands the player over to another: it does not wait at the door of a full channel</summary>
     public bool Warp { get; set; }
 
+    /// <summary>With <see cref="Warp"/>: the only channel the key opens (0: any)</summary>
+    public int WarpChannel { get; set; }
+
     /// <summary>With <see cref="Warp"/>: the character that warps, and whether he was on a horse (he gets on again where he arrives)</summary>
     public uint WarpCharacter { get; set; }
 

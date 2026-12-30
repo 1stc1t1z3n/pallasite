@@ -22,7 +22,9 @@ namespace Pallasite.Game.Dungeons;
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
-    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null, GameEventManager? events = null) : ILoadable, IDungeonGuards, IOnlyCopied
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null, GameEventManager? events = null,
+    ICacheManager? cache = null, Channels.ChannelInfo? channel = null,
+    Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -183,6 +185,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
     public async Task LoadAsync(CancellationToken token = default)
     {
+        ListenToOthers();
         var report = new ContentReport();
         var raw = new List<(string, byte[])>();
         var folder = files.GetDirectoryContents("dungeons");
@@ -841,7 +844,10 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// <summary>The longest wait after an entry that made a copy and did not happen: short, so it can be tried again, but not free</summary>
     private const int FailedEntryWaitSeconds = 10;
 
-    internal int EntryWaitSeconds(Guid account, ServerTimestamp now) =>
+    /// <summary>On any channel of the realm</summary>
+    internal int EntryWaitSeconds(Guid account, ServerTimestamp now) => Math.Max(OwnWaitSeconds(account, now), WaitElsewhere(account, now));
+
+    private int OwnWaitSeconds(Guid account, ServerTimestamp now) =>
         _mayMakeFrom.TryGetValue(account, out var from) ? Math.Max(0, (int)Math.Ceiling(clock.ElapsedBetween(now, from).TotalSeconds)) : 0;
 
     /// <summary>The wait until this account makes its next copy: all of <c>EntryEverySeconds</c> after an entry that went</summary>
@@ -849,21 +855,22 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     {
         var every = options.Value.Dungeons.EntryEverySeconds;
         _mayMakeFrom[account] = clock.Advance(now, TimeSpan.FromSeconds(went ? every : Math.Min(FailedEntryWaitSeconds, every)));
+        _tellNow = true;
     }
 
     /// <summary>The live copies of an account and of an address, at the guard and at a stone: true, and the leader is told, when he has as many as he may</summary>
     private bool TooManyRuns(PlayerEntity leader)
     {
         var account = leader.Connection.AccountId ?? Guid.Empty;
-        if (_running.Count(r => r.Account == account && !r.Copy.Closing) >= options.Value.Dungeons.MaxLivePerAccount)
+        if (_running.Count(r => r.Account == account && !r.Copy.Closing) + LiveElsewhere(account) >= options.Value.Dungeons.MaxLivePerAccount)
         {
             leader.SendText(Texts.Dungeons.TooManyOpen);
             return true;
         }
 
-        var address = AddressOf(leader.Connection.RemoteIpAddress);
+        var address = AddressKeyOf(leader.Connection.RemoteIpAddress);
         var perAddress = options.Value.Dungeons.MaxLivePerAddress;
-        if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) >= perAddress)
+        if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) + LiveElsewhere(address) >= perAddress)
         {
             leader.SendText(Texts.Dungeons.TooManyOpen);
             return true;
@@ -918,7 +925,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             MostAtOnce = MostAtOnce(dungeon),
             WorkPercent = options.Value.Dungeons.PhaseWorkPercent,
             PhaseActs = options.Value.Dungeons.PhaseActs,
-            Address = leader.Groups.Count > 0 ? null : AddressOf(leader.Connection.RemoteIpAddress), // not kept anywhere but in memory, for this count
+            Address = leader.Groups.Count > 0 ? null : AddressKeyOf(leader.Connection.RemoteIpAddress), // never written down: only in memory and told to the other channels, for this count
         };
         copy.Rules = run;
         _running.Add(run);
@@ -1015,7 +1022,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// <summary>Files that share the count of the day's prizes (one cave, a guard in each kingdom) share the wait too</summary>
     private static string WaitKey(DungeonFile dungeon) => dungeon.Prize?.CountKey(dungeon.Id) ?? dungeon.Id;
 
-    private void SaveWait(PlayerEntity player, DungeonFile dungeon, int minutes)
+    internal void SaveWait(PlayerEntity player, DungeonFile dungeon, int minutes)
     {
         if (player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest)
         {
@@ -1023,6 +1030,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             return;
         }
 
+        if (PrizeBook.WentAfter(quest.State, WaitKey(dungeon), minutes)) return; // an old one kept for this login does not shorten a newer wait
         if (!PrizeBook.WentIn(quest.State, WaitKey(dungeon), minutes))
             logger.LogWarning("Dungeon {Id}: the wait of {Name} was not saved: no room in his quest state", dungeon.Id, player.Name);
     }
@@ -1502,6 +1510,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             }
         }
 
+        TellOthers(ctx);
         if (_mayMakeFrom.Count > 256) PruneLastMade(ctx);
         if (_refusedUntil.Count > 256) PruneRefused(ctx);
     }

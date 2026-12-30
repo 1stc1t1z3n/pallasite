@@ -170,6 +170,8 @@ public static class ServiceExtensions
         services.AddHostedService<Pallasite.Game.Channels.ChannelEntryWatch>();
         services.AddSingleton<Pallasite.Game.Channels.MapClaims>();
         services.AddHostedService(provider => provider.GetRequiredService<Pallasite.Game.Channels.MapClaims>());
+        services.AddSingleton<Pallasite.Game.Channels.ChannelBoard>();
+        services.AddHostedService(provider => provider.GetRequiredService<Pallasite.Game.Channels.ChannelBoard>());
         services.AddManagement();
         services.AddSingleton<IManagementModule, GameManagementModule>();
         services.AddGameCaching();

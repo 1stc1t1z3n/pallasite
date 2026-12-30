@@ -166,11 +166,12 @@ public partial class PlayerEntity
         }
     }
 
-    internal void LeaveHisParty()
+    internal void LeaveHisParty(bool tell = false)
     {
         var parties = Services.GetRequiredService<IPartyManager>();
         if (parties.GetPartyByMemberId(Player.Id) is not { } party) return;
         var (before, disbanded) = parties.RemoveMember(party, Player.Id);
+        if (tell && before.Count > 0 && !disbanded) this.SendText(Texts.Party.YouLeft); // the end of the party has its own line
         if (before.Count > 0) PartyRules.NotifyRemoval(before, disbanded, Player.Id, _world);
     }
 

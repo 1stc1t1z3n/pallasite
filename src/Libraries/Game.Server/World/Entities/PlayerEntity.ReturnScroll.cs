@@ -21,11 +21,15 @@ public partial class PlayerEntity
         return scroll.Sockets is { Length: ItemInstance.SOCKET_COUNT } s && s[0] == ScrollMarkSign && s[1] >= 0 && s[2] >= 0;
     }
 
+    /// <summary>He stands on a map of the world where anybody may arrive: not in a copy, a match, or on a map that is closed or only copied</summary>
+    private bool OnOpenGround => CopyPlace is null && Map is not (null or Pallasite.Game.World.Map { IsCopy: true }) && !InMatch && MayEnter(Map.Name) &&
+        _onlyCopied?.IsOnlyCopied(Map.Name) != true;
+
     internal async Task ReadReturnScrollAsync(ItemInstance scroll)
     {
         ArgumentNullException.ThrowIfNull(scroll);
         _simulation?.AssertTick();
-        if (CopyPlace is not null || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch || Map is not { } here || !MayEnter(here.Name) || _onlyCopied?.IsOnlyCopied(here.Name) == true)
+        if (!OnOpenGround)
         {
             this.SendText(Texts.Items.ScrollNotHere);
             return;

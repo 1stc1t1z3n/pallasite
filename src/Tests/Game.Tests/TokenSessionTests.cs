@@ -243,6 +243,21 @@ public sealed class TokenSessionTests : IAsyncLifetime
             .Be(SessionManager.Owner(coreB, KEY));
     }
 
+    [Fact]
+    public async Task AWarpKey_OpensOnlyTheChannelItWasIssuedFor_AndIsNotSpentOnAnotherAsync()
+    {
+        await IssueTokenAsync(KEY);
+        var origin = await NewConnectionAsync();
+        (await LoginAsync(origin, KEY)).Should().BeTrue();
+        await _cache.ReissueSessionKeyForWarpAsync(origin, channel: 2);
+
+        (await LoginAsync(await NewConnectionAsync(), KEY)).Should().BeFalse("this one is channel 1");
+        (await _server.ExistsAsync($"token:{KEY}")).Should().Be(1);
+
+        await _cache.ReissueSessionKeyForWarpAsync(origin, channel: 1);
+        (await LoginAsync(await NewConnectionAsync(), KEY)).Should().BeTrue();
+    }
+
     // Review of #105 (1b): the destination connects after the origin restarted and freed the session. TokenLogin
     // took a missing account key as valid and entered without one: a second login.
     [Fact]
