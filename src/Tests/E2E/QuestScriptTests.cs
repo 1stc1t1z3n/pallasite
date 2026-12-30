@@ -1927,6 +1927,56 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.QuestClaw));
     }
 
+    /// <summary>A goal above one stack is handed over in several goes: the count is kept over a new login and the panel says it (the realm raises MaxItemCount)</summary>
+    [Fact]
+    public async Task AGoalOfFiveThousand_IsHandedOverInSeveralGoes_AndKeptOverARelogAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["first_hunt.quest"] = Example("first_hunt"),
+                ["two_gates.quest"] = Gates.Replace("bring 2 claw", "bring 5000 claw", StringComparison.Ordinal),
+            },
+            GameSettings = o => (o.Quests.RefuseBadTexts, o.Quests.Limits.MaxItemCount) = (true, 5000),
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await server.OnTheTickAsync(() => s.Of(Id).State.SetName("gather"));
+        var gold = await server.ReadAsync(() => s.Player.Player.Gold);
+
+        string Shown(int number) => number.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-PT")).Replace('\u00A0', '.').Replace(' ', '.'); // as the dialog writes it
+
+        // 7 stacks of 200, then a new login, then 9 and 9: 25 stacks are the 5000
+        foreach (var (stacks, given) in new[] { (7, 1400), (9, 3200), (9, 5000) })
+        {
+            for (var i = 0; i < stacks; i++) await server.GiveItemAsync(s.Player, TestServer.QuestClaw, item => item.Count = 200);
+            (await s.TalkAsync(s.Guard)).Text.Should().Contain($": {Shown(stacks * 200)}", "he is asked for what he has");
+            await s.Bot.AnswerQuestAsync(0, ct);
+            (await s.ReadAsync()).Text.Should().Contain(given < 5000 ? $"Falta {Shown(5000 - given)}" : "Está pago.");
+            await s.Bot.ContinueQuestAsync(ct);
+            await server.OnTheTickAsync(() => s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.QuestClaw));
+            if (given == 5000) break;
+
+            await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("claws").Should().Be(given));
+            await s.Bot.DisposeAsync();
+            await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Guioes") is null, "he is out", ct);
+            s = await EnterAsync(server, ct);
+            await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("claws").Should().Be(given, "it was saved"));
+            await s.Bot.SendAsync(new QuestStepsAsk(), ct);
+            var panel = await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length > 0, Timeout, ct);
+            (panel.Steps[0].Done, panel.Steps[0].Total).Should().Be(((ushort)given, (ushort)5000));
+        }
+
+        await using var _ = s.Bot;
+        await s.WaitAsync(Id, "done");
+        (await server.ReadAsync(() => s.Player.Player.Gold)).Should().Be(gold + 700);
+    }
+
     /// <summary>Two quests want the same item from him: the person asks which, and the one he chose answers in that window, with no page in between that closes it</summary>
     [Fact]
     public async Task AnItemThatTwoQuestsAskFor_AMenuChooses_AndTheQuestAnswersInItsWindowAsync()
