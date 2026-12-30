@@ -37,8 +37,61 @@ public class DbPlayerRepository : IDbPlayerRepository
         ArgumentNullException.ThrowIfNull(name);
         var lower = name.ToLowerInvariant();
 #pragma warning disable CA1862 // EF translates ToLower to LOWER(); a StringComparison has no SQL translation
-        return await _db.Players.AnyAsync(x => x.Name.ToLower() == lower);
+        if (await _db.Players.AnyAsync(x => x.Name.ToLower() == lower)) return true;
+        var now = DateTime.UtcNow;
+        return await _db.PlayerNameChanges.AnyAsync(x => x.OldName.ToLower() == lower && x.ReservedUntil > now);
 #pragma warning restore CA1862
+    }
+
+    public async Task<bool> MarkNameChangeAsync(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var lower = name.ToLowerInvariant();
+        await _writeBehind.FlushAsync();
+#pragma warning disable CA1862 // as IsNameInUseAsync
+        return await _db.Players.Where(x => x.Name.ToLower() == lower)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.MustChangeName, true)) > 0;
+#pragma warning restore CA1862
+    }
+
+    public async Task<RenamedPlayer?> RenameAsync(uint playerId, string newName, TimeSpan reservedFor)
+    {
+        ArgumentNullException.ThrowIfNull(newName);
+        await _writeBehind.FlushAsync(); // what an earlier session still had queued is written first
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        var entity = await _db.Players.AsTracking().SingleOrDefaultAsync(x => x.Id == playerId && x.MustChangeName);
+        if (entity is null) return null;
+        if (await IsNameInUseAsync(newName)) throw new NameInUseException($"The name {newName} is in use");
+
+        var now = DateTime.UtcNow;
+        var renamed = new RenamedPlayer(entity.Name, entity.GuildId);
+        entity.Name = newName;
+        entity.MustChangeName = false;
+        entity.NameChangedAt = now;
+        entity.UpdatedAt = now;
+        entity.SessionNumber++; // a save of an older session that is still on its way is refused
+        _db.PlayerNameChanges.Add(new PlayerNameChange
+        {
+            PlayerId = playerId, AccountId = entity.AccountId, OldName = renamed.OldName, NewName = newName,
+            At = now, ReservedUntil = now + reservedFor
+        });
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException e) when (UniqueNames.Violates(e, UniqueNames.PLAYER_INDEX))
+        {
+            _db.ChangeTracker.Clear();
+            throw new NameInUseException($"The name {newName} is in use", e);
+        }
+
+        // friends are kept by name on the client, so the list goes, both ways
+        await _db.Set<PlayerFriend>().Where(x => x.PlayerId == playerId || x.FriendId == playerId).ExecuteDeleteAsync();
+        await _db.MarketListings.Where(x => x.SellerPlayerId == playerId)
+            .ExecuteUpdateAsync(x => x.SetProperty(l => l.SellerName, newName));
+        await tx.CommitAsync();
+        _db.ChangeTracker.Clear();
+        return renamed;
     }
 
     public Task CreateAsync(PlayerData player) => CreateAsync(player, []);
@@ -247,7 +300,8 @@ public class DbPlayerRepository : IDbPlayerRepository
         entity.HairPart = data.HairPart;
         entity.SashPart = data.SashPart;
         entity.GrandMasterNextReadTime = data.GrandMasterNextReadTime;
-        // not the Name: it never changes after the create, and a copy cached before UniqueNamesIgnoreCase renamed
+        entity.MustChangeName |= data.MustChangeName; // a save only ever marks: the rename alone takes the mark off
+        // not the Name: it never changes but by RenameAsync, and a copy cached before UniqueNamesIgnoreCase renamed
         // a duplicate would write the old name back and break the unique index
         entity.GivenStatusPoints = data.GivenStatusPoints;
         entity.AvailableStatusPoints = data.AvailableStatusPoints;

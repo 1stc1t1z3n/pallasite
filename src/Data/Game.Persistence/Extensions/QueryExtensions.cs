@@ -46,6 +46,8 @@ public static class QueryExtensions
             RandomSp = x.RandomSp,
             Alignment = x.Alignment,
             StatResetCount = x.StatResetCount,
+            MustChangeName = x.MustChangeName,
+            NameChangedAt = x.NameChangedAt,
             HorseLevel = x.HorseLevel,
             HorseName = x.HorseName,
             HorseNameUntil = x.HorseNameUntil,

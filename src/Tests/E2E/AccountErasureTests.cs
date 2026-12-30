@@ -82,6 +82,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
         db.AccountStorages.Add(new AccountStorage { AccountId = gone, Pages = 2, UpdatedAt = default });
         db.PlayerFriends.AddRange(new PlayerFriend { PlayerId = 7001, FriendId = 7003 }, new PlayerFriend { PlayerId = 7003, FriendId = 7001 });
         db.Marriages.Add(Marriage.Engage(7003, 7001, DateTime.UtcNow));
+        db.PlayerNameChanges.Add(new PlayerNameChange { PlayerId = 7001, AccountId = gone, OldName = "Before1", NewName = "Gone1", At = DateTime.UtcNow, ReservedUntil = DateTime.UtcNow.AddDays(15) });
         db.GuildNews.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildNews { PlayerId = 7001, GuildId = lobos.Id, Message = "oi" });
         await db.SaveChangesAsync();
         return (gone, other);
@@ -132,6 +133,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
         (await game.Players.AsNoTracking().Select(x => x.Id).Where(x => x >= 7000).ToListAsync()).Should().Equal(7003u);
         (await game.Items.AsNoTracking().Where(x => x.PlayerId >= 7000).Select(x => x.PlayerId).ToListAsync()).Should().Equal(7003u);
         (await game.StorageItems.AnyAsync(x => x.AccountId == gone)).Should().BeFalse();
+        (await game.PlayerNameChanges.AnyAsync(x => x.AccountId == gone)).Should().BeFalse("the names it had before go too");
         (await game.AccountStorages.AnyAsync(x => x.AccountId == gone)).Should().BeFalse();
         (await game.PlayerFriends.AnyAsync(x => x.PlayerId == 7001 || x.FriendId == 7001)).Should().BeFalse();
         (await game.Marriages.AnyAsync(x => x.LowPlayerId == 7001 || x.HighPlayerId == 7001)).Should().BeFalse("the pair goes with either of its characters");
@@ -421,7 +423,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
     /// A new table that points at a character or at an account must be thought through for the erasure: this fails until it is added to
     /// the lists below (and handled by <see cref="GameAccountEraser"/> or the worker, or left on purpose)
     /// </summary>
-    private static readonly string[] PLAYER_IDS_WITHOUT_FOREIGN_KEY = ["GmCommandLogEntry.PlayerId", "GuildMoneyMove.PlayerId", "GuildWar.DeclaredBy", "MarketListing.SellerPlayerId", "PlayerSkill.PlayerId", "YangMovement.PlayerId"];
+    private static readonly string[] PLAYER_IDS_WITHOUT_FOREIGN_KEY = ["GmCommandLogEntry.PlayerId", "GuildMoneyMove.PlayerId", "GuildWar.DeclaredBy", "MarketListing.SellerPlayerId", "PlayerNameChange.PlayerId", "PlayerSkill.PlayerId", "YangMovement.PlayerId"];
 
     [Fact]
     public async Task EveryTableThatPointsAtACharacterOrAnAccount_HasBeenThoughtThroughAsync()
@@ -439,7 +441,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
             .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
             .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
         // the player ids that no foreign key holds: they stay behind when the player row goes, so each one is decided here
-        // (PlayerScoreEntry.OtherId, the opponent of a last match, is not in the list on purpose: it is an id in the history of another character, with no name once the character is gone; PlayerSkill: deleted by hand; MarketListing.SellerPlayerId: the rows of the account go, the one in a buyer's box is an id with the name blanked; GuildWar.DeclaredBy: an id of the war's history, no name, kept; the staff log, the yang log and the changes of guild money: ids only, kept)
+        // (PlayerScoreEntry.OtherId, the opponent of a last match, is not in the list on purpose: it is an id in the history of another character, with no name once the character is gone; PlayerSkill: deleted by hand; PlayerNameChange.PlayerId: deleted by hand by the account, the old names scrubbed with the others; MarketListing.SellerPlayerId: the rows of the account go, the one in a buyer's box is an id with the name blanked; GuildWar.DeclaredBy: an id of the war's history, no name, kept; the staff log, the yang log and the changes of guild money: ids only, kept)
         var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         game.Model.GetEntityTypes().SelectMany(t => t.GetProperties().Where(p => p.ClrType == typeof(uint) && !p.IsPrimaryKey() && !p.IsForeignKey()
                 && (p.Name.Contains("PlayerId", StringComparison.Ordinal) || p.Name is "DeclaredBy" or "OwnerId" or "LeaderId" or "FriendId")).Select(p => t.ClrType.Name + "." + p.Name))

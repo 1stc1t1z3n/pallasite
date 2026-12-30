@@ -653,7 +653,7 @@ public class MigrateTests(TestDatabases databases)
         var type = db.Model.FindEntityType(typeof(Player))!;
         var table = sql.DelimitIdentifier(type.GetTableName()!);
         string Column(string property) => sql.DelimitIdentifier(type.FindProperty(property)!.GetColumnName());
-        var columns = type.GetProperties().Where(p => p.Name is not (nameof(Player.Slot) or nameof(Player.Shape))).Select(p => p.Name).ToArray();
+        var columns = type.GetProperties().Where(p => p.Name is not (nameof(Player.Slot) or nameof(Player.Shape) or nameof(Player.MustChangeName) or nameof(Player.NameChangedAt))).Select(p => p.Name).ToArray();
         const string other = "'0000000b-0000-0000-0000-0000000000b2'";
         foreach (var (id, name, account) in new[] { (7, "Sete", (string?)null), (3, "Tres", null), (2, "Dois", other), (5, "Cinco", other) })
         {
