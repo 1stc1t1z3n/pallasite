@@ -143,14 +143,12 @@ internal sealed partial class QuestManager
             var d = registered.Definition!;
             var own = new ContentReport();
             QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game, alchemist, game.Periods, sold, made);
-            // a step may go on with the guard of a dungeon (docs/design/quests/quest-language.md); an offer on him would never be heard
-            if (d.Script.From.Length > 0 && d.Script.Names[d.Script.From].Any(guards.Contains))
-                own.Error(d.Source, d.PlaceOf("/start"), ContentCodes.BadValue, $"'{d.Script.From}' is the guard of a dungeon: a quest may go on with him, but cannot begin with him.");
-            PlainDrops(d, own, sold, dungeonPrizes);
+            Files.QuestCheck.GuardStart(d, guards, own);
+            Files.QuestCheck.PlainDrops(d, _loaded, sold, dungeonPrizes, own);
             Files.QuestCheck.AlsoComesFrom(d, elsewhere, own);
             var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
             // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
-            if (errors.Length > 0 && d.Source.StartsWith("quests/shipped/", StringComparison.Ordinal) && errors.All(f => f.Code is "unknown_npc" or QuestDefinitionChecks.OrdinaryItemCode or QuestDefinitionChecks.UnknownPlaceCode or QuestDefinitionChecks.PrizeWorthCode or ContentCodes.UnknownMonster or ContentCodes.UnknownItem))
+            if (errors.Length > 0 && d.Source.StartsWith("quests/shipped/", StringComparison.Ordinal) && Files.QuestCheck.NotForThisRealm(errors))
             {
                 left[d.Id] = $"{errors[0].Message}{(errors.Length > 1 ? $" (and {errors.Length - 1} more)" : "")}";
                 continue;
@@ -208,28 +206,6 @@ internal sealed partial class QuestManager
     }
 
     /// <summary>
-    /// The danger of binding what a quest drops is a typo that binds an ordinary item for everybody. A drop that a shop sells, or that a dungeon's prize, another
-    /// quest's prize or another quest's delivery names, is plainly not a quest's item: a fault of the realm's tables for a shipped file (the quest is left out),
-    /// of the file for a realm's own. What the realm's crafts take is in <see cref="OrdinaryItems"/>.
-    /// What is not compared: events, and the other plugins' own rewards, which this server does not list
-    /// </summary>
-    private void PlainDrops(QuestDefinition d, ContentReport own, HashSet<uint> sold, HashSet<uint> dungeonPrizes)
-    {
-        var others = _loaded.Where(o => o != d).SelectMany(OwnItems).ToHashSet();
-        for (var s = 0; s < d.Script.Steps.Length; s++)
-        {
-            for (var i = 0; i < d.Script.Steps[s].Drops.Count; i++)
-            {
-                var (item, tradeable) = (d.Script.Steps[s].Drops[i].Item, d.Script.Steps[s].Drops[i].Tradeable);
-                var why = sold.Contains(item) ? "is sold by a shop"
-                    : dungeonPrizes.Contains(item) ? "is the prize of a dungeon"
-                    : others.Contains(item) ? "is the prize or the delivery of another quest" : null;
-                if (why is not null) own.Error(d.Source, d.PlaceOf($"/steps/{s}/drops/{i}/item"), QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. {QuestDefinitionChecks.WhyNotOrdinary(tradeable)}");
-            }
-        }
-    }
-
-    /// <summary>
     /// What a quest drops is quest property: the server sets <see cref="QuestDefinitionChecks.QuestPropertyMask"/> on the item in its own table, in memory, so
     /// every way out (<see cref="PlayerUtils.WayOut"/>) holds, for a quest of today and for one of tomorrow. One line in the log lists what it bound.
     /// The "up to" of a drop counts what he carries: with an item that can be given away or stored, a quest drops it without an end. So a drop is bound unless
@@ -254,7 +230,7 @@ internal sealed partial class QuestManager
     internal IEnumerable<uint> FileItems => _loaded.SelectMany(d => OwnItems(d).Concat(d.Script.Steps.SelectMany(s => s.Drops).Select(x => x.Item)));
 
     // with what its 'take' lines, its 'on hand' and its 'on use' take
-    private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
+    internal static IEnumerable<uint> OwnItems(QuestDefinition d) =>
         d.Script.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item).Concat(d.Script.Steps.SelectMany(s => s.Goals).Where(g => g.Kind is Scripts.GoalKind.Bring or Scripts.GoalKind.Hand).Select(g => g.Item)).Concat(d.Script.Taken);
 
     private void RegisterDefinition(QuestDefinition definition)

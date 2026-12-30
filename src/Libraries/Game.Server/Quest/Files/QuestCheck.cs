@@ -26,6 +26,12 @@ public static class QuestCheck
 
     private const int MaxBytes = 64 * 1024;
 
+    /// <summary>The code of the one line that says what only a running server checks</summary>
+    internal const string NotCheckedCode = "not_checked";
+
+    /// <summary>What the start reads of the realm's files beside the tables: what the shops sell and who keeps them, what the dungeons give and who guards them, who teleports</summary>
+    internal sealed record RealmFiles(HashSet<uint> Sold, HashSet<uint> ShopNpcs, HashSet<uint> Prizes, HashSet<uint> Guards, HashSet<uint> Teleporters, IReadOnlyList<QuestDefinition> Shipped, IReadOnlyList<(string, string)> ShippedTexts);
+
     private sealed class Recorder : ILogger<QuestTexts>
     {
         public List<string> Problems { get; } = [];
@@ -58,16 +64,17 @@ public static class QuestCheck
         var (options, periods, dungeons) = OptionsOf(config, early);
         if (periods is not null && ordinary is not null) ordinary = ordinary.Union(periods.Drops.Select(d => d.Item)).ToHashSet();
         var maps = data is null ? null : await MapsAsync(data, token);
+        var realm = data is null ? null : await RealmFilesAsync(data, shipped ?? Path.Combine(data, "quests", "shipped"), dungeons, early, token);
         // the second sources of an item that begins a quest: what of them the files name
-        HashSet<uint> elsewhere = [.. chests ?? new HashSet<uint>(), .. data is null ? [] : DungeonPrizes(Path.Combine(data, "dungeons"), dungeons), .. periods?.Drops.Select(d => d.Item) ?? []];
+        HashSet<uint> elsewhere = [.. chests ?? new HashSet<uint>(), .. realm?.Prizes ?? [], .. periods?.Drops.Select(d => d.Item) ?? []];
         var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
         return ContentCommand.Run(args, Option, ".json", MaxBytes, (files, report) =>
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist, periods, made, elsewhere);
-            foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == Path.ChangeExtension(only, ".json")))
+            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist, periods, made, elsewhere, realm);
+            foreach (var fault in all.Faults.Where(f => only is null || f.Code == NotCheckedCode || f.File == only || f.File == Path.ChangeExtension(only, ".json")))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             }
@@ -83,7 +90,8 @@ public static class QuestCheck
           --shipped the folder of the shipped quests: warns when a file drops a step id the shipped file of its id has.
           --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used, whose Game:Quests:Places the places of the scripts and
                     whose Game:Periods:Dates their periods; without it the limits are the built-in defaults and no place and no period is looked for.
-          What the server checks at its start and this does not (it has no running server): the teleporters, the guards of the dungeons and what the shops sell.
+          With --data also what the shops sell, the dungeons' guards and prizes, the teleporters' people and the shipped quests (data/quests/shipped), as at the
+          start. What only a running server can check is said in one line (not_checked).
         --format-quests <folder|file> [--verify]
           Writes the scripts (*.quest) in their one form; a script with a fault is not touched. --verify writes nothing: exit 1 when a file is not in form.
         --describe-quests <folder|file> [--texts] [--language pt|en] [--data <folder>]
@@ -126,19 +134,110 @@ public static class QuestCheck
         return (options, null, dungeons);
     }
 
-    /// <summary>What the dungeons of the data folder give as a prize. Their faults are for <c>--check-dungeons</c>, not for the quests</summary>
-    private static IEnumerable<uint> DungeonPrizes(string folder, DungeonOptions options)
+    private static async Task<RealmFiles> RealmFilesAsync(string data, string shippedFolder, DungeonOptions dungeons, ContentReport report, CancellationToken token)
     {
-        if (!Directory.Exists(folder)) return [];
-        var faults = new ContentReport();
-        options.Limits.MaxMonsters = options.MaxMonstersAtOnce;
-        options.Limits.MaxOfCopies = options.MaxMonstersOfCopies;
-        var files = ContentFiles.List(folder, ".json", faults).Select(p => (Name: Path.GetFileName(p), Bytes: ContentFiles.Read(folder, p, Dungeons.DungeonCheck.MaxBytes, faults)));
-        return Dungeons.DungeonCheck.Run(files.Where(f => f.Bytes is not null).Select(f => (f.Name, f.Bytes!)), options.Limits, faults).SelectMany(d => d.File.Prize?.ItemList ?? []).Select(i => i.Item);
+        var (sold, shopNpcs, prizes, guards, teleporters) = (new HashSet<uint>(), new HashSet<uint>(), new HashSet<uint>(), new HashSet<uint>(), new HashSet<uint>());
+        var shipped = new List<QuestDefinition>();
+        var shippedTexts = new List<(string, string)>();
+        if (!Directory.Exists(data)) return new(sold, shopNpcs, prizes, guards, teleporters, shipped, shippedTexts); // said by the tables
+        using var provider = new PhysicalFileProvider(Path.GetFullPath(data));
+        var shops = new Shops.TsvShopProvider(provider, NullLogger<Shops.TsvShopProvider>.Instance);
+        await shops.LoadAsync(token);
+        foreach (var shop in shops.Shops)
+        {
+            shopNpcs.Add(shop.Monster);
+            sold.UnionWith(shop.Items.Select(i => i.Item));
+        }
+
+        var people = new Teleporters.TeleporterManager(NullLogger<Teleporters.TeleporterManager>.Instance, provider);
+        try
+        {
+            await people.LoadAsync(token);
+            teleporters.UnionWith(people.All.Select(t => t.Npc));
+        }
+        catch (FatalLoadException e)
+        {
+            report.Error("teleporters", "", ContentCodes.FileUnreadable, e.Message);
+        }
+
+        // the dungeons' own faults are for --check-dungeons, not for the quests
+        var folder = Path.Combine(data, "dungeons");
+        if (Directory.Exists(folder))
+        {
+            var faults = new ContentReport();
+            dungeons.Limits.MaxMonsters = dungeons.MaxMonstersAtOnce;
+            dungeons.Limits.MaxOfCopies = dungeons.MaxMonstersOfCopies;
+            var files = ContentFiles.List(folder, ".json", faults).Select(p => (Name: Path.GetFileName(p), Bytes: ContentFiles.Read(folder, p, Dungeons.DungeonCheck.MaxBytes, faults)));
+            foreach (var (_, d) in Dungeons.DungeonCheck.Run(files.Where(f => f.Bytes is not null).Select(f => (f.Name, f.Bytes!)), dungeons.Limits, faults))
+            {
+                prizes.UnionWith(d.Prize?.ItemList.Select(i => i.Item) ?? []);
+                prizes.UnionWith(d.PhaseList.Select(p => p.GoOn?.Takes).Append(d.Entry.Takes).Select(t => t?.Item ?? 0).Where(i => i != 0));
+                if (d.Enabled) guards.Add(d.Entry.Npc);
+            }
+        }
+
+        if (Directory.Exists(shippedFolder))
+        {
+            var faults = new ContentReport();
+            foreach (var path in ContentFiles.List(shippedFolder, Scripts.ScriptCompiler.Suffix, faults))
+                if (ContentFiles.Read(shippedFolder, path, Scripts.ScriptCompiler.MaxBytes, faults) is { } bytes && QuestDefinition.Read(Path.GetFileName(path), bytes, faults) is { } one)
+                    shipped.Add(one);
+            foreach (var path in ContentFiles.List(shippedFolder, ".json", faults))
+                if (ContentFiles.Read(shippedFolder, path, MaxBytes, faults) is { } bytes)
+                    shippedTexts.Add((Path.GetFileName(path), Encoding.UTF8.GetString(bytes)));
+        }
+
+        return new(sold, shopNpcs, prizes, guards, teleporters, shipped, shippedTexts);
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null, IReadOnlySet<uint>? elsewhere = null)
+    /// <summary>Faults that only say that a shipped file was not written for this realm's tables: the start leaves that quest out and goes on</summary>
+    internal static bool NotForThisRealm(IEnumerable<ContentFault> errors) => errors.All(f => f.Code is "unknown_npc" or QuestDefinitionChecks.OrdinaryItemCode or QuestDefinitionChecks.UnknownPlaceCode or QuestDefinitionChecks.PrizeWorthCode or ContentCodes.UnknownMonster or ContentCodes.UnknownItem);
+
+    /// <summary>A step may go on with the guard of a dungeon (docs/design/quests/quest-language.md); an offer on him would never be heard</summary>
+    internal static void GuardStart(QuestDefinition d, IReadOnlySet<uint> guards, ContentReport report)
     {
+        if (d.Script.From.Length > 0 && d.Script.Names[d.Script.From].Any(guards.Contains))
+            report.Error(d.Source, d.PlaceOf("/start"), ContentCodes.BadValue, $"'{d.Script.From}' is the guard of a dungeon: a quest may go on with him, but cannot begin with him.");
+    }
+
+    /// <summary>
+    /// The danger of binding what a quest drops is a typo that binds an ordinary item for everybody. A drop that a shop sells, or that a dungeon's prize, another
+    /// quest's prize or another quest's delivery names, is plainly not a quest's item: a fault of the realm's tables for a shipped file (the quest is left out),
+    /// of the file for a realm's own. One delivery is no fault: that of a quest that drops the item itself, with the same mark, and that is never open at the same
+    /// time as this one (else a piece of one could be handed in to the other). What the realm's crafts take is in <see cref="OrdinaryItems"/>.
+    /// What is not compared: events, and the other plugins' own rewards, which this server does not list
+    /// </summary>
+    internal static void PlainDrops(QuestDefinition d, IReadOnlyCollection<QuestDefinition> all, IReadOnlySet<uint> sold, IReadOnlySet<uint> dungeonPrizes, ContentReport report)
+    {
+        Dictionary<string, QuestDefinition>? byId = null;
+        for (var s = 0; s < d.Script.Steps.Length; s++)
+        {
+            for (var i = 0; i < d.Script.Steps[s].Drops.Count; i++)
+            {
+                var (item, tradeable) = (d.Script.Steps[s].Drops[i].Item, d.Script.Steps[s].Drops[i].Tradeable);
+                var why = sold.Contains(item) ? "is sold by a shop"
+                    : dungeonPrizes.Contains(item) ? "is the prize of a dungeon"
+                    : all.Any(o => o.Id != d.Id && QuestManager.OwnItems(o).Contains(item) && !Shares(o, item, tradeable)) ? "is the prize or the delivery of another quest" : null;
+                if (why is not null) report.Error(d.Source, d.PlaceOf($"/steps/{s}/drops/{i}/item"), QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. {QuestDefinitionChecks.WhyNotOrdinary(tradeable)}");
+            }
+        }
+
+        bool Shares(QuestDefinition o, uint item, bool tradeable)
+        {
+            if (o.Script.Pays.Any(p => p.Reward.Items.Any(x => x.Item == item))) return false;
+            if (!o.Script.Steps.Any(s => s.Drops.Any(x => x.Item == item && x.Tradeable == tradeable))) return false;
+            // one comes after the other, and neither can be done again: the later begins when the earlier is done for good
+            if (d.Script.Repeats || d.Script.Rounds || o.Script.Repeats || o.Script.Rounds) return false;
+            byId ??= all.DistinctBy(x => x.Id).ToDictionary(x => x.Id, StringComparer.Ordinal);
+            return Reaches(d, o, byId, []) || Reaches(o, d, byId, []);
+        }
+    }
+
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null, IReadOnlySet<uint>? elsewhere = null, RealmFiles? realm = null)
+    {
+        // said first: a long list of warnings is cut at its end
+        if (realm is not null)
+            report.Warn("", "", NotCheckedCode, "Not checked here, only at the start of a server: the ground of the maps and teleporters, and the quests of the server's code or of a plugin that 'after' may name.");
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => QuestDefinition.IsQuest(f.Name)))
         {
@@ -147,10 +246,26 @@ public static class QuestCheck
             else definitions.Add(definition);
         }
 
-        var texts = LoadTexts([.. files.Where(f => !QuestDefinition.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Select(d => d.Id)], report);
-        AddScripts(definitions, texts, report);
-        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places, null, alchemist, periods, made: made);
-        foreach (var d in definitions) AlsoComesFrom(d, elsewhere ?? new HashSet<uint>(), report);
+        var texts = LoadTexts([.. files.Where(f => !QuestDefinition.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Select(d => d.Id), .. realm?.Shipped.Select(d => d.Id) ?? []], report, realm?.ShippedTexts);
+        // the shipped quests of the server run beside the realm's; one of the same id is replaced whole
+        List<QuestDefinition> running = [.. definitions, .. realm?.Shipped.Where(s => definitions.TrueForAll(d => d.Id != s.Id)) ?? []];
+        AddScripts(running, texts, report);
+        HashSet<string> left = new(StringComparer.Ordinal);
+        foreach (var d in running)
+        {
+            var own = new ContentReport();
+            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, realm?.Teleporters ?? [], own, realm?.ShopNpcs, ordinary, places, null, alchemist, periods, realm?.Sold, made);
+            GuardStart(d, realm?.Guards ?? [], own);
+            PlainDrops(d, running, realm?.Sold ?? [], realm?.Prizes ?? [], own);
+            AlsoComesFrom(d, elsewhere ?? new HashSet<uint>(), own);
+            var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
+            if (!definitions.Contains(d) && errors.Length > 0 && NotForThisRealm(errors)) left.Add(d.Id); // as the start leaves it out
+            else foreach (var f in definitions.Contains(d) ? own.Faults : errors) report.Add(f.File, f.Pointer, f.Code, f.Severity, f.Message);
+        }
+
+        // what comes after a quest that is left out is left out with it
+        while (running.RemoveAll(d => left.Contains(d.Id) || (d.Start.After.Any(left.Contains) && left.Add(d.Id))) > 0) { }
+
         if (maps is not null)
         {
             foreach (var d in definitions)
@@ -158,10 +273,10 @@ public static class QuestCheck
                     if (!maps.Contains(map)) report.Warn(d.Source, d.PlaceOf($"/maps/{map}"), "unknown_map", $"The realm has no map '{map}', so 'map is {map}' is never true.");
         }
 
-        LastingBonuses(definitions, limits, report);
-        UseClashes(definitions, report);
-        GivenAgain(definitions, report);
-        DropClashes(definitions, report);
+        LastingBonuses(running, limits, report);
+        UseClashes(running, report);
+        GivenAgain(running, report);
+        DropClashes(running, report);
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
         DataNames(definitions, new GameMarkNames(items, monsters), report);
@@ -216,7 +331,7 @@ public static class QuestCheck
         foreach (var fault in shipped.Faults) report.Warn(fault.File, fault.Pointer, fault.Code, "the shipped file: " + fault.Message);
     }
 
-    private static QuestTexts LoadTexts(List<(string, string)> all, HashSet<string> scripts, ContentReport report)
+    private static QuestTexts LoadTexts(List<(string, string)> all, HashSet<string> scripts, ContentReport report, IReadOnlyList<(string, string)>? shipped = null)
     {
         var recorder = new Recorder();
         var valid = new List<(string, string)>();
@@ -234,7 +349,7 @@ public static class QuestCheck
         }
 
         var texts = new QuestTexts(recorder, new NullFileProvider(), Options.Create(new GameOptions())) { ScriptIds = scripts };
-        texts.Load(valid);
+        texts.Load(valid, shipped);
         foreach (var problem in recorder.Problems)
         {
             var text = problem.Replace("Quest texts: ", "", StringComparison.Ordinal);

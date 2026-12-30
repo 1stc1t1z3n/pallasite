@@ -324,7 +324,7 @@ script only has the `bring`. One item cannot be both: the check already refuses 
 - a period that the options do not have, with the names they have: it stops the start. So a period of last year stays in the options with its old dates: the quest rests, and is no fault;
 - `each time` without `during`, or together with `once`, `daily` or `repeats`, or in a quest of hunts;
 - an item of a goal that is not bound to its owner, as above, and a `drop ... during` that is `tradeable`;
-- an item of a goal that can be had all year, as above: a warning. The shops are known only at the start of the server, so `--check-quests` does not say it of what is only sold;
+- an item of a goal that can be had all year, as above: a warning. `--check-quests` says it of what is only sold when it has `--data`, where it reads the shops;
 - a step that needs a `drop ... during` to be done, in a quest that has no `after`: a warning, because at the end somebody stays in it for good.
 
 No shipped quest names a period, because no period is configured by default and an unknown one stops the start. The example is for the guide.
