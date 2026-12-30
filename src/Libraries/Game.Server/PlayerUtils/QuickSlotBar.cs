@@ -104,7 +104,7 @@ public class QuickSlotBar : IQuickSlotBar
 
             LookAgain();
             _slots[position] = slot;
-            _seen[position] = slot.Type == ItemType ? Player.Inventory.GetItem((ushort)slot.Position) : null;
+            _seen[position] = slot.Type == ItemType ? At((ushort)slot.Position) : null;
         }
 
         SendPlace(position);
@@ -133,10 +133,15 @@ public class QuickSlotBar : IQuickSlotBar
 
     private const byte SkillType = 2, EmotionType = 3;
 
+    /// <summary>What lies in a cell a shortcut can point at: of the bag, or of the belt's own</summary>
+    private ItemInstance? At(ushort cell) => Player.Inventory is Inventory bag && bag.IsBeltCell(cell)
+        ? bag.EquipmentWindow.GetItem(cell)
+        : Player.Inventory.GetItem(cell);
+
     /// <summary>Whether there is such a thing to point at: a cell of the bag, a known skill, any emotion number</summary>
     private bool Exists(byte type, byte position) => type switch
     {
-        ItemType => position < Player.Inventory.Size,
+        ItemType => position < Player.Inventory.Size || Player.Inventory is Inventory bag && bag.IsBeltCell(position),
         SkillType => position != 0 && (ESkill)position != ESkill.SKILL_MAX && ((ESkill)position).IsDefined(),
         EmotionType => position != 0, // the client's own list: the server never acts on the number
         _ => false,
@@ -182,7 +187,7 @@ public class QuickSlotBar : IQuickSlotBar
         for (var i = 0; i < _slots.Length; i++)
         {
             if (_slots[i] is not { Type: ItemType } slot) continue;
-            var there = bag.GetItem((ushort)slot.Position);
+            var there = At((ushort)slot.Position);
             var seen = _seen[i];
             if (ReferenceEquals(there, seen)) continue;
             if (seen is null) _seen[i] = there;
@@ -204,6 +209,12 @@ public class QuickSlotBar : IQuickSlotBar
     /// <summary>The shortcut goes to the item's cell; another one there goes, unless its own item is elsewhere in the bag (it follows)</summary>
     private void MoveTo(int place, ItemInstance item)
     {
+        if (item.Position > byte.MaxValue)
+        {
+            Remove((byte)place); // a cell the client's bar cannot name
+            return;
+        }
+
         var cell = (byte)item.Position;
         for (var i = 0; i < _slots.Length; i++)
         {

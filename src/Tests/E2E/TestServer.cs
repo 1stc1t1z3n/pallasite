@@ -352,6 +352,12 @@ public sealed class TestServer : IAsyncLifetime
 
     internal Action<GameOptions> GameSettings { get; init; } = _ => { };
 
+    /// <summary><c>Game:Belts:Enabled</c>, and the two belts of the seed marked as the loader of the item table then marks them</summary>
+    internal bool Belts { get; init; }
+
+    /// <summary>Belts of grade 0 (no cell) and grade 4 (six cells), as the item table has them</summary>
+    public const uint PlainBelt = 18000, Belt = 18009;
+
     /// <summary>Extra configuration values, e.g. the management API's address and credentials</summary>
     /// <summary>Maps of the atlas that another core holds: this process has a <c>RemoteMap</c> for each</summary>
     internal IReadOnlyList<string> RemoteMaps { get; init; } = [];
@@ -696,6 +702,7 @@ public sealed class TestServer : IAsyncLifetime
             // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
             opts.NewCharacter.Enabled = false;
             opts.Logout = new() { Seconds = 0, FightSeconds = 0 }; // bots and tests leave at once; LogoutWaitTests sets its own
+            opts.Belts.Enabled = Belts;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);
@@ -710,7 +717,7 @@ public sealed class TestServer : IAsyncLifetime
         var items = builder.Services.Single(x => x.ServiceType == typeof(IItemManager) && !x.IsKeyedService);
         builder.Services.Remove(items);
         builder.Services.AddSingleton<IItemManager>(provider =>
-            new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!), ClawAntiFlags));
+            new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!), ClawAntiFlags, Belts));
         if (Npcs.Count > 0 || Copies.Count > 0)
         {
             var monsters = builder.Services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
@@ -751,8 +758,15 @@ public sealed class TestServer : IAsyncLifetime
     }
 
     /// <summary>The server's item protos plus the ones the tests need beyond the seed (still loaded as ILoadable)</summary>
-    private sealed class SeedItems(IItemManager items, uint clawAntiFlags) : IItemManager, ILoadable
+    private sealed class SeedItems(IItemManager items, uint clawAntiFlags, bool belts) : IItemManager, ILoadable
     {
+        private readonly ItemData[] _belts = [.. new[] { (PlainBelt, 0), (Belt, 4) }.Select(b => new ItemData
+        {
+            Id = b.Item1, Name = "Belt", Size = 1, Type = (byte)EItemType.BELT, Values = [b.Item2, 0, 0, 0, 0, 0],
+            WearFlags = ItemManager.WearFlagsOf((byte)EItemType.BELT, 0, belts),
+            Applies = [new ItemApplyData { Type = (byte)EApplyType.MAX_HP, Value = 50 }],
+        })];
+
         private static readonly ItemData Stone = new()
         {
             Id = PenetrationStone, Name = "Stone of Penetration+0", Size = 1, Type = (byte)EItemType.METIN,
@@ -1128,6 +1142,7 @@ public sealed class TestServer : IAsyncLifetime
             ForgettingBook => new() { Id = id, Name = "Forgetting", Size = 1, Type = (byte)EItemType.SKILLFORGET, Values = new int[6] },
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HastePotion => HastePotionProto, AntidotePerch => AntidotePerchProto, StoneHandbook => StoneHandbookProto, GrilledSmelt or GrilledShiri or GrilledMirrorCarp => Fish(id), ExtractionScroll => ExtractionScrollProto, CorrectionScroll => CorrectionScrollProto, ShopCorrection => UseProto(id, 10), StoneBag => UseProto(id, 9), BigFirecracker or Goodies or WarmWine => UseProto(id, 10), HidingFish => UseProto(id, 13), StoneCompass or ColourlessRocket or KeptTrinket or SpouseCharm => UseProto(id, 10), FruitOfLife or ShopFruit => UseProto(id, 10, 2000, 8), HorseCallBook => UseProto(id, 10, 131, 50), PolymorphBook => UseProto(id, 10, 0, 20, 80, 15), EmptyPolymorphBook => UseProto(id, 10), SunElixir or SunElixirMedium => Elixir(id), SunElixirLargest => Stackable(Elixir(id)), SunElixirNoCharge => UseProto(id, 10, 0), HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
+            PlainBelt => _belts[0], Belt => _belts[1],
             _ => items.GetItem(id),
         };
 

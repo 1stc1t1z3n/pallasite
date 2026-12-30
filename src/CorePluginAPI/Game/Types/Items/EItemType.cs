@@ -22,4 +22,5 @@ public enum EItemType
     /// <summary>What carries its effect in its three fields: the energy crystal (docs/design/alchemist.md)</summary>
     BLEND = 27,
     COSTUME = 28,
+    BELT = 34,
 }

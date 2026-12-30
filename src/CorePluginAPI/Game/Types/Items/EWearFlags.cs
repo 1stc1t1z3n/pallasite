@@ -13,4 +13,7 @@ public enum EWearFlags
     UNIQUE = (1 << 7),
     SHIELD = (1 << 8),
     ARROW = (1 << 9),
+
+    /// <summary>Not of the item table: the server marks the belts with it when they can be worn (<c>Game:Belts:Enabled</c>)</summary>
+    BELT = (1 << 30),
 }

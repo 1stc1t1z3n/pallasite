@@ -35,6 +35,10 @@ public static partial class Texts
             "Não podes apanhar: ficarias com mais de 2.000.000.000 de yang.",
             "You cannot pick it up: you would have more than 2,000,000,000 yang.");
 
+        public static readonly Text EmptyBeltFirst = new("items.empty-belt-first",
+            "Tira primeiro o que está no cinto.",
+            "Empty the belt first.");
+
         public static readonly Text WeaponCostumeFirst = new("items.weapon-costume-first",
             "Tira primeiro o traje da arma.",
             "Take off the weapon costume first.");

@@ -80,6 +80,7 @@ public static class ServiceExtensions
             .Validate(o => o.Pvp.IsValid, PvpOptions.Error)
             .Validate(o => o.NewCharacter.IsValid, NewCharacterOptions.Error)
             .Validate(o => o.Storage.IsValid, StorageOptions.Error)
+            .Validate(o => o.Belts.IsValid, BeltOptions.Error)
             .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
             .Validate(o => o.Logout.IsValid, "Game:Logout:Seconds and FightSeconds go from 0 to 600")
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)

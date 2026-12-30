@@ -202,7 +202,7 @@ public class Inventory : IInventory
     private readonly IItemRepository _itemRepository;
 
     public Inventory(IItemManager itemManager, ICacheManager cacheManager,
-        IItemRepository itemRepository, uint owner, WindowType window, ushort width, ushort height, ushort pages)
+        IItemRepository itemRepository, uint owner, WindowType window, ushort width, ushort height, ushort pages, int beltStart = 0)
     {
         Owner = owner;
         Window = window;
@@ -221,7 +221,7 @@ public class Inventory : IInventory
         }
 
         // Initialize equipment
-        EquipmentWindow = new Equipment(Owner, Size) { Written = () => Written?.Invoke() };
+        EquipmentWindow = new Equipment(Owner, Size) { Written = () => Written?.Invoke(), BeltStart = beltStart };
     }
 
     public async Task LoadAsync()
@@ -348,6 +348,7 @@ public class Inventory : IInventory
     private async Task<bool> PlaceMarkedAsync(ItemInstance item, ushort position)
     {
         if (Sealed) return false;
+        if (IsBeltCell(position)) return await PlaceInBeltAsync(item, position);
         var pageSize = _width * _height;
         var page = position / pageSize;
         if (page >= _pages.Length)
@@ -382,6 +383,41 @@ public class Inventory : IInventory
         return false;
     }
 
+    /// <summary>The owner's rule for a cell of the belt: the worn belt has it open and the item is of a kind that goes in</summary>
+    internal Func<ItemInstance, ushort, bool>? BeltAccepts { get; set; }
+
+    /// <summary>The position is a cell of the belt's own bag: no free place search reaches it, and <see cref="Items"/> has nothing of it</summary>
+    internal bool IsBeltCell(long position) => ((Equipment)EquipmentWindow).BeltCell(position) >= 0;
+
+    private async Task<bool> PlaceInBeltAsync(ItemInstance item, ushort position)
+    {
+        // the cell is open, empty and takes this kind of item: asked here, whatever the caller did. Nobody to ask: nothing goes in
+        if (EquipmentWindow.GetItem(position) is not null || BeltAccepts?.Invoke(item, position) != true) return false;
+        EquipmentWindow.SetItem(item, position);
+        var stored = false;
+        try
+        {
+            await item.SetAsync(_cacheManager, Owner, Window, position, _itemRepository);
+            stored = true;
+        }
+        catch (Exception e) when (e is not (DeadLetterException or WriteBehindStoppedException))
+        {
+            stored = IsStoredAt(item, position); // as for a cell of the bag: the cell follows the database write
+            throw;
+        }
+        finally
+        {
+            // by the cell, not by the item's position: a refused write put the old one back
+            if (!stored && ReferenceEquals(EquipmentWindow.GetItem(position), item))
+            {
+                item.Position = position;
+                EquipmentWindow.RemoveItem(item);
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Puts an item back at its own position, in memory only: the database already has it there. If another item
     /// took that slot meanwhile (a GM give while the refused write waited, S1-80), the first free slot, also in
@@ -390,6 +426,7 @@ public class Inventory : IInventory
     /// </summary>
     internal bool PutBack(ItemInstance item)
     {
+        if (IsBeltCell(item.Position) && EquipmentWindow.GetItem((ushort)item.Position) is null) return EquipmentWindow.SetItem(item, (ushort)item.Position);
         var pageSize = _width * _height;
         var page = item.Position / pageSize;
         if (page < _pages.Length && _pages[page].Place(item, item.Position - page * pageSize))
@@ -476,6 +513,7 @@ public class Inventory : IInventory
     internal bool IsInCell(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (IsBeltCell(item.Position)) return ReferenceEquals(EquipmentWindow.GetItem((ushort)item.Position), item);
         var pageSize = _width * _height;
         var page = item.Position / pageSize;
         return page < _pages.Length && ReferenceEquals(_pages[page].GetItem(item.Position - page * pageSize), item);
@@ -607,6 +645,12 @@ public class Inventory : IInventory
     public void RemoveItem(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (IsBeltCell(item.Position))
+        {
+            EquipmentWindow.RemoveItem(item);
+            return;
+        }
+
         var pageSize = _width * _height;
         var page = item.Position / pageSize;
         if (page >= _pages.Length)
@@ -634,6 +678,7 @@ public class Inventory : IInventory
     public bool IsSpaceAvailable(ItemInstance item, ushort position)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (IsBeltCell(position)) return EquipmentWindow.GetItem(position) is null;
         var pageSize = _width * _height;
         var page = position / pageSize;
         if (page >= _pages.Length)
@@ -678,7 +723,8 @@ public class Inventory : IInventory
         ArgumentNullException.ThrowIfNull(item);
         var equippedSuccesfully = EquipmentWindow.SetItem(item, position);
 
-        if (equippedSuccesfully)
+        // a thing in the belt's bag is not worn
+        if (equippedSuccesfully && !IsBeltCell(position))
         {
             OnSlotChanged?.Invoke(this, new SlotChangedEventArgs(item, _itemManager.GetWearSlot(item.ItemId)!.Value));
         }
@@ -689,7 +735,7 @@ public class Inventory : IInventory
         ArgumentNullException.ThrowIfNull(item);
         var removedSuccessfully = EquipmentWindow.RemoveItem(item);
 
-        if (removedSuccessfully)
+        if (removedSuccessfully && !IsBeltCell(item.Position))
         {
             OnSlotChanged?.Invoke(this, new SlotChangedEventArgs(null, _itemManager.GetWearSlot(item.ItemId)!.Value));
         }

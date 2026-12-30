@@ -128,7 +128,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
             TranslatedName = DataNames.Decode(proto.TranslatedName, names), // the name the players read
             UpgradeId = proto.UpgradeId,
             UpgradeSet = proto.UpgradeSet,
-            WearFlags = proto.WearFlags,
+            WearFlags = WearFlagsOf(proto.Type, proto.WearFlags, _options.Value.Belts.Enabled),
             MagicItemPercentage = proto.MagicItemPercentage
         }).ToImmutableArray();
         _byId = _items.DistinctBy(x => x.Id).ToFrozenDictionary(x => x.Id); // the first of a repeated id, as before
@@ -136,6 +136,9 @@ internal sealed class ItemManager : IItemManager, ILoadable
         WarnShopItemMissing(_logger, _byId, _options.Value.PrivateShops.RequiredItem);
         WarnGuardNeverFalls(_logger, _byId, _options.Value.Death.Items.GuardItemsInUse(_options.Value.Special.ClassicItems));
     }
+
+    /// <summary>The item table gives the belts no wear flag: the server marks them when they can be worn</summary>
+    internal static uint WearFlagsOf(byte type, uint flags, bool belts) => belts && type == (byte)EItemType.BELT ? (uint)EWearFlags.BELT : flags;
 
     /// <summary>
     /// The applies of one item as the item table defines them: a type from <see cref="ApplyTypes.FirstOwn"/> up is the server's own

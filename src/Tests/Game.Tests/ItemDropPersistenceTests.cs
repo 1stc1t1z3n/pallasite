@@ -171,6 +171,18 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
                 Applies = [new ItemApplyData { Type = (byte)EApplyType.MAX_HP, Value = 180 }, new ItemApplyData { Type = (byte)EApplyType.SKILL, Value = 100 }],
                 Limits = call.Arg<uint>() == TIMED_BRACELET ? [new ItemLimitData { Type = (byte)ELimitType.REAL_TIME, Value = 60 }] : [],
             },
+            BELT_SMALL or BELT or BELT_50 or BELT_TIMED => new ItemData // as the server loads them with belts on: it marks them
+            {
+                Id = call.Arg<uint>(), Name = "Belt", Size = 1, Type = (byte)EItemType.BELT, WearFlags = (uint)EWearFlags.BELT,
+                Values = [call.Arg<uint>() == BELT_SMALL ? 1 : 4, 0, 0, 0, 0, 0],
+                Limits = call.Arg<uint>() == BELT_50 ? [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = 50 }]
+                    : call.Arg<uint>() == BELT_TIMED ? [new ItemLimitData { Type = (byte)ELimitType.REAL_TIME, Value = 60 }] : [],
+                Applies = [new ItemApplyData { Type = (byte)EApplyType.MAX_HP, Value = 50 }],
+            },
+            BELT_POTION => new ItemData
+            {
+                Id = BELT_POTION, Size = 1, Type = (byte)EItemType.USE, Subtype = 11, Flags = 1 << 2, Values = [100, 0, 0, 0, 0, 0],
+            },
             99999 or >= 90000 and <= 90009 => null,
             var id => new ItemData { Id = id, Size = 1, Type = (byte)(id is 50301 or 50600 ? EItemType.USE : EItemType.NONE) },
         });

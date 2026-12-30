@@ -44,6 +44,9 @@ public class GameOptions
     /// <summary>The two special equipment places and the items that sit there (docs/design/special-slots.md)</summary>
     public SpecialItemsOptions Special { get; set; } = new();
 
+    /// <summary>Belts and their own bag (docs/design/belts.md). Not classic: off</summary>
+    public BeltOptions Belts { get; set; } = new();
+
     /// <summary>Mining (docs/design/mining.md)</summary>
     public Mining.MiningOptions Mining { get; set; } = new();
 
@@ -2276,4 +2279,31 @@ public class StaminaOptions
 
     public bool IsValid => Base is >= 1 and <= 1_000_000 && PerVitality is >= 0 and <= 1000 && FallPerSecond is >= 1 and <= 10_000 &&
                            AfterAttackSeconds is >= 0 and <= 3600 && StandSeconds is >= 0 and <= 3600 && WalkSeconds is >= 0 and <= 3600;
+}
+
+/// <summary>Belts (docs/design/belts.md): the worn slot, and the small bag whose open cells the belt's grade (value 0 of the item) gives</summary>
+public class BeltOptions
+{
+    /// <summary>Whether belts can be worn. Off (the classic game has none): nothing of them changes</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The open cells by grade: entry 0 for grade 0, and the last for every higher one. Empty: <see cref="PublicWikiCells"/></summary>
+    public IReadOnlyList<int> Cells { get; set; } = [];
+
+    /// <summary>The counts of the public wiki's belt pages</summary>
+    public static readonly IReadOnlyList<int> PublicWikiCells = [0, 1, 2, 4, 6, 9, 12, 16];
+
+    /// <summary>The first item position of the belt's bag. 242 is our choice: set it to the value of the client in use</summary>
+    public int BagStart { get; set; } = 242;
+
+    public bool IsValid => BagStart is >= 212 and <= 1000 && Cells.All(c => c is >= 0 and <= PlayerUtils.Equipment.BeltCells);
+
+    public const string Error = "Game:Belts: BagStart goes from 212 to 1000 and each entry of Cells from 0 to 16";
+
+    /// <summary>The open cells of a belt of this grade</summary>
+    public int CellsOf(int grade)
+    {
+        var cells = Cells.Count > 0 ? Cells : PublicWikiCells;
+        return cells[Math.Clamp(grade, 0, cells.Count - 1)];
+    }
 }
