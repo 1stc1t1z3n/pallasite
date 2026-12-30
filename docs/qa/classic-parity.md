@@ -381,7 +381,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 |---:|---|---|---|---|
 | 1 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | a realm's script with the numbers of the game |
 | 2 | Fishing: the Fisherman's quests | MISSING | S | E2E: a quest of the Fisherman is taken and finished |
-| 3 | Belt, guild land, Lycan, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 3 | Belt, Lycan, classic dungeons | MISSING | L | A design page, then an E2E each |
 
 [fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
 [berserk]: https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch
