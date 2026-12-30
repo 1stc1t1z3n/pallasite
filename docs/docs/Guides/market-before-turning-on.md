@@ -81,10 +81,10 @@ Since PR 361 the programs of the solution do not tie the threads of the collecto
 Which collector a program runs with comes from its project, not from a setting of ours (only `NoAffinitize` is set, above):
 
 * `Executables/Game` uses the plain SDK (`Microsoft.NET.Sdk`) and sets nothing, so it runs the runtime's default: **workstation, concurrent**.
-* `Executables/Single` uses the web SDK (`Microsoft.NET.Sdk.Web`), which turns the **server collector** on by itself: its `Pallasite.Single.runtimeconfig.json` has `"System.GC.Server": true`.
+* `Executables/Single` uses the web SDK (`Microsoft.NET.Sdk.Web`), which would turn the server collector on; its project sets `ServerGarbageCollection` to `false`, so it runs **workstation, concurrent** too ([measured](../../perf/collector-settings.md)).
 
 The measurements below were taken with `gcprobe`, which is a plain program with no setting of its own, so a row says "workstation" when no variable was given and "server" when it ran with
-`DOTNET_gcServer=1`. They describe the first kind (what `Executables/Game` runs) and the server rows; a `Single` realm is on a server row, with the default of the runtime for the rest (DATAS on).
+`DOTNET_gcServer=1`. The default rows describe what both programs run.
 A realm chooses on its own machine with `DOTNET_gcServer=0` (workstation) or `DOTNET_gcServer=1` (server) in the environment of the process, or `System.GC.Server` in its runtimeconfig.
 
 They were measured on a
@@ -107,4 +107,4 @@ collection a minute can be long.
 For a machine of 4 cores and 8 GB that also runs the database: `DOTNET_gcServer=1`, `DOTNET_GCDynamicAdaptationMode=0` (DATAS off) and
 `DOTNET_GCHeapCount=2` (hexadecimal; two heaps leave cores to the database; the table above ran with one heap per core, 4, so this value is a recommendation that was not measured). It costs memory (the process holds more) and gains a tick that does not
 stall on the collector. Without a busy market the choice makes no difference: a world of players and monsters allocates almost nothing and the collector
-runs once a minute. Do not raise the size of the youngest generation (`GCgen0size`) or the memory pressure setting: both were worse.
+runs once a minute (a [later comparison](../../perf/collector-settings.md) found the default has the shortest longest pause there: keep it). Do not raise the size of the youngest generation (`GCgen0size`) or the memory pressure setting: both were worse.
