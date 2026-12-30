@@ -305,33 +305,59 @@ jobs:
             fi
           done
           exit $status
-      # the one-container server: an account, both ports answer, a clean stop with everything written, the account in a new container
+      # the one-container server: an account, both ports answer, the seeded admin refused, a clean stop with everything written, a kill that loses
+      # nothing, the database and the files of SQLite beside it in the volume
       - name: The image of the single server runs, stops cleanly and keeps its data
         run: |
           password=$(openssl rand -hex 6)
-          printf '%s\n%s\n' "$password" "$password" | docker run --rm --interactive --volume state:/var/lib/pallasite single create-account imagecheck
-          for round in first second; do
-            docker run --detach --name "$round" --volume state:/var/lib/pallasite --publish 127.0.0.1:11002:11002 --publish 127.0.0.1:13001:13001 single
+          login() { printf '%s\n' "$1" | dotnet run .github/scripts/try-login.cs -- "${@:2}"; }
+          healthy() {
             for _ in $(seq 90); do
-              health=$(docker inspect --format '{{.State.Health.Status}}' "$round")
-              [ "$health" = healthy ] && break
+              [ "$(docker inspect --format '{{.State.Health.Status}}' "$1")" = healthy ] && return 0
               sleep 1
             done
-            docker logs "$round"
-            [ "$health" = healthy ] || { echo "::error::the single server is not healthy"; exit 1; }
-            # a server sends the first packet: Docker's own proxy accepts a connection also when nothing listens behind it
-            for port in 11002 13001; do
-              [ "$(timeout 10 bash -c "head -c1 </dev/tcp/127.0.0.1/$port" | wc -c)" = 1 ] || { echo "::error::port $port does not answer"; exit 1; }
-            done
-            docker cp "$round":/app/data/quests/shipped "$RUNNER_TEMP/single-shipped-$round"
-            .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/single-shipped-$round"
-            docker stop -t 70 "$round"
-            [ "$(docker inspect --format '{{.State.ExitCode}}' "$round")" = 0 ]
-            docker logs "$round" 2>&1 | grep -E 'Write-behind stopped: [0-9]+ changes written while stopping, 0 not written'
-            docker rm "$round"
+            docker logs "$1"
+            echo "::error::the single server is not healthy"
+            return 1
+          }
+          run() {
+            docker run --detach --name "$1" --volume state:/var/lib/pallasite --publish 127.0.0.1:11002:11002 --publish 127.0.0.1:13001:13001 single
+            healthy "$1"
+            docker exec "$1" sh -c 'test -f /var/lib/pallasite/database.db-wal && ! ls /app/data/database.db-* 2>/dev/null' \
+              || { echo "::error::the files of the database are not all in the volume"; exit 1; }
+          }
+          stops() {
+            docker stop -t 70 "$1"
+            [ "$(docker inspect --format '{{.State.ExitCode}}' "$1")" = 0 ]
+            docker logs "$1" 2>&1 | grep -E 'Write-behind stopped: [0-9]+ changes written while stopping, 0 not written'
+          }
+          printf '%s\n%s\n' "$password" "$password" | docker run --rm --interactive --volume state:/var/lib/pallasite single create-account imagecheck
+
+          run first
+          # a server sends the first packet: Docker's own proxy accepts a connection also when nothing listens behind it
+          for port in 11002 13001; do
+            [ "$(timeout 10 bash -c "head -c1 </dev/tcp/127.0.0.1/$port" | wc -c)" = 1 ] || { echo "::error::port $port does not answer"; exit 1; }
           done
-          printf '%s\n%s\n' "$password" "$password" | docker run --rm --interactive --volume state:/var/lib/pallasite single create-account imagecheck \
-            | grep 'already exists'
+          docker cp first:/app/data/quests/shipped "$RUNNER_TEMP/single-shipped"
+          .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/single-shipped"
+          # admin/admin is in the migrations and works only in Development; imagecheck gets in, so the refusal is not of the way of asking
+          if said=$(login admin admin); then echo "::error::the image lets the seeded admin in"; exit 1; fi
+          echo "$said"
+          grep -q 'Login of admin failed: WRONGPWD' <<<"$said"
+          login "$password" imagecheck Before | grep -x 'characters: Before'
+          stops first
+          docker rm first
+
+          # killed with no stop: what was made is in the files of the volume, and the same container starts again on them
+          run second
+          login "$password" imagecheck Killed | grep -x 'characters: Before Killed'
+          sleep 2 # the write queue is behind by less than this
+          docker kill second
+          docker start second
+          healthy second
+          login "$password" imagecheck | grep -x 'characters: Before Killed'
+          stops second
+          docker rm second
 
   publish_single:
     needs:

@@ -62,6 +62,9 @@ PALLASITE_ADDRESS=203.0.113.10
 If that address belongs to your router or to a cloud NAT and not to this machine, add `PALLASITE_BIND=0.0.0.0`.
 Then `docker compose up -d`. The connections are not encrypted by default ([Cipher](../Configuration/common.md#cipher-adr-005)).
 
+Docker opens published ports past the firewall of a Linux host (ufw, firewalld), so with `PALLASITE_BIND=0.0.0.0` the
+server is open to all who can reach the machine.
+
 Do not change the two port numbers: the server tells the client to come to 13001.
 
 ### The address the server sees
@@ -72,6 +75,7 @@ for each player address. Behind Docker's NAT that address is not always the play
 - On this machine only (the default), every connection comes from one address of Docker's network.
 - Docker Desktop and rootless Docker can do the same to players of other machines. Docker Engine on Linux normally keeps
   their addresses.
+- A proxy or load balancer in front of the server also gives all players one address.
 
 Look at the `New connection from` lines of the log after two players are in. If they show one address for both, all players
 share the limits: the sixth connection is refused, and ten wrong passwords lock everybody out for 5 minutes. For a public

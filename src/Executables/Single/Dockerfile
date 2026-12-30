@@ -22,6 +22,8 @@ ENV Hosting__IpAddress=0.0.0.0 \
     Hosting__AdvertisedIpAddress=127.0.0.1 \
     LogFiles__Folder=/var/lib/pallasite/logs
 USER $APP_UID
+# also a plain "docker run" keeps the database out of the container's own layer
+VOLUME /var/lib/pallasite
 EXPOSE 11002 13001
 # looks at the list of listening ports: a connection would count against the limits and fill the log
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s \

@@ -9,6 +9,10 @@ services:
       dockerfile: src/Executables/Single/Dockerfile
     restart: unless-stopped
     stop_grace_period: 70s # the stop writes what is waiting
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       # PALLASITE_ADDRESS is the one setting that opens the server to other machines: the IP address (not a name) players use
       Hosting__AdvertisedIpAddress: ${PALLASITE_ADDRESS:-127.0.0.1}

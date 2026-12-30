@@ -4,6 +4,7 @@
 set -e
 umask 077 # the database has password hashes: for this user only
 
+rm -f /app/data/database.db # the link of the last start: chmod and find have only the copy to look at
 chmod -R u+w /app/data
 find /app/data -mindepth 1 -delete
 if ! cp -RL /gamedata/. /app/data/; then
