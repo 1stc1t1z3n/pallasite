@@ -2,7 +2,7 @@ namespace Pallasite.Game;
 
 /// <summary>
 /// What a special item (the two special places) does besides its own applies: the closed list an entry of <c>Game:Special:Kinds</c> picks from by name
-/// (docs/design/special-slots.md). The running stamina is not here: the feature behind it does not exist
+/// (docs/design/special-slots.md)
 /// </summary>
 internal enum SpecialItemEffect
 {
@@ -64,6 +64,9 @@ internal enum SpecialItemEffect
 
     /// <summary>The Fugitive's Cape: the rank shows as neutral, and it is the shown rank that says who may hit whom and what a killer loses</summary>
     HideRank,
+
+    /// <summary>The running stamina falls Percent less (docs/design/running-stamina.md)</summary>
+    StaminaSaver,
 }
 
 /// <summary>Which of the lovers' items are worn</summary>
@@ -107,6 +110,7 @@ internal readonly record struct SpecialGains
     public bool EmotionMask { get; init; }
     public bool LanguageRing { get; init; }
     public bool HideRank { get; init; }
+    public int StaminaSaved { get; init; }
 
     /// <summary>The experience after the bonuses: each on the result of the last, as one factor (no worn item: unchanged)</summary>
     public long Experience(long exp) => ExperienceOver10000 is 0 or 10000 ? exp : exp * ExperienceOver10000 / 10000;
@@ -133,6 +137,7 @@ internal readonly record struct SpecialGains
         SpecialItemEffect.EmotionMask => this with { EmotionMask = true },
         SpecialItemEffect.LanguageRing => this with { LanguageRing = true },
         SpecialItemEffect.HideRank => this with { HideRank = true },
+        SpecialItemEffect.StaminaSaver => this with { StaminaSaved = Math.Min(100, StaminaSaved + percent) },
         _ => this,
     };
 }

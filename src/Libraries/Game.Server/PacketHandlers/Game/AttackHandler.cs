@@ -33,7 +33,7 @@ public class AttackHandler : IGamePacketHandler<Attack>
         var ctx = (Connection: connection, Packet: packet);
         var attacker = ctx.Connection.Player;
         if (attacker is PlayerEntity { OwnShop: not null } or PlayerEntity { HoldsRod: true }) return; // a shop is open, or a rod is in the hand: no fighting
-        if (attacker is PlayerEntity { IsDisabled: true }) return; // stunned: no hit, and no abuse counted
+        if (attacker is PlayerEntity { IsDisabled: true } or PlayerEntity { IsRooted: true }) return; // stunned, or spent in a form that cannot walk: no hit, and no abuse counted
         if (attacker is null)
         {
             logger.LogWarning("Attack without having a player instance");

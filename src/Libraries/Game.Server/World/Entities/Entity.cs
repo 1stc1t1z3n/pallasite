@@ -226,6 +226,9 @@ public abstract partial class Entity : IEntity
     /// <summary>The saddle's speed in percent of the step's own (100 is none), so the time told is the time it takes</summary>
     protected virtual int StepSpeedPercent => 100;
 
+    /// <summary>The motion a step is made with: a player may walk</summary>
+    protected virtual AnimationType StepMotion => AnimationType.RUN;
+
     public virtual void Move(int x, int y)
     {
         if (PositionX == x && PositionY == y) return;
@@ -245,8 +248,9 @@ public abstract partial class Entity : IEntity
         if (TargetPositionX == x && TargetPositionY == y) return;
 
         var animation =
-            _animationManager.GetAnimation(StepRace, AnimationType.RUN, AnimationSubType.GENERAL) ??
-            _animationManager.GetAnimation(EntityClass, AnimationType.RUN, AnimationSubType.GENERAL); // a form without a motion walks as the race
+            _animationManager.GetAnimation(StepRace, StepMotion, AnimationSubType.GENERAL) ??
+            _animationManager.GetAnimation(EntityClass, StepMotion, AnimationSubType.GENERAL) ?? // a form without a motion walks as the race
+            _animationManager.GetAnimation(EntityClass, AnimationType.RUN, AnimationSubType.GENERAL);
 
         // a new goal on the way to another: from where it is at that moment, not where the last tick left it. Each new
         // goal cost up to a tick of the walk, so whoever chases (or walks: a goal every 300 ms) fell behind, the more
@@ -286,10 +290,12 @@ public abstract partial class Entity : IEntity
     /// </summary>
     internal double? GetRunSpeedPerMs() => GetRunSpeedPerMs(MovementSpeed);
 
-    internal double? GetRunSpeedPerMs(byte movementSpeed)
+    internal double? GetRunSpeedPerMs(byte movementSpeed) => GetSpeedPerMs(AnimationType.RUN, movementSpeed);
+
+    protected double? GetSpeedPerMs(AnimationType motion, byte movementSpeed)
     {
         var animation =
-            _animationManager.GetAnimation(StepRace, AnimationType.RUN, AnimationSubType.GENERAL);
+            _animationManager.GetAnimation(StepRace, motion, AnimationSubType.GENERAL);
         if (animation is null || animation.MotionDuration <= 0) return null;
 
         var animationSpeed = -animation.AccumulationY / animation.MotionDuration;

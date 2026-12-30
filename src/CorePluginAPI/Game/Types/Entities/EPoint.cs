@@ -10,6 +10,8 @@ public enum EPoint
     MAX_HP = 6,
     SP = 7,
     MAX_SP = 8,
+    STAMINA = 9,
+    MAX_STAMINA = 10,
     GOLD = 11,
     ST = 12,
     HT = 13,
