@@ -23,7 +23,8 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
     ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null, GameEventManager? events = null,
-    ICacheManager? cache = null, Channels.ChannelInfo? channel = null) : ILoadable, IDungeonGuards, IOnlyCopied
+    ICacheManager? cache = null, Channels.ChannelInfo? channel = null,
+    Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -867,7 +868,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             return true;
         }
 
-        var address = AddressOf(leader.Connection.RemoteIpAddress);
+        var address = AddressKeyOf(leader.Connection.RemoteIpAddress);
         var perAddress = options.Value.Dungeons.MaxLivePerAddress;
         if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) + LiveElsewhere(address) >= perAddress)
         {
@@ -924,7 +925,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             MostAtOnce = MostAtOnce(dungeon),
             WorkPercent = options.Value.Dungeons.PhaseWorkPercent,
             PhaseActs = options.Value.Dungeons.PhaseActs,
-            Address = leader.Groups.Count > 0 ? null : AddressOf(leader.Connection.RemoteIpAddress), // never written down: only in memory and told to the other channels, for this count
+            Address = leader.Groups.Count > 0 ? null : AddressKeyOf(leader.Connection.RemoteIpAddress), // never written down: only in memory and told to the other channels, for this count
         };
         copy.Rules = run;
         _running.Add(run);

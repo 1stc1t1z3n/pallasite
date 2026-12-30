@@ -25,14 +25,15 @@ every channel hears it. A process takes a limit of lines from the others each se
 ## Changing channel inside the game
 
 `Game:ChangeChannelInGame`, **off by default**. In the classic game one logs out and picks another channel at the login; a change without a logout
-was there only for a time and was taken out again. Off, there is no such command and nothing changes.
+was there only for a time: added on 28 March 2017 (version 17.1), taken out again on 13 December 2018 for the stability of the servers (patch logs of the German
+wiki, [2017](https://de-wiki.metin2.gameforge.com/index.php/Patchlog/2017) and [2018](https://de-wiki.metin2.gameforge.com/index.php/Patchlog/2018)). Off, there is no such command and nothing changes.
 
 | Rule | From |
 |---|---|
 | `/channel` lists the channels (normal, busy, full, closed); `/channel 2` asks for one; it costs nothing | the list is ours |
 | the wait and the refusals of [leaving the game](logout-wait.md): 3 s, 10 s after a fight, not for 10 s after a trade, shop or storage window; asking again or a plain hit cancels | our choice |
 | refused as a journey is ([portals.md](portals.md)): a window open, a duel, a guild war enemy in sight, 5 s after an arrival; and for the dead, in any copy of a map (dungeon, guild war, kingdom war, arena, quiz, wedding hall), in a match and on a map that is not open | our choice |
-| a full channel is refused, staff excepted, and a closed one too; looked at when he asks and again when the wait ends | our choice |
+| a full channel is refused, staff excepted (the question of the login: a character of the account in a group), and a closed one too; looked at when he asks and again when the wait ends | our choice |
 | he leaves his party, with the line of leaving it; he arrives where he stood, with what he had | our choice |
 
 It is a warp to the same place on another process: he leaves the world, everything is saved, and only then the client gets the key and the address
@@ -52,9 +53,9 @@ the 2 s of one count can pass `MaxPlayers` by as many.
 |---|---|
 | Accounts, characters, items, storage, guilds, guild land and its buildings, friends, the market, marriages, ladders | the database; a change is told to the other processes. The market of another process is read again every 60 s |
 | One session for an account | the login ends the one there was, on any channel |
-| The live copies of an account (`MaxLivePerAccount`) and of an address (`MaxLivePerAddress`), the wait between entries (`EntryEverySeconds`) | each process tells the others what it counts, at once after an entry and every 2 s (topic `dungeons:limits`); what a stopped process said is forgotten after 15 s. Two characters of one address who enter on two channels in the same moment can pass the limit of the address by one |
+| The live copies of an account (`MaxLivePerAccount`) and of an address (`MaxLivePerAddress`), the wait between entries (`EntryEverySeconds`) | each process tells the others what it counts, at once after an entry and every 2 s (topic `dungeons:limits`); what a stopped process said is forgotten after 15 s. The address goes as a hash with the key `Auth:Credential`; without that key the hash has no secret and the addresses can be found by trying. Two characters of one address who enter on two channels in the same moment can pass the limit of the address by one |
 | The wait and the tries of a dungeon file | on the character, in the database |
-| The flags of the server (`/eventflag`, the bells) | the database, and each change told to the others (topic `flags:changed`); one lost on the way is seen after a restart |
+| The flags of the server (`/eventflag`, the bells) | the database, and each change told to the others (topic `flags:changed`); one lost on the way is seen after a restart, and so is one told while the other process starts. An addition and a new value given on two channels in the same moment can leave the two memories different until a restart; the database has one value |
 | Guild wars | the database and the topic `guild:war`. **A war on a map has one copy, on the first channel of `Game:Channels`**; the members on another channel read which one it is, and have to join it. That channel stopped: the war is cancelled, or ends as a draw ([guild-war-maps.md](guild-war-maps.md), 9) |
 | Whispers, guild chat, the shout | topics of the cache |
 | Kicks and sanctions, a notice with no channel | every process. A command for a channel that is not in the list is refused |
@@ -70,7 +71,7 @@ the 2 s of one count can pass `MaxPlayers` by as many.
 | The copy of a dungeon and the places in it | he goes back to it on the channel where it is; a prize or an end-of-run wait that is kept for his next login is given there too, and a restart of that channel forgets it |
 | How long a dungeon is shut after an entry (`shutSeconds`), `MaxCopies`, `MaxMonstersOfCopies` | the place, and the load, are of the channel |
 | The kingdom war, its bonus and the quiz | run where the staff open them: open them on one channel |
-| Weddings, the powers of a couple | both on the same channel; the hall is on the one where it was opened |
+| Weddings, the powers of a couple | both on the same channel; the hall is on the one where it was opened. With one of them on another channel, each reads that the other is out of the game: the ring says he is away, the partner's items and the feather give nothing and no points come from fights. The points stay as they were |
 | Players at the door (`MaxPlayers`), connections of an address (`MaxConnectionsPerIp`) | counted by each; a shared count if farms use the second channel to double it |
 | `/event` and `/notice` in the game | the channel where it is typed |
 

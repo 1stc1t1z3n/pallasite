@@ -19,7 +19,7 @@ public readonly record struct ChannelSeen(CoreHost? Core, EServerStatus Status);
 /// stop takes it away at once. Read on demand (<see cref="LookAsync"/>, two reads, never on the tick), so nothing is kept in memory.
 /// </summary>
 public sealed class ChannelBoard(ChannelInfo channel, ChannelState state, ICacheManager cache, IServiceProvider services, MapClaims claims,
-    IHostApplicationLifetime host, ILogger<ChannelBoard> logger) : BackgroundService
+    ILogger<ChannelBoard> logger, IHostApplicationLifetime? host = null) : BackgroundService
 {
     internal static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan Life = TimeSpan.FromSeconds(15);
@@ -43,7 +43,7 @@ public sealed class ChannelBoard(ChannelInfo channel, ChannelState state, ICache
     {
         if (channel.All.Count < 2) return;
         // the first word of the stop, before the players are saved: nobody is sent to a channel that is closing
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, host.ApplicationStopping);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, host?.ApplicationStopping ?? default);
         string? key = null;
         try
         {

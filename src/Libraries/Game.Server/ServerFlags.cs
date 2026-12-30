@@ -11,7 +11,8 @@ namespace Pallasite.Game;
 /// everybody (a bell rung so many times, an event that is on). The database is the truth: the memory is a copy read once at the
 /// start, changed only on the tick, and every change is queued as an addition (or a new value) for the write-behind queue, which
 /// adds in the database, so nothing is lost if a batch is retried or another core adds meanwhile. With several channels each change is told to the others
-/// (<see cref="FlagChanged"/>), whose memory follows; a message that is lost is mended by a restart. A name is
+/// (<see cref="FlagChanged"/>), whose memory follows; a message that is lost, one told while this process starts, and an addition and a new value given on
+/// two channels at the same moment can leave the memories different until a restart, never the database. A name is
 /// lower case letters, digits, <c>_</c> and <c>-</c>; a value stays within plus and minus <see cref="GameFlag.MaxValue"/>. If the outcome of a commit is not
 /// known, the batch is written again and an addition may count twice.
 /// </summary>
@@ -70,7 +71,6 @@ internal sealed class ServerFlags(IServiceScopeFactory scopes, WriteBehindQueue?
 
     public async Task LoadAsync(CancellationToken token = default)
     {
-        Listen();
         Dictionary<string, long> saved;
         try
         {
@@ -85,6 +85,8 @@ internal sealed class ServerFlags(IServiceScopeFactory scopes, WriteBehindQueue?
 
         _values.Clear();
         foreach (var (name, value) in saved) _values[name] = value;
+        // after the read: heard before it, a change that the read already has would count twice. One that falls between the two is a lost message
+        Listen();
     }
 
     /// <summary>The value of a flag, 0 if it was never set. On the tick</summary>

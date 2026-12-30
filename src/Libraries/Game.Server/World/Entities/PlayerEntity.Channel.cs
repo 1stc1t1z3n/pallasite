@@ -59,7 +59,7 @@ public partial class PlayerEntity
 
         CancelIdleTrade();
         if (RefusedToChangeChannel()) return;
-        if (await DoorOfAsync(to) is null) return; // told now, not after the wait
+        if (await DoorOfAsync(to) is null || !SessionGoesOn) return; // told now, not after the wait
         await AskToLeaveAsync(() => GoToChannelAsync(to));
     }
 
@@ -67,6 +67,7 @@ public partial class PlayerEntity
     {
         if (await DoorOfAsync(to) is not { } core) return;
         // the world went on while the cache was read, and during the wait
+        if (!SessionGoesOn) return; // another warp is under way, or he left: it stays that warp, with its own key and no word of this one
         if (RefusedToChangeChannel() || RefusedToLeave()) return;
 
         _toChannel = to.Id;
@@ -92,7 +93,7 @@ public partial class PlayerEntity
     /// <summary>Where the channel takes him in, on the map he stands on, or null, and then he is told why</summary>
     private async Task<CoreHost?> DoorOfAsync(ChannelEntry to)
     {
-        if (await LookAsync(to) is not { } seen) return null;
+        if (await LookAsync([to]) is not [var seen]) return null;
         if (seen.Core is not { } core)
         {
             this.SendText(Texts.Channels.Closed, to.Id, to.Name);
@@ -101,8 +102,9 @@ public partial class PlayerEntity
 
         // ponytail: whoever is let through here is not stopped at the door, so a rush within the 2 s of one count passes the limit by as many; a
         // place kept in the cache if that ever matters
-        if (seen.Status == EServerStatus.ONLINE_FULL && Groups.Count == 0)
+        if (seen.Status == EServerStatus.ONLINE_FULL && !await IsStaffAccountAsync())
         {
+            if (!SessionGoesOn) return null;
             this.SendText(Texts.Channels.Full, to.Id, to.Name);
             return null;
         }
@@ -111,8 +113,31 @@ public partial class PlayerEntity
         return core.Ip.Equals(IPAddress.Any) ? core with { Ip = Connection.BoundIpAddress } : core;
     }
 
+    /// <summary>The question the login asks of who comes to a full channel: any character of the account in a group</summary>
+    private async Task<bool> IsStaffAccountAsync()
+    {
+        try
+        {
+            var (scopes, account) = (Services.GetRequiredService<IServiceScopeFactory>(), Player.AccountId);
+            return await Task.Run(async () => // the database, off the tick
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<IStaffAccounts>().IsStaffAsync(account) == true;
+            });
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "Could not tell if {AccountId} is staff: not let in a full channel", Player.AccountId);
+            return false;
+        }
+    }
+
     private async Task ShowChannelsAsync()
     {
+        // all at once: one after another, a long list waits for as many trips to the cache
+        var others = await LookAsync(_channel.All.Where(c => c.Id != _channel.Id).ToList());
+        if (others is null) return;
+        var next = 0;
         foreach (var channel in _channel.All)
         {
             if (channel.Id == _channel.Id)
@@ -121,8 +146,7 @@ public partial class PlayerEntity
                 continue;
             }
 
-            if (await LookAsync(channel) is not { } seen) return;
-            this.SendText(seen.Status switch
+            this.SendText(others[next++].Status switch
             {
                 EServerStatus.ONLINE_FULL => Texts.Channels.Full,
                 EServerStatus.ONLINE_BUSY => Texts.Channels.Busy,
@@ -132,20 +156,20 @@ public partial class PlayerEntity
         }
     }
 
-    /// <summary>What the cache says of a channel at the map he stands on; null: he left meanwhile, or it could not be read (told)</summary>
-    private async Task<ChannelSeen?> LookAsync(ChannelEntry channel)
+    /// <summary>What the cache says of channels at the map he stands on; null: he left or is on a warp meanwhile, or it could not be read (told)</summary>
+    private async Task<ChannelSeen[]?> LookAsync(List<ChannelEntry> channels)
     {
         if (Map is not { } map || Services.GetService<ChannelBoard>() is not { } board) return null;
         _asksChannels = true;
         try
         {
-            var seen = await board.LookAsync(channel, map.Name);
-            return LeftTheGame ? null : seen;
+            var seen = await Task.WhenAll(channels.Select(c => board.LookAsync(c, map.Name)));
+            return SessionGoesOn ? seen : null;
         }
         catch (Exception e)
         {
-            _logger.LogWarning(e, "The state of channel {Channel} could not be read", channel.Id);
-            if (!LeftTheGame) this.SendText(Texts.Channels.NotKnown);
+            _logger.LogWarning(e, "The state of the other channels could not be read");
+            if (SessionGoesOn) this.SendText(Texts.Channels.NotKnown);
             return null;
         }
         finally

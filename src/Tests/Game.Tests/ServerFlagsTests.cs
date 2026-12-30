@@ -40,6 +40,34 @@ public class ServerFlagsTests(TestDatabases databases) : IAsyncLifetime
         (await load.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("server flags could not be read");
     }
 
+    [Fact]
+    public async Task AnAdditionOfAnotherChannel_CommittedWhileThisOneReads_CountsOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = new Pallasite.Caching.InMemory.InMemoryRedisStore();
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+        cache.Shared.Returns(store);
+        var channel = Pallasite.Game.Channels.ChannelInfo.From(new ConfigurationBuilder().Build(), [new() { Id = 1, Name = "CH1" }, new() { Id = 2, Name = "CH2" }]);
+        async Task OtherAddsAsync() => await store.PublishAsync(ServerFlags.FlagChanged.Channel, new ServerFlags.FlagChanged { Owner = Guid.NewGuid(), Name = "bell", Number = 1 });
+        var saved = Substitute.For<IGameFlagRepository>();
+        saved.GetAllAsync(Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            await OtherAddsAsync(); // committed, so the read has it, and told
+            return new Dictionary<string, long> { ["bell"] = 1 };
+        });
+        await using var services = new ServiceCollection().AddSingleton(saved).BuildServiceProvider();
+        var tick = new SimulationThread();
+        var flags = new ServerFlags(services.GetRequiredService<IServiceScopeFactory>(), cache: cache, channel: channel, simulation: tick);
+
+        await flags.LoadAsync(ct);
+        while (tick.Posted.TryDequeue(out var work)) work();
+        flags.Get("bell").Should().Be(1);
+
+        await OtherAddsAsync();
+        while (tick.Posted.TryDequeue(out var work)) work();
+        flags.Get("bell").Should().Be(2, "from here on it hears");
+    }
+
     public async ValueTask InitializeAsync()
     {
         var provider = TestDatabases.CurrentProvider;

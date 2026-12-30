@@ -228,6 +228,42 @@ public sealed class DungeonTests : IDisposable
         else act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("phases[0]").And.Contain("no ground");
     }
 
+    [Fact]
+    public void WhatAnotherChannelSays_IsBounded_AndForgottenWhenItsTimeIsOver()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var account = Guid.NewGuid();
+        DungeonManager Manager(string? credential) => new(Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonManager>.Instance,
+            new Microsoft.Extensions.FileProviders.NullFileProvider(), _tick.World, _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>(),
+            new Pallasite.API.Core.Timekeeping.ServerClock(time), configuration: new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .Add(new Microsoft.Extensions.Configuration.Memory.MemoryConfigurationSource { InitialData = [new("Auth:Credential", credential)] }).Build());
+        var manager = Manager(new string('k', 32));
+        DungeonLimitsMessage Says(int live, int count = 1) => new()
+        {
+            Owner = Guid.NewGuid(), Accounts = [.. Enumerable.Range(0, count).Select(_ => new DungeonLimitsMessage.OfAccount { Account = account, Live = live })],
+        };
+
+        manager.Hear(Says(int.MaxValue, 3));
+        manager.Hear(Says(int.MaxValue));
+        manager.LiveElsewhere(account).Should().Be(DungeonManager.MaxLive, "no sum wraps");
+        manager.Hear(Says(1, DungeonManager.MaxSaid + 1));
+        manager.Hear(new() { Owner = Guid.NewGuid(), Accounts = null! });
+        manager.Hear(new() { Owner = Guid.NewGuid(), Addresses = [null!] });
+        manager.Heard.Should().Be(2, "what is not usable is refused");
+
+        time.Advance(TimeSpan.FromSeconds(16));
+        manager.LiveElsewhere(account).Should().Be(0);
+        manager.Hear(Says(-5));
+        manager.Heard.Should().Be(1, "the old ones are gone");
+        manager.LiveElsewhere(account).Should().Be(0);
+
+        var address = System.Net.IPAddress.Parse("203.0.113.9");
+        var key = manager.AddressKeyOf(address);
+        key.Should().Be(Manager(new string('k', 32)).AddressKeyOf(address.MapToIPv6()), "the same on every process");
+        key.Should().NotContain("203.0.113").And.NotBe(Manager(new string('x', 32)).AddressKeyOf(address)).And.NotBe(Manager(null).AddressKeyOf(address));
+        manager.AddressKeyOf(null).Should().BeNull();
+    }
+
     private DungeonManager ManagerOver(Microsoft.Extensions.FileProviders.IFileProvider files) => new(Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonManager>.Instance,
         files, _tick.World,
         _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>(), _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>());
