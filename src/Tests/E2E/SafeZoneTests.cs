@@ -112,14 +112,15 @@ public sealed class SafeZoneTests
         (await red.AttackAsync(victim.Vid, ct)).Damage.Should().BePositive("both are outside the zone");
 
         await PlaceAsync(server, victim, ZoneStartX + 50);
-        var health = victim.Health;
+        var mark = red.PacketLog.Count;
         for (var i = 0; i < 3; i++)
         {
             await red.SendAsync(new Attack { Vid = victim.Vid }, ct);
             await red.SyncAsync(ct);
         }
 
-        victim.Health.Should().Be(health, "the victim is in the zone");
+        // no hit was taken: asked of the damage packets, since his life comes back by itself
+        red.PacketLog.Skip(mark).Select(p => p.Packet).OfType<DamageInfo>().Should().NotContain(d => d.Vid == victim.Vid, "the victim is in the zone");
         red.PacketLog.Select(p => p.Packet).OfType<ChatOutcoming>().Count(m => m.Message == Notice)
             .Should().Be(1, "told once, not on every hit");
     }
@@ -167,9 +168,9 @@ public sealed class SafeZoneTests
 
         // the skill again, the victim now in the zone: nothing lands, whatever the cast allows
         await PlaceAsync(server, victim, ZoneStartX + 50);
-        health = victim.Health;
+        var mark = red.PacketLog.Count;
         await red.SendAsync(new Attack { Vid = victim.Vid, SkillMotion = ESkill.THREE_WAY_CUT }, ct);
         await red.SyncAsync(ct);
-        victim.Health.Should().Be(health, "the victim is in the zone");
+        red.PacketLog.Skip(mark).Select(p => p.Packet).OfType<DamageInfo>().Should().NotContain(d => d.Vid == victim.Vid, "the victim is in the zone");
     }
 }
