@@ -26,6 +26,53 @@ public static partial class Texts
             "Agora não",
             "Not now");
 
+        /// <summary>A bonus for a time of a prize: its name, how much and for how many minutes</summary>
+        public static readonly Text Boost = new("quests.boost",
+            "Bónus: {0} +{1}, {2} min",
+            "Bonus: {0} +{1}, {2} min");
+
+        /// <summary>By the names of the quest language</summary>
+        internal static readonly Dictionary<string, Text> BonusNames = new(StringComparer.Ordinal)
+        {
+            ["life"] = new("quests.boost-life", "Vida máxima", "Maximum life"),
+            ["mana"] = new("quests.boost-mana", "Mana máxima", "Maximum mana"),
+            ["life_percent"] = new("quests.boost-life-percent", "Vida máxima (%)", "Maximum life (%)"),
+            ["mana_percent"] = new("quests.boost-mana-percent", "Mana máxima (%)", "Maximum mana (%)"),
+            ["vitality"] = new("quests.boost-vitality", "Vitalidade", "Vitality"),
+            ["intelligence"] = new("quests.boost-intelligence", "Inteligência", "Intelligence"),
+            ["strength"] = new("quests.boost-strength", "Força", "Strength"),
+            ["dexterity"] = new("quests.boost-dexterity", "Destreza", "Dexterity"),
+            ["attack"] = new("quests.boost-attack", "Ataque", "Attack"),
+            ["defence"] = new("quests.boost-defence", "Defesa", "Defence"),
+            ["magic_attack"] = new("quests.boost-magic-attack", "Ataque mágico", "Magic attack"),
+            ["magic_defence"] = new("quests.boost-magic-defence", "Defesa mágica", "Magic defence"),
+            ["attack_speed"] = new("quests.boost-attack-speed", "Velocidade de ataque", "Attack speed"),
+            ["move_speed"] = new("quests.boost-move-speed", "Velocidade de movimento", "Movement speed"),
+            ["cast_speed"] = new("quests.boost-cast-speed", "Velocidade de magia", "Casting speed"),
+            ["critical"] = new("quests.boost-critical", "Golpe crítico (%)", "Critical hit (%)"),
+            ["piercing"] = new("quests.boost-piercing", "Golpe perfurante (%)", "Piercing hit (%)"),
+            ["skill_damage"] = new("quests.boost-skill-damage", "Dano das técnicas (%)", "Skill damage (%)"),
+            ["hit_damage"] = new("quests.boost-hit-damage", "Dano dos golpes (%)", "Hit damage (%)"),
+            ["against_players"] = new("quests.boost-against-players", "Contra jogadores (%)", "Against players (%)"),
+            ["against_monsters"] = new("quests.boost-against-monsters", "Contra monstros (%)", "Against monsters (%)"),
+            ["against_warriors"] = new("quests.boost-against-warriors", "Contra guerreiros (%)", "Against warriors (%)"),
+            ["against_ninjas"] = new("quests.boost-against-ninjas", "Contra ninjas (%)", "Against ninjas (%)"),
+            ["against_suras"] = new("quests.boost-against-suras", "Contra suras (%)", "Against suras (%)"),
+            ["against_shamans"] = new("quests.boost-against-shamans", "Contra shamans (%)", "Against shamans (%)"),
+            ["resist_warriors"] = new("quests.boost-resist-warriors", "Def. contra guerreiros (%)", "Defence vs warriors (%)"),
+            ["resist_ninjas"] = new("quests.boost-resist-ninjas", "Def. contra ninjas (%)", "Defence vs ninjas (%)"),
+            ["resist_suras"] = new("quests.boost-resist-suras", "Def. contra suras (%)", "Defence vs suras (%)"),
+            ["resist_shamans"] = new("quests.boost-resist-shamans", "Def. contra shamans (%)", "Defence vs shamans (%)"),
+            ["resist_swords"] = new("quests.boost-resist-swords", "Def. contra espadas (%)", "Defence vs swords (%)"),
+            ["resist_two_handed"] = new("quests.boost-resist-two-handed", "Def. contra duas mãos (%)", "Defence vs two-handed (%)"),
+            ["resist_daggers"] = new("quests.boost-resist-daggers", "Def. contra adagas (%)", "Defence vs daggers (%)"),
+            ["resist_bells"] = new("quests.boost-resist-bells", "Def. contra sinos (%)", "Defence vs bells (%)"),
+            ["resist_fans"] = new("quests.boost-resist-fans", "Def. contra leques (%)", "Defence vs fans (%)"),
+            ["resist_arrows"] = new("quests.boost-resist-arrows", "Def. contra flechas (%)", "Defence vs arrows (%)"),
+            ["resist_magic"] = new("quests.boost-resist-magic", "Def. contra magia (%)", "Defence vs magic (%)"),
+            ["resist_hits"] = new("quests.boost-resist-hits", "Def. contra golpes (%)", "Defence vs hits (%)"),
+        };
+
         public static readonly Text HandOverAsk = new("quests.hand-over-ask",
             "Trazes o que te pedi. Queres entregar-mo?",
             "You have what I asked for. Will you hand it over?");

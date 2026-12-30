@@ -1954,6 +1954,7 @@ public sealed class QuestScriptTests
         await s.Bot.AnswerQuestAsync(0, ct);
         (await s.ReadAsync()).Text.Should().Contain("Está pago.");
         await s.WaitAsync(Id, "done");
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message == "Bónus: Ataque +50, 30 min", Timeout, ct);
         var given = await s.Bot.WaitForAsync<AffectAdd>(a => a.Type == PlayerEntity.QuestBoostAffect, Timeout, ct);
         (given.ApplyValue, given.Duration).Should().Be((50, 1800));
         (await server.ReadAsync(() => s.Player.GetBonus(EApplyType.ATT_GRADE_BONUS))).Should().Be(before + 50);
@@ -1964,6 +1965,11 @@ public sealed class QuestScriptTests
         await using var _ = s.Bot;
         (await server.ReadAsync(() => s.Player.AffectSecondsLeft(PlayerEntity.QuestBoostAffect, EApplyType.ATT_GRADE_BONUS))).Should().BeInRange(1, 1800);
         (await server.ReadAsync(() => s.Player.GetBonus(EApplyType.ATT_GRADE_BONUS))).Should().Be(before + 50);
+
+        // as a potion's: death takes it off
+        await server.OnTheTickAsync(() => s.Player.Damage(s.Guard, EDamageType.NORMAL, int.MaxValue));
+        await server.WaitOnTheTickAsync(() => s.Player.AffectSecondsLeft(PlayerEntity.QuestBoostAffect, EApplyType.ATT_GRADE_BONUS) is null, "death takes it off", ct);
+        (await server.ReadAsync(() => s.Player.GetBonus(EApplyType.ATT_GRADE_BONUS))).Should().Be(before);
     }
 
     /// <summary>Two quests want the same item from him: the person asks which, and the one he chose answers in that window, with no page in between that closes it</summary>

@@ -122,6 +122,21 @@ public sealed class QuestDefinitionChecksTests
         else faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
     }
 
+    /// <summary>A quest that comes again has its own limit of one reward when the realm sets one, and the fault names the option that was broken</summary>
+    [Theory]
+    [InlineData("yang 500", false, null, null)]
+    [InlineData("experience 500", false, null, null)]
+    [InlineData("yang 500", true, "yang", "500 yang; Game:Quests:Limits:MaxYangRepeating is 100")]
+    [InlineData("experience 500", true, "experience", "500 experience; Game:Quests:Limits:MaxExperienceRepeating is 100")]
+    public void ADailyQuest_HasItsOwnLimitOfOneReward(string reward, bool daily, string? what, string? fault)
+    {
+        var limits = new QuestLimits { MaxYangRepeating = 100, MaxExperienceRepeating = 100 };
+        var faults = Check(Definition(reward, daily: daily), new Items(), limits).Faults;
+
+        if (what is null) faults.Should().BeEmpty();
+        else faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
+    }
+
     [Theory]
     [InlineData("boost speed 5 for 1 minute", "there is no bonus 'speed'")]
     [InlineData("boost attack 5 for 25 hours", "a 'boost' lasts 24 hours at most.")]
@@ -132,6 +147,24 @@ public sealed class QuestDefinitionChecksTests
         Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(Definition(prize)), report);
 
         report.Faults.Should().ContainSingle().Which.Message.Should().Contain(fault);
+    }
+
+    [Theory]
+    [InlineData("yang 100001", "100001 yang; Game:Quests:Limits:MaxYang is 100000")]
+    [InlineData("experience 1000001", "1000001 experience; Game:Quests:Limits:MaxExperience is 1000000")]
+    public void WithoutItsOwnLimit_ADailyQuestHasTheOneOfEveryReward(string reward, string fault) =>
+        Check(Definition(reward, daily: true), new Items(), new QuestLimits { MaxYangDaily = 200_000 }).Faults.Should().ContainSingle().Which.Message.Should().Contain(fault);
+
+    [Fact]
+    public void EveryBonus_HasAName() => Pallasite.Game.Texts.Quests.BonusNames.Keys.Should().BeEquivalentTo(Pallasite.Game.Quest.Scripts.ScriptBonus.Names.Keys);
+
+    /// <summary>A goal asks no more than MaxItemCount, and the fault says so</summary>
+    [Fact]
+    public void AGoalThatAsksForMoreThanMaxItemCount_IsRefused()
+    {
+        var script = Definition("yang 10").Replace("kill 5 wolf", "bring 201 claw to boss", StringComparison.Ordinal);
+
+        Check(script, new Items()).Faults.Should().Contain(f => f.Severity == ContentFault.Error && f.Message == "201 of an item asked; Game:Quests:Limits:MaxItemCount is 200.");
     }
 
     [Fact]

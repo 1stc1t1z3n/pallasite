@@ -516,8 +516,11 @@ public partial class ItemDropPersistenceTests
     [InlineData(100_000u, false, 5_000u)]
     [InlineData(100_000_000u, false, 1_000_000u)]
     [InlineData(100_000u, true, 0u)]
-    public void APartOfTheMissingExperience_IsHeldToTheLimit_AndIsNothingAtTheLastLevel(uint needed, bool last, uint paid)
+    [InlineData(100_000_000u, false, 2_000u, "daily", 2_000u)] // its own limit, for a quest that comes again (a daily one)
+    [InlineData(100_000_000u, false, 1_000_000u, "", 2_000u)] // which does not reach one that is done once
+    public void APartOfTheMissingExperience_IsHeldToTheLimit_AndIsNothingAtTheLastLevel(uint needed, bool last, uint paid, string again = "", uint? repeating = null)
     {
+        _services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Quests.Limits.MaxExperienceRepeating = repeating;
         var table = _services.GetRequiredService<IExperienceManager>();
         table.GetNeededExperience(Arg.Any<byte>()).Returns(needed);
         table.MaxLevel.Returns((byte)(last ? _player.Player.Level : _player.Player.Level + 1));
@@ -541,7 +544,7 @@ public partial class ItemDropPersistenceTests
                     }
                 }
             }
-            """.ReplaceLineEndings("\n")), report);
+            """.ReplaceLineEndings("\n").Replace("from smith\n", "from smith\n" + (again == "daily" ? "daily \"A.\" | \"B.\"" : again) + "\n", StringComparison.Ordinal)), report);
         quest.Should().NotBeNull(report.ToText());
         var reward = new Pallasite.Game.Quest.Scripts.ScriptQuest(new QuestState(REWARD_ID), _player, quest!.Script).RewardOf(quest.Script.Pays[0]);
 

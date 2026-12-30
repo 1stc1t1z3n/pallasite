@@ -64,7 +64,7 @@
         },
         {
           "name": "support.function.pallasite-quest",
-          "match": "\\b(?:add|arrive|bonus|bring|buy|count|duel|experience|from|give|hand|horse|kill|notice|raise|set|take|train|use|wear|yang)\\b"
+          "match": "\\b(?:add|arrive|bonus|boost|bring|buy|count|duel|experience|from|give|hand|horse|kill|notice|raise|set|take|train|use|wear|yang)\\b"
         },
         {
           "name": "constant.language.pallasite-quest",

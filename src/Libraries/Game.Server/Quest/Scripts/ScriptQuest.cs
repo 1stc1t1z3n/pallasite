@@ -1027,12 +1027,19 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     }
 
     /// <summary>What an offer shows that the quest pays: only when there is one answer to that, and never what a <c>pick</c> drew</summary>
-    internal QuestReward? PrizeTold => Hunt is { } hunt ? RewardOf(hunt.Pay) : script.Pays.Where(p => p.Finishes && p.GivesBack is null).ToArray() is [{ Pick: null } one] ? RewardOf(one) : null;
+    internal QuestReward? PrizeTold => PayTold is { } pay ? RewardOf(pay) : null;
+
+    private PayAct? PayTold => Hunt is { } hunt ? hunt.Pay : script.Pays.Where(p => p.Finishes && p.GivesBack is null).ToArray() is [{ Pick: null } one] ? one : null;
+
+    /// <summary>The window's prizes have no place for a bonus for a time, so each is a line of the text, and one in the chat when it is paid</summary>
+    private IEnumerable<string> BoostLines(PayAct pay) => pay.Boosts.Select(b => Texts.Quests.Boost.Format(Player.Language, Texts.Quests.BonusNames[b.Bonus.Name].Format(Player.Language), b.Bonus.Value, b.Seconds / 60));
 
     /// <summary>The lines written so far go to the page that is about to be sent, and to the window of a client that has one</summary>
     private void Show(ScriptRun run, bool more)
     {
         if (run.Page.Count == 0) return;
+        if (!more && run.Shows == QuestPageState.Offered && PayTold is { } told)
+            run.Page.AddRange(BoostLines(told).SelectMany(line => QuestMarks.Wrap([new MarkPiece(PieceKind.Text, line)], new QuestNames(this, Files?.Names), QuestTexts.LineMax)));
         run.Pages++;
         ShowPage(run.Shows, run.Pages, run.Pages + (more ? 1 : 0), [.. run.Page], run.Shows == QuestPageState.Running ? null : PrizeTold, MinLevel);
         foreach (var line in run.Page) Text(Plain(line));
@@ -1190,7 +1197,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     /// <summary>What it gives to this player: some items are for a class or a path only</summary>
     /// <param name="draw">For the payment: what stands between two numbers is drawn. A page that shows the prize has the least of it, so that it promises no more than he gets</param>
-    internal QuestReward RewardOf(PayAct pay, int back = 0, bool draw = false) => pay.Pick is { } pick ? RewardOf(pay with { Pick = null, Reward = pick.Of(State.GetFlag(ScriptPick.Roll)) }) : new(Drawn(pay.Reward.YangFrom, pay.Reward.Yang, draw) + (uint)back, ExperienceOf(pay.Reward, draw),
+    internal QuestReward RewardOf(PayAct pay, int back = 0, bool draw = false) => pay.Pick is { } pick ? RewardOf(pay with { Pick = null, Reward = pick.Of(State.GetFlag(ScriptPick.Roll)) }) : new(Drawn(pay.Reward.YangFrom, pay.Reward.Yang, draw) + (uint)back, ExperienceOf(pay.Reward, draw, script.ComesAgain),
         [.. pay.Reward.Items.Where(i => i.IsFor(ScriptCompiler.ClassNames[ClassIndex], ScriptCompiler.PathNames[(int)Player.Player.SkillGroup is var group and <= 2 ? group : 0])).Select(i => new QuestRewardItem(i.Item, i.Count))]);
 
     /// <summary>
@@ -1215,6 +1222,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         Add(pay);
         foreach (var (bonus, seconds) in pay.Boosts) (Player as PlayerEntity)?.AddAffect(PlayerEntity.QuestBoostAffect, bonus.Type, bonus.Value, 0, seconds, 0);
+        foreach (var line in BoostLines(pay)) Player.SendChatInfo(line);
     }
 
     /// <summary>Adds what this quest gave him for good to the sums of the equipment. Nothing of it is saved but the marks of the payments</summary>

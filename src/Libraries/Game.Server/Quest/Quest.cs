@@ -247,7 +247,7 @@ public abstract class Quest : IQuest
     private protected string Plain(WrappedLine line) => QuestMarks.RenderPlain(line.Pieces, new QuestNames(this, Files?.Names), []);
 
     /// <summary>The names of a quest's marks: the game's for items and monsters, and a count by the step it names (<c>{count:wolves}</c> is the step <c>wolves.step</c>)</summary>
-    private sealed class QuestNames(Quest owner, IMarkNames? inner) : IMarkNames
+    private protected sealed class QuestNames(Quest owner, IMarkNames? inner) : IMarkNames
     {
         private QuestStep? StepOf(string arg) => owner.Steps?.Cast<QuestStep?>().FirstOrDefault(s => s!.Value.Key == arg + ".step");
 
@@ -834,12 +834,12 @@ public abstract class Quest : IQuest
 
     /// <summary>The experience of a reward for this player: the amount, the part of what he misses, or the part of what a level needs</summary>
     /// <param name="draw">Between its two numbers, where it has two; else it is the least</param>
-    private protected uint ExperienceOf(Files.RewardDef reward, bool draw = false)
+    private protected uint ExperienceOf(Files.RewardDef reward, bool draw = false, bool comesAgain = false)
     {
         var amount = Drawn(reward.ExperienceFrom, reward.PercentOfMissing > 0 ? (uint)reward.PercentOfMissing : reward.PercentOfLevel > 0 ? (uint)reward.PercentOfLevel : reward.Experience, draw);
         return Player is not PlayerEntity p ? reward.Experience
-            : reward.PercentOfMissing > 0 ? p.ExperiencePart((int)amount)
-            : reward.PercentOfLevel > 0 ? p.ExperiencePartOf(reward.OfLevel, (int)amount) : amount;
+            : reward.PercentOfMissing > 0 ? p.ExperiencePart((int)amount, comesAgain)
+            : reward.PercentOfLevel > 0 ? p.ExperiencePartOf(reward.OfLevel, (int)amount, comesAgain) : amount;
     }
 
     /// <param name="least">0 when nothing is drawn</param>

@@ -366,14 +366,16 @@ public sealed class QuestBooksTests : IDisposable
     [InlineData("priced", 18049u, null)] // five potions at the shop: 48.5
     [InlineData("priced", 18048u, "Each item used gives 18049 yang, with what a shop pays for its items; Game:Quests:Limits:MaxYang is 18048. Give less, or an item that no shop buys.")]
     [InlineData("again", 100000u, "'books' can be done again and gives item 50307")]
-    public void TheChecks_SeeTheHighestPrize(string how, uint maxYang, string? fault)
+    [InlineData("", 100000u, "The reward gives 18000 yang; Game:Quests:Limits:MaxYangRepeating is 17999.", 17999u)] // the book 'repeats'
+    [InlineData("priced", 100000u, "Each item used gives 18049 yang, with what a shop pays for its items; Game:Quests:Limits:MaxYangRepeating is 18048.", 18048u)]
+    public void TheChecks_SeeTheHighestPrize(string how, uint maxYang, string? fault, uint? repeating = null)
     {
         var report = new ContentReport();
         var quest = ScriptCompiler.Read("books.quest", Encoding.UTF8.GetBytes(how == "again" ? Books.Replace("or 5 potion", "or 1 easy", StringComparison.Ordinal) : Books), report)!;
         var items = new QuestDefinitionChecksTests.Items([.. new uint[] { 50307, 50308, 30028 }.Select(i => new Pallasite.API.Core.Models.ItemData { Id = i, Type = 3 }),
             new Pallasite.API.Core.Models.ItemData { Id = 27001, Type = 3, SellPrice = how == "priced" ? 50u : 0u, Flags = (uint)Pallasite.Game.PlayerUtils.Inventory.StackableFlag }]);
 
-        QuestDefinitionChecks.Check(quest, null, null, items, new QuestLimits { MaxYang = maxYang }, new HashSet<uint>(), report);
+        QuestDefinitionChecks.Check(quest, null, null, items, new QuestLimits { MaxYang = maxYang, MaxYangRepeating = repeating }, new HashSet<uint>(), report);
         QuestCheck.GivenAgain([quest], report);
 
         report.Faults.Where(f => f.Severity == ContentFault.Error).Select(f => f.Message).Should().HaveCount(fault is null ? 0 : 1).And.OnlyContain(m => m.StartsWith(fault!, StringComparison.Ordinal));

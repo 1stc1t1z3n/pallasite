@@ -1226,11 +1226,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return needed > have ? needed - have : 0;
     }
 
-    /// <summary>What a quest pays that gives <paramref name="percent"/> of the missing experience: never above <c>Game:Quests:Limits:MaxExperience</c></summary>
-    internal uint ExperiencePart(int percent) => (uint)Math.Min(ExperienceMissing() * (ulong)percent / 100, _questOptions.Limits.MaxExperience);
+    /// <summary>What a quest pays that gives <paramref name="percent"/> of the missing experience: never above <c>Game:Quests:Limits:MaxExperience</c> (of a quest that comes again, <c>MaxExperienceRepeating</c>)</summary>
+    internal uint ExperiencePart(int percent, bool comesAgain = false) => (uint)Math.Min(ExperienceMissing() * (ulong)percent / 100, _questOptions.Limits.ExperienceLimit(comesAgain).Most);
 
     /// <summary>The same part of all that <paramref name="level"/> needs, whatever his own is</summary>
-    internal uint ExperiencePartOf(int level, int percent) => (uint)Math.Min(_experienceManager.GetNeededExperience((byte)level) * (ulong)percent / 100, _questOptions.Limits.MaxExperience);
+    internal uint ExperiencePartOf(int level, int percent, bool comesAgain = false) => (uint)Math.Min(_experienceManager.GetNeededExperience((byte)level) * (ulong)percent / 100, _questOptions.Limits.ExperienceLimit(comesAgain).Most);
 
     /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
     internal int QuestDay => _dailyReset?.Today ?? 0;
@@ -5908,9 +5908,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return rows;
     }
 
+    internal const uint QuestBoostAffect = 600; // ours; outside what death leaves (KeptOnDeath): as a potion's
     private const uint ReviveInvisibleAffect = 215, WarFlagAffect = 222; // the original's affect numbers, named in our words
     private const uint PremiumAffectFirst = 500, PremiumAffectLast = 509;
-    internal const uint QuestBoostAffect = 590; // ours
     internal const uint StunAffect = 210, PolymorphAffect = 220, ChatBlockAffect = 223;
     private const uint PoisonAffect = 209, SlowAffect = 211, BurningAffect = 216;
 

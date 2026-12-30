@@ -874,7 +874,7 @@ public partial class PlayerSkills : IPlayerSkills
     /// attack speed 200 and 201, strength, dexterity, constitution and intelligence 204 to 207) and the buffs of the
     /// skills. Not confirmed here: the original also lists one affect of a seasonal event item, which is left out.
     /// </summary>
-    internal static bool IsGoodAffect(uint type) => type is 200 or 201 or >= 204 and <= 207 ||
+    internal static bool IsGoodAffect(uint type) => type is 200 or 201 or >= 204 and <= 207 or PlayerEntity.QuestBoostAffect ||
         type <= byte.MaxValue && (ESkill)(byte)type is ESkill.BERSERKER_FURY
         or ESkill.AURA_OF_THE_SWORD or ESkill.STRONG_BODY or ESkill.STEALTH or ESkill.FEATHER_WALK
         or ESkill.ENCHANTED_BLADE or ESkill.FEAR or ESkill.ENCHANTED_ARMOR or ESkill.DARK_PROTECTION or ESkill.BLESSING

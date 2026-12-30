@@ -155,13 +155,16 @@ internal static class QuestDefinitionChecks
                 report.Warn(d.Source, d.PlaceOf($"/takes/{use.Item}"), "hides_use", $"Item {use.Item} has a use of its own in the server, and 'on use {use.Name}' takes its place: whoever uses it gets only what the script does.");
         }
 
+        var (maxYang, yangOption) = limits.YangLimit(d.Script.ComesAgain);
+        var (maxExperience, experienceOption) = limits.ExperienceLimit(d.Script.ComesAgain);
+
         void Paid(Scripts.PayAct pay, string at)
         {
             var reward = pay.Reward;
-            if (reward.Yang > limits.MaxYang) Fault($"{at}/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
+            if (reward.Yang > maxYang) Fault($"{at}/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:{yangOption} is {maxYang}.");
             var most = pay.Pick is { } pick ? (int)pick.Most(r => r.Items.Length) : ItemDef.MostForOne(reward.Items);
             if (most > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault($"{at}/items", "over_limit", $"The reward gives {most} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
-            if (reward.Experience > limits.MaxExperience) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
+            if (reward.Experience > maxExperience) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:{experienceOption} is {maxExperience}.");
             if (reward.PercentOfMissing > limits.MaxExperiencePercent) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.PercentOfMissing} % of the missing experience; Game:Quests:Limits:MaxExperiencePercent is {limits.MaxExperiencePercent}.");
             if (reward.PercentOfLevel > limits.MaxExperiencePercent) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.PercentOfLevel} % of the experience of a level; Game:Quests:Limits:MaxExperiencePercent is {limits.MaxExperiencePercent}.");
             foreach (var (bonus, _) in pay.Boosts)
@@ -213,7 +216,7 @@ internal static class QuestDefinitionChecks
         void Begun()
         {
             // a payment that is over it alone was said above
-            var most = pays.Any(p => p.Reward.Yang > limits.MaxYang) ? limits.MaxYang : RoundOfYang("Each item used", limits.MaxYang, $"Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
+            var most = pays.Any(p => p.Reward.Yang > maxYang) ? maxYang : RoundOfYang("Each item used", maxYang, $"Game:Quests:Limits:{yangOption} is {maxYang}.");
             var experience = d.Script.Pays.Any(p => p.Reward.Experience > 0 || p.Reward.PercentOfMissing > 0 || p.Reward.PercentOfLevel > 0);
             foreach (var use in d.Script.Uses)
             {
