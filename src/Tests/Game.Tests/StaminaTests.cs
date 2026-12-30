@@ -8,6 +8,9 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.Game;
+using Microsoft.Extensions.Logging.Abstractions;
+using Pallasite.Game.PacketHandlers.Game;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.Game.World.Entities;
 using Xunit;
 
@@ -189,6 +192,84 @@ public class StaminaTests
 
         player.Player.Stamina.Should().BeInRange(max - 155, max - 145, "25 for each second of ground covered");
         Commands(connection).Should().ContainSingle().Which.Should().StartWith("StartStaminaConsume ");
+    }
+
+    /// <summary>A report as the client sends it, through the handler: a run's ground every 0.3 s</summary>
+    private static void Report(TickWorld world, PlayerEntity player, CharacterMovementType type, double speed)
+    {
+        for (var t = 0; t < 3; t++) world.Tick(100);
+        var back = player.PositionX > 50_000 ? -1 : 1;
+        CharacterMoveHandler.Apply((IGameConnection)world.Connections[0], new CharacterMove
+        {
+            MovementType = type, PositionX = player.PositionX + back * (int)(speed * 300), PositionY = player.PositionY,
+        }, NullLogger.Instance);
+    }
+
+    [Fact]
+    public void GroundCoveredByAttackPackets_IsChargedLikeARun()
+    {
+        var (world, player, _) = World();
+        using var __ = world;
+        var (max, run) = (player.MaxStamina, player.FootSpeed);
+
+        for (var i = 0; i < 10; i++) Report(world, player, CharacterMovementType.ATTACK, run);
+
+        player.Player.Stamina.Should().BeInRange(max - 80, max - 70, "3 s of ground at 25 a second");
+        Stand(world, player, 0.3);
+        player.Player.Stamina.Should().BeLessThan(max, "it was travel, no rest");
+    }
+
+    [Fact]
+    public void ARunsGround_IsChargedUnderAChosenWalk_AlsoWithTheModeSwitchedBackAndForth()
+    {
+        var (world, player, _) = World();
+        using var __ = world;
+        var (max, run) = (player.MaxStamina, player.FootSpeed);
+        player.NoteAttack();
+        for (var i = 0; i < 10; i++)
+        {
+            player.ChooseWalk(true); // on for the report, off between
+            Report(world, player, CharacterMovementType.MOVE, run);
+            player.ChooseWalk(false);
+            world.Tick(100);
+        }
+
+        player.Player.Stamina.Should().BeInRange(max - 80, max - 55, "3 s of running, whatever the mode said, but the room for one late report");
+    }
+
+    [Fact]
+    public void AnHonestWalker_LosesNothing()
+    {
+        var (world, player, _) = World();
+        using var __ = world;
+        var max = player.MaxStamina;
+        player.ChooseWalk(true);
+        world.Tick(100);
+        player.NoteAttack();
+
+        for (var i = 0; i < 20; i++) Report(world, player, CharacterMovementType.MOVE, player.FootSpeed);
+
+        player.Player.Stamina.Should().Be(max);
+    }
+
+    [Fact]
+    public void AFormWithoutAWalk_WithTheWalkChosen_IsChargedAsRunning()
+    {
+        var animations = Substitute.For<IAnimationManager>();
+        animations.GetAnimation(Arg.Any<uint>(), Arg.Any<AnimationType>(), Arg.Any<AnimationSubType>())
+            .Returns(c => c.ArgAt<uint>(0) == 42 && c.ArgAt<AnimationType>(1) == AnimationType.WALK ? null : new Animation(1, 0, -500, 0));
+        using var world = new TickWorld(0, 1, firstPlayerId: 10, configure: s => s.Replace(ServiceDescriptor.Singleton(animations)));
+        var player = world.Players[0];
+        player.RefillStamina();
+        player.StaffForm(42).Should().BeNull();
+        player.ChooseWalk(true);
+        world.Tick(100);
+        var max = player.MaxStamina;
+        player.NoteAttack();
+
+        Run(world, player, 3).Should().Be(0);
+
+        player.Player.Stamina.Should().BeInRange(max - 80, max - 70);
     }
 
     [Fact]

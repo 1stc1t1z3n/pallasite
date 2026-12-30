@@ -36,9 +36,14 @@ The client sends `/set_walk_mode` and `/set_run_mode` (its own key); the server 
 ## The server decides the pace
 
 A walking character, spent or by its own choice, is held to a walker's pace by the movement check. When the walk begins there is the usual room for delay (the step
-under way, and the budget of the check); a client that goes on running is put back like any other excess of speed.
+under way, which may still end at a run, and the budget of the check); a client that goes on running is put back like any other excess of speed.
 
-The fall goes by the ground covered, counted as the time it takes to run it, so reports that arrive late or far apart cost the same as frequent ones.
+The fall goes by the ground covered, counted as the time it takes to run it, so reports that arrive late or far apart cost the same as frequent ones. It counts
+for every movement packet, those of attacks and skills too, and a character that covers ground is not standing. On foot, more ground than a walker covers is
+charged as running (with a second of walking as room for a late report), whatever the walk mode says. A form without a walking motion runs even with the walk chosen, and is charged as a runner.
+
+The client counts a fall by itself, so in a long one its number may drift from the server's; it is set right at each start and stop. The point sent again
+every few seconds would be a cheap correction; it is not built.
 
 ## Cost
 

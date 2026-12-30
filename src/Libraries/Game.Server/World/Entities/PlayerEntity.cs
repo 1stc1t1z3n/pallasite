@@ -2164,6 +2164,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var animationSpeed = AtWalkersPace ? WalkSpeed(movement) : GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement);
         var speed = animationSpeed * factor;
         if (HitClock < _formStepUntil) speed = Math.Max(speed, _formStepSpeed); // the step under way when the form began or ended is at the old speed
+        if (EndingARun) speed = Math.Max(speed, RunPace);
         // the step under way after getting off refills at the speed of the saddle but never above what a walker may have
         double? burstSpeed = MountVnum == 0 && factor > 1.0 ? FootSpeed : null;
         var now = Connection.Server.Clock.Elapsed.TotalMilliseconds;

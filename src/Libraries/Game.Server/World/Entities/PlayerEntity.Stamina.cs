@@ -1,4 +1,5 @@
 using Pallasite.API.Core.Models;
+using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.World;
 using Pallasite.API;
 using Pallasite.API.Extensions;
@@ -29,6 +30,9 @@ public partial class PlayerEntity
     private double _owed; // the part of a point fallen and not yet taken
     private int _fallRate;
     private bool _falling, _spent, _walkChosen, _toldWalking;
+    private double _walkRoom; // the ground a walker could have covered since his last step
+    private TimeSpan _walkRoomAt;
+    private ServerTimestamp? _runStep; // the step under way when a walk began: it may still end at a run
     private Rest _rest;
 
     /// <summary>Nothing left: he only walks, until it comes back in one go</summary>
@@ -99,23 +103,55 @@ public partial class PlayerEntity
 
     private bool AttackedLately(TimeSpan now) => now - _lastAttackAt < TimeSpan.FromSeconds(_stamina.AfterAttackSeconds);
 
+    private const double WalkRoomMs = 1000; // what a late walker's report may cover in one go
+
+    private double RunPace => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+
+    /// <summary>The step under way when the walk began is still the one under way</summary>
+    private bool EndingARun => State == EEntityState.MOVING && _runStep == MovementStart;
+
     /// <summary>
-    /// A step on the way, or its end, that the position check accepted. The fall goes by the ground covered, as the time it takes to run it:
-    /// reports that come late or far apart cost the same as frequent ones
+    /// The ground to a position that the movement check accepted, whatever the packet. It is charged by the pace it was made at, as the time it
+    /// takes to run it: reports that come late or far apart cost the same as frequent ones, and more than a walker covers is a run, whatever the walk mode says
     /// </summary>
     internal void NoteStep()
     {
         var now = HitClock;
-        var travel = TimeSpan.FromMilliseconds(_movement.LastDistance / (FootSpeed * SpeedFactor));
-        _movingUntil = now + travel + RunGap;
-        if (!_stamina.Enabled || MountVnum != 0 || Walking || Dead || travel <= TimeSpan.Zero || !AttackedLately(now)) return;
+        var distance = _movement.LastDistance;
+        var walker = AtWalkersPace;
+        var pace = (walker && !EndingARun ? FootSpeed : RunPace) * SpeedFactor;
+        if (distance <= 0 || pace <= 0) return;
 
-        if (!_falling || FallRate != _fallRate) StartFall();
-        _owed += _fallRate * travel.TotalSeconds;
+        var ran = !walker;
+        if (walker)
+        {
+            var walk = FootSpeed;
+            _walkRoom = Math.Min(walk * WalkRoomMs, _walkRoom + (now - _walkRoomAt).TotalMilliseconds * walk * MovementValidator.RateMargin);
+            ran = distance > _walkRoom;
+            _walkRoom = Math.Max(0, _walkRoom - distance);
+            if (ran) (pace, _restSince) = (RunPace * SpeedFactor, now); // it breaks the rest of a walk too
+        }
+        else
+        {
+            _walkRoom = 0;
+        }
+
+        _walkRoomAt = now;
+        var travel = TimeSpan.FromMilliseconds(distance / pace);
+        _movingUntil = now + travel + RunGap;
+        if (!ran || !_stamina.Enabled || MountVnum != 0 || Spent || Dead || !AttackedLately(now)) return;
+
+        // a walker is not told of a fall: the point alone says what is left
+        if (!walker && (!_falling || FallRate != _fallRate)) StartFall();
+        _owed += FallRate * travel.TotalSeconds;
         var whole = (long)_owed;
         _owed -= whole;
         Player.Stamina = Math.Max(0, Player.Stamina - whole);
-        if (Player.Stamina > 0) return;
+        if (Player.Stamina > 0)
+        {
+            if (walker && whole > 0) SendStamina();
+            return;
+        }
 
         // in this order, for the client does nothing by itself at 0: the point, the walk, the end of its count
         SendStamina();
@@ -139,7 +175,7 @@ public partial class PlayerEntity
             var now = HitClock;
             var moving = State == EEntityState.MOVING || now < _movingUntil;
             var onFoot = MountVnum == 0;
-            var walking = Walking;
+            var walking = AtWalkersPace; // a form without a walking motion runs, whatever the mode
 
             if (_falling && !(moving && onFoot && !walking && !Dead && AttackedLately(now))) StopFall();
 
@@ -169,8 +205,7 @@ public partial class PlayerEntity
         {
             // from here a walker's pace, chosen or forced, with room for delay: the step under way was begun at a run
             _movement.Cap(FootSpeed * MovementValidator.BurstMs);
-            var run = GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
-            (_formStepSpeed, _formStepUntil) = (run, HitClock + TimeSpan.FromMilliseconds(_horse.StepGraceMs));
+            _runStep = State == EEntityState.MOVING ? MovementStart : null;
         }
 
         var packet = new WalkMode { Vid = Vid, Mode = _toldWalking ? WalkMode.Walk : WalkMode.Run };
