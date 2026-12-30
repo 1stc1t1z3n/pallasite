@@ -50,7 +50,11 @@ public sealed class StatusCommandTests
         await RunAsync("/slow Alvo 61", Texts.Gm.StatusSeconds.Format(Language.Pt, 60));
         await RunAsync("/affect_remove Alvo nada", Texts.Gm.UnknownApply.Format(Language.Pt, "nada"));
 
-        await server.OnTheTickAsync(() => Alvo().AddAffect(900, EApplyType.IMMUNE_STUN, 1, 0, 60, 0));
+        await server.OnTheTickAsync(() =>
+        {
+            Alvo().Random = Game.Tests.FixedRandom.Lowest; // the immunity holds 9 times in 10
+            Alvo().AddAffect(900, EApplyType.IMMUNE_STUN, 1, 0, 60, 0);
+        });
         await RunAsync("/stun Alvo", Texts.Gm.StatusNotApplied.Format(Language.Pt, "Alvo"));
         await server.OnTheTickAsync(() => Alvo().RemoveAffects(900));
         await RunAsync("/stun Alvo", Texts.Gm.StatusApplied.Format(Language.Pt, "Alvo", 30));
