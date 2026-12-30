@@ -30,7 +30,7 @@ internal static class Serve
     private const string MapName = "metin2_map_a1";
 
     /// <summary>Map origin in atlasinfo.txt and where a new SHINSOO character spawns (as Tests/E2E/TestServer.cs)</summary>
-    private const int MapX = 409600, MapY = 896000, StartX = 475000, StartY = 966100;
+    internal const int MapX = 409600, MapY = 896000, StartX = 475000, StartY = 966100;
 
     /// <summary>Wild Dog (level 1, 126 HP) of the mob_proto seed, and Sword+0 of the item_proto seed</summary>
     internal const uint WildDog = 101, Sword = 10;
@@ -60,6 +60,8 @@ internal static class Serve
             while (await Console.In.ReadLineAsync() is { } line && line != "STOP")
             {
                 if (line.StartsWith("MARK", StringComparison.Ordinal)) metrics.Mark(line.Length > 5 ? line[5..] : "steady");
+                else if (line.StartsWith("CEILING ", StringComparison.Ordinal))
+                    Console.WriteLine("DONE " + await CeilingServe.RunAsync(host, line[8..], o));
                 else if (line.StartsWith("WAR ", StringComparison.Ordinal))
                     Console.WriteLine("DONE " + await (o.GuildWar ? GuildWarServe.RunAsync(host, line[4..], o) : WarServe.RunAsync(host, line[4..], o)));
             }
@@ -102,7 +104,7 @@ internal static class Serve
     private static async Task<Running> StartInAsync(Options o, ILoggerProvider? logs, string dataDir, Action<IHost> built)
     {
         // one map that covers the SHINSOO start position, as in Tests/E2E/TestServer.cs, and the seed protos
-        await File.WriteAllTextAsync(Path.Combine(dataDir, "atlasinfo.txt"), $"{MapName} {MapX} {MapY} 4 5\n" + (o.War ? WarServe.Atlas : o.GuildWar ? GuildWarServe.Atlas : ""));
+        await File.WriteAllTextAsync(Path.Combine(dataDir, "atlasinfo.txt"), $"{MapName} {MapX} {MapY} {(o.Ceiling > 0 ? "6 6" : "4 5")}\n" + (o.War ? WarServe.Atlas : o.GuildWar ? GuildWarServe.Atlas : ""));
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(dataDir, proto));
@@ -115,6 +117,12 @@ internal static class Serve
         var builder = SingleHost.CreateBuilder(["--environment=Development", "--Serilog:MinimumLevel:Default=Fatal"]);
         builder.Environment.ContentRootPath = dataDir;
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["maps:0"] = MapName });
+        if (o.Ceiling > 0)
+        {
+            builder.Configuration.AddInMemoryCollection(CeilingServe.Settings(o));
+            CeilingServe.Prepare(dataDir, MapName, o, builder.Services);
+        }
+
         if (o.War)
         {
             builder.Configuration.AddInMemoryCollection(WarServe.Settings);
