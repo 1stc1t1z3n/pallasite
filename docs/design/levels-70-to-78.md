@@ -3,8 +3,8 @@
 Author: `game-designer`, 22 Dec 2026. State: **proposal, waiting for the owner**. The hours come from the hunting model of
 [game-loop-and-balance.md](game-loop-and-balance.md) (section 2.2), with the correction and the target of the `balance-designer`.
 
-From 60 to 69 a player spends 36 hours. From 70 to 77, **154**: the best place is still the second spider cave, 8 to 17 levels
-below, and the experience falls from 10.9 million an hour at 70 to 4.0 at 77. At 78 the first cave of exile opens and it goes back to 12.5.
+From 60 to 69 a player spends 36 hours. From 70 to 77, **154**: the best place is still the second floor of the Spider Dungeon, 8 to 17 levels
+below, and the experience falls from 10.9 million an hour at 70 to 4.0 at 77. At 78 the first floor of the Grotto of Exile opens and it goes back to 12.5.
 (Older documents say 183 hours, and 1,299 to 99: they counted monster groups of that cave that cannot spawn.)
 
 | | What | Needs | From 70 to 77 |
@@ -59,18 +59,18 @@ there for the experience.
 
 What other numbers give, from 70 to 77: 200 % 125 h, **210 % 121 h**, 220 % 117 h, 250 % 105 h.
 
-- **When it pays:** the spider cave stays the best place up to 73, the forest from 74 to 77, the cave of exile from 78. **From level 70 up** is a guard:
+- **When it pays:** the Spider Dungeon stays the best place up to 73, the forest from 74 to 77, the Grotto of Exile from 78. **From level 70 up** is a guard:
   who is below does not come to be pulled by others.
-- **Can one live there?** Its monsters hit somewhat less than the strong ones of the second spider cave (about 600 to 750 a blow against 800, estimated on the
+- **Can one live there?** Its monsters hit somewhat less than the strong ones of the second floor of the Spider Dungeon (about 600 to 750 a blow against 800, estimated on the
   same armour), but some shoot, and there are several of them at a time. It is for who has equipment of 65 or more.
-- **Prizes:** the ones of `drop-tables.md` (branch `docs/drop-tables-2`) as they are: three times the pieces and more than four times the yang of the spider cave.
+- **Prizes:** the ones of `drop-tables.md` (branch `docs/drop-tables-2`) as they are: three times the pieces and more than four times the yang of the Spider Dungeon.
   *To watch:* the four levels spent there leave some 22 million yang, and the whole of 70 to 77 about 25, against 12 today. If it is too much,
   `GoldAmount` does not help, because it is for every map: the yang table of that document does.
 - **Boss:** the one of the map, at its place and time. No daily limit: whoever comes first, with the split by damage that exists.
 - **Old school:** it is hunting on a map of the original. The player only notices that it is worth going.
 
 Why not other ways: more experience in the monster table changes the original and the same monsters elsewhere; new monsters with other
-numbers need the client to know them; a rate for the levels 70 to 77 would leave everybody in the spider cave.
+numbers need the client to know them; a rate for the levels 70 to 77 would leave everybody in the Spider Dungeon.
 
 ### What is missing in the server
 
@@ -141,7 +141,7 @@ the monsters:
 
 The minutes are an estimate from the same model, with walking and waiting added; they were not played. With four it is 1.2 times
 what one hunts alone in the red forest with B (8.0 M), inside the ceiling of 1.25 of [creating-content.md](creating-content.md). With two and with
-eight it is about 1.4 times, above it: to be measured before opening. A party that can stand the first cave of exile makes more there (17 M and up), so
+eight it is about 1.4 times, above it: to be measured before opening. A party that can stand the first floor of the Grotto of Exile makes more there (17 M and up), so
 the tower does not become the only place to go. Whoever does nothing in the party gets nothing: [party-taking-part.md](party-taking-part.md).
 
 ### Prizes
@@ -268,7 +268,7 @@ Everything that is of one dungeon is in one file. This is the tower (positions a
 5. Play it with a party in development, change numbers without a restart (CT-06), and publish.
 
 **Without a line of code, right after:** the **lower tower** (floors 1 to 6, monsters of 57 to 72, bosses of 75, for levels 55 to 70) is the same map and
-another file. The third spider cave and the catacomb come next in the same way.
+another file. The third floor of the Spider Dungeon and the catacomb come next in the same way.
 
 **With new monsters and equipment:** first the packs (CT-01 to CT-05): a monster or a piece that takes everything from an existing one and
 changes some numbers, and the client's copy of them. With them the mill cellar can be made, and then whatever the owner wants to invent.
@@ -296,7 +296,7 @@ When the tower opens, the metrics decide if the percent of the forest changes, n
 4. The prize table, twice a day.
 
 How the hours were made: the model of `experience_model.py`, level table "Approved", with the experience of one map multiplied, or with a part of the time of each
-level spent at 9.7 million an hour, where that is better. The groups of the second spider cave with a monster that does not exist are left out.
+level spent at 9.7 million an hour, where that is better. The groups of the second floor of the Spider Dungeon with a monster that does not exist are left out.
 
 ## Decisions for the owner
 

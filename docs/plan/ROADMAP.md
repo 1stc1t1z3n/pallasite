@@ -93,7 +93,7 @@ What is missing compared to the classic game, by priority (the `game-designer` s
 2. Item upgrading (+0 to +9, blacksmith, scrolls, changing and adding bonuses): **done**; the other use items are CG-02
 3. Storage and friends list (messenger): **done** (PR 7, PR 3)
 4. Quest engine compatible with the client (main quests, biologist, daily quests)
-5. Dungeons/instances: Demon Tower, Exile Caves, Dragon Island (Beran-Setaou)
+5. Dungeons/instances: Demon Tower, Grotto of Exile, Dragon Island (Beran-Setaou)
 6. Guild wars (done, PR 17; arena and flag wars on maps of their own, with watchers, PR 648 to 675; their load was measured, PR 694, and a run on a quiet machine is owed), kingdom wars (built, off until the load run), OX (done) and happy hour events
 7. Horses and mounts, fishing and mining
 8. Systems of the next era, if the design asks for them: sashes, costumes, Dragon Soul stones
