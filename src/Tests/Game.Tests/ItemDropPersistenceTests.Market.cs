@@ -703,6 +703,17 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task OnceTheOutcomeIsTakenAsUnknown_NothingWaitsForItAgain()
+    {
+        await MarketSceneAsync();
+        _player.YangWaitSeconds = 1;
+        _player.BeginYang();
+        await _player.YangSettledAsync(); // gives up after the second
+
+        _player.YangSettledAsync().IsCompleted.Should().BeTrue("the logout that follows does not wait a second time");
+    }
+
+    [Fact]
     public async Task ASnapshotThatThrows_WhenTheOutcomeIsKnown_DoesNotHoldTheLogoutUp_AndTheNextSaveWritesIt()
     {
         await MarketSceneAsync();

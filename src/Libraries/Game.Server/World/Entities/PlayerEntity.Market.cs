@@ -79,6 +79,7 @@ public partial class PlayerEntity
     /// </summary>
     internal async Task YangSettledAsync()
     {
+        if (_yangUnknown) return; // taken as unknown already: nothing more is waited for
         var idle = _yangIdle?.Task;
         if (idle is null || idle.IsCompleted) return;
         var seconds = YangWaitSeconds ?? _scope.ServiceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.YangUnitWaitSeconds ?? 30;
@@ -94,8 +95,8 @@ public partial class PlayerEntity
     }
 
     /// <summary>
-    /// The one place an outcome becomes unknown: nothing of the player is written again, so the session does not go on. A connection that
-    /// is closing already is left as it is (closing is done once), so a logout that gets here runs its steps to the end
+    /// The one place an outcome becomes unknown: nothing of the player is written again, so the session does not go on. The close is not
+    /// asked here when <see cref="CloseConnection"/> was called already; a connection closed some other way ignores it (it closes once)
     /// </summary>
     private void EndUnsettled()
     {
