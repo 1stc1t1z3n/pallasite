@@ -46,6 +46,7 @@ internal static class Serve
     public static async Task<int> RunAsync(Options o)
     {
         using var logs = new ServerLog();
+        using var gc = new GcPauses();
         var server = await StartAsync(o, logs);
         try
         {
@@ -55,11 +56,17 @@ internal static class Serve
             logs.Clear();
             if (o.War) await WarServe.ConfigureAsync(host, o);
             metrics.Mark("ramp");
+            gc.Mark("ramp");
             Console.WriteLine($"READY {server.AuthPort} {server.GamePort}");
 
             while (await Console.In.ReadLineAsync() is { } line && line != "STOP")
             {
-                if (line.StartsWith("MARK", StringComparison.Ordinal)) metrics.Mark(line.Length > 5 ? line[5..] : "steady");
+                if (line.StartsWith("MARK", StringComparison.Ordinal))
+                {
+                    var window = line.Length > 5 ? line[5..] : "steady";
+                    metrics.Mark(window);
+                    gc.Mark(window);
+                }
                 else if (line.StartsWith("CEILING ", StringComparison.Ordinal))
                     Console.WriteLine("DONE " + await CeilingServe.RunAsync(host, line[8..], o));
                 else if (line.StartsWith("WAR ", StringComparison.Ordinal))
@@ -71,6 +78,7 @@ internal static class Serve
                 game.Connections.Count(c => c.Player is not null),
                 Process.GetCurrentProcess().PeakWorkingSet64 / 1048576.0, logs.Warnings, logs.Errors, logs.SlowTicks,
                 logs.Entries());
+            foreach (var pause in gc.Report()) Console.WriteLine(pause);
             Console.WriteLine("RESULT " + JsonSerializer.Serialize(result));
         }
         finally
