@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using NSubstitute;
@@ -33,7 +33,7 @@ internal static class DungeonProbe
     {
         var rounds = args.Length > 0 ? int.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture) : 3;
         var seconds = args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : 60;
-        if (args.Length > 4) (Runs, PlayersPerRun, PerRun) = (int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]));
+        if (args.Length > 4) (Runs, PlayersPerRun, PerRun) = (int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture), int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture), int.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture));
         using var world = new TickWorld(0, 0, settings: new Dictionary<string, string?> { ["Game:Dungeons:MaxCopies"] = "100" });
         var file = DungeonFile.Parse("probe.json", File.Replace("COUNT", PerRun.ToString()).Replace("\"timeLimitSeconds\"", $"\"monstersAtOnce\": {Math.Max(60, PerRun)}, \"timeLimitSeconds\""));
         var id = 1000u;
