@@ -160,20 +160,16 @@ public static partial class Texts
             "Your guild has nobody on the war grounds: the war ends in 1 minute unless somebody comes in.");
 
         public static readonly Text Won = new("war.won",
-            "A tua Guild ganhou a guerra contra {0}: {1} a {2}.",
-            "Your guild won the war against {0}: {1} to {2}.");
+            "A tua Guild ganhou a guerra contra {0}: {1} a {2}. Classificação: {3} pontos.",
+            "Your guild won the war against {0}: {1} to {2}. Ladder: {3} points.");
 
         public static readonly Text Lost = new("war.lost",
-            "A tua Guild perdeu a guerra contra {0}: {1} a {2}.",
-            "Your guild lost the war against {0}: {1} to {2}.");
+            "A tua Guild perdeu a guerra contra {0}: {1} a {2}. Classificação: {3} pontos.",
+            "Your guild lost the war against {0}: {1} to {2}. Ladder: {3} points.");
 
         public static readonly Text Draw = new("war.draw",
             "A guerra contra {0} acabou empatada: {1} a {2}.",
             "The war against {0} ended in a draw: {1} to {2}.");
-
-        public static readonly Text Ladder = new("war.ladder",
-            "Pontos de classificação da Guild: {0}.",
-            "Guild ladder points: {0}.");
 
         public static readonly Text Gone = new("war.gone",
             "A Guild {0} deixou de existir: a guerra terminou.",

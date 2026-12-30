@@ -28,16 +28,16 @@ public static partial class Texts
             "This emote needs a target.");
 
         public static readonly Text Quitting = new("commands.quitting",
-            "A sair do jogo. Aguarda um momento.",
-            "Leaving the game. Please wait.");
+            "A sair do jogo.",
+            "Leaving the game.");
 
         public static readonly Text LoggingOut = new("commands.logging-out",
-            "A terminar a sessão. Aguarda um momento.",
-            "Logging out. Please wait.");
+            "A terminar a sessão.",
+            "Logging out.");
 
         public static readonly Text ToCharacterSelect = new("commands.to-character-select",
-            "A voltar à escolha de personagem. Aguarda um momento.",
-            "Going back to character selection. Please wait.");
+            "A voltar à escolha de personagem.",
+            "Going back to character selection.");
 
         public static readonly Text LeavingIn = new("commands.leaving-in",
             "Sais dentro de {0} s.",
@@ -76,8 +76,8 @@ public static partial class Texts
             "Invalid group. Pick Group 1 or Group 2.");
 
         public static readonly Text SkillGroupDone = new("commands.skill-group-done",
-            "Caminho escolhido! Abre a janela de Habilidades e começa a subir as tuas habilidades.",
-            "Skill path chosen! Open the Skills window and start levelling up your skills.");
+            "Caminho escolhido.",
+            "Skill path chosen.");
 
         public static readonly Text CostumeHeader = new("commands.costume-header",
             "Trajes vestidos:",

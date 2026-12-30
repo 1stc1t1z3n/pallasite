@@ -293,7 +293,7 @@ public sealed class DeathLossTests
         seen.Changes.Should().BeEmpty();
         seen.Told("You lost").Should().BeFalse();
         seen.Told("The death").Should().BeFalse();
-        seen.Told("The effect").Should().BeFalse();
+        seen.Told("Your experience protection").Should().BeFalse();
     }
 
     /// <summary>Dead and moved without a restart: the ways a player goes by his own will (portals, teleporters, and the scrolls that go through the same questions) refuse a dead one</summary>
@@ -392,7 +392,7 @@ public sealed class DeathLossTests
 
         player.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000);
         player.HasAffect(PlayerEntity.NoDeathLossAffect).Should().BeFalse("used up by the loss it spared");
-        seen.Told("The effect").Should().BeTrue();
+        seen.Told("Your experience protection").Should().BeTrue();
     }
 
     [Fact]

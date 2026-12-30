@@ -173,8 +173,8 @@ public sealed class FeatureTests
         await late.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("Há um evento a decorrer até às"), Timeout, ct);
 
         await pt.ChatAsync("/event stop", ct);
-        await pt.WaitForAsync<ChatOutcoming>(m => m.Message == "O evento acabou. Obrigado a todos!", Timeout, ct);
-        await en.WaitForAsync<ChatOutcoming>(m => m.Message == "The event is over. Thank you all!", Timeout, ct);
+        await pt.WaitForAsync<ChatOutcoming>(m => m.Message == "O evento acabou.", Timeout, ct);
+        await en.WaitForAsync<ChatOutcoming>(m => m.Message == "The event is over.", Timeout, ct);
         (await SwordsAfterOneMoreDogAsync()).Should().Be(1, "only the one of the event");
         // the record of the staff commands (S2-122)
         await GmCommandChangeTests.SaysAsync(server, "event", "daily event: off -> on until ", ct);

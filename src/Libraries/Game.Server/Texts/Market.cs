@@ -8,12 +8,8 @@ public static partial class Texts
     public static class Market
     {
         public static readonly Text Listed = new("market.listed",
-            "{0} está à venda por {1} yang, durante {2} horas. Podes retirar sem custo no primeiro minuto.",
-            "{0} is on sale for {1} yang, for {2} hours. Free to withdraw in the first minute.");
-
-        public static readonly Text Fee = new("market.fee",
-            "Taxa de anúncio: {0} yang. Se vender, recebes {1}.",
-            "Listing fee: {0} yang. If it sells, you receive {1}.");
+            "{0} à venda por {1} yang durante {2} h (taxa {3}, recebes {4} yang). Retirar é grátis no 1.º minuto.",
+            "{0} on sale for {1} yang for {2} h (fee {3}, you get {4} yang). Free to withdraw in the first minute.");
 
         public static readonly Text Withdrawn = new("market.withdrawn",
             "{0} saiu do mercado.", "{0} is off the market.");

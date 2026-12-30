@@ -112,7 +112,7 @@ public sealed class BellRingsQuestTests
         var heard = watcher.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message.Contains("voltou a tocar", StringComparison.Ordinal), Timeout, ct);
         (await TalkAsync(s, s.Captain, "É este", ct)).HasNext.Should().BeTrue();
         await s.Bot.ContinueQuestAsync(ct);
-        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Ouviste");
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("A aldeia fica a dever-te");
         await s.Bot.ContinueQuestAsync(ct);
         await heard;
 
@@ -162,7 +162,7 @@ public sealed class BellRingsQuestTests
             await server.OnTheTickAsync(() => { s.Quest.State.SetName("hunt"); s.Quest.State.SetFlag("wolves", BellRings.Wolves); });
             (await TalkAsync(s, s.Captain, "É este", ct)).Should().NotBeNull();
             await s.Bot.ContinueQuestAsync(ct);
-            (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Ouviste");
+            (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("A aldeia fica a dever-te");
             await s.Bot.ContinueQuestAsync(ct);
         }
 
@@ -232,7 +232,7 @@ public sealed class BellRingsQuestTests
         });
         (await TalkAsync(s, s.Captain, "É este", ct)).Should().NotBeNull();
         await s.Bot.ContinueQuestAsync(ct);
-        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Ouviste");
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("A aldeia fica a dever-te");
         await s.Bot.ContinueQuestAsync(ct);
         await watcher.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message.Contains("voltou a tocar", StringComparison.Ordinal), Timeout, ct);
         await server.OnTheTickAsync(() => flags.Get(flag).Should().Be(1));

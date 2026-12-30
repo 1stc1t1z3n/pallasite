@@ -116,8 +116,8 @@ public static partial class Texts
             "[Guild] The guild was not found.");
 
         public static readonly Text ManagerHello = new("guild.manager.hello",
-            "Sou o responsável pelas Guilds desta aldeia.\nFundar uma Guild exige nível {0} e {1} Yang.",
-            "I look after the guilds of this village.\nFounding a guild takes level {0} and {1} Yang.");
+            "Fundar uma Guild exige nível {0} e {1} Yang.",
+            "Founding a guild takes level {0} and {1} Yang.");
 
         public static readonly Text ChoiceFound = new("guild.choice.found", "Fundar uma Guild", "Found a guild");
 
@@ -132,8 +132,8 @@ public static partial class Texts
         public static readonly Text ChoiceDisbandYes = new("guild.choice.disband-yes", "Dissolver", "Disband");
 
         public static readonly Text FoundAsk = new("guild.found.ask",
-            "Vais pagar {0} Yang.\nA seguir, escolhe o nome da Guild na janela que se abre.",
-            "You will pay {0} Yang.\nNext, choose the guild's name in the window that opens.");
+            "Vais pagar {0} Yang.",
+            "You will pay {0} Yang.");
 
         public static readonly Text FoundInGuild = new("guild.found.in-guild",
             "Já pertences a uma Guild.", "You are in a guild already.");

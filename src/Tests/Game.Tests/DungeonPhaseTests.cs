@@ -667,9 +667,9 @@ public sealed partial class DungeonPhaseTests : IDisposable
         run.Now.Should().Be(DungeonRun.Stage.Fighting);
 
         Step(run, 400_000).Should().BeFalse();
-        Told(player, "Nobody has fought").Should().BeFalse("not yet: 200 s are left");
+        Told(player, "With no fighting").Should().BeFalse("not yet: 200 s are left");
         Step(run, 100_000).Should().BeFalse();
-        Told(player, "Nobody has fought").Should().BeTrue("100 s are left: told");
+        Told(player, "With no fighting").Should().BeTrue("100 s are left: told");
         Step(run, 99_000).Should().BeFalse();
         Step(run, 2_000).Should().BeTrue("600 s with no act");
 

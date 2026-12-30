@@ -8,8 +8,8 @@ public static partial class Texts
     public static class BagSort
     {
         public static readonly Text Busy = new("bag-sort.busy",
-            "Não podes organizar a mochila agora: fecha primeiro a troca, a loja ou a janela aberta e espera que os itens fiquem livres.",
-            "You cannot sort the bag now: close the trade, shop or window that is open first, and wait until the items are free.");
+            "Fecha a troca, a loja ou a janela aberta antes de organizar a mochila.",
+            "Close the open trade, shop or window before sorting the bag.");
 
         public static readonly Text TooFast = new("bag-sort.too-fast",
             "Espera uns segundos antes de organizar a mochila outra vez.",

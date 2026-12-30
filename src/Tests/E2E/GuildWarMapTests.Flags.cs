@@ -305,7 +305,7 @@ public sealed partial class GuildWarMapTests
             await PutAsync("Win1", b.Home);
             await CarriesAsync("Win1", GuildWarFlags.EffectOfB, ct);
             await PutAsync("Win1", a.Home);
-            await HearsAsync(ana, Texts.War.Won.Format(Language.Pt, "WinB", 1, 0), ct);
+            await HearsAsync(ana, Texts.War.Won.Format(Language.Pt, ["WinB", 1, 0, 1050]), ct);
             await Server.OnTheTickAsync(() =>
             {
                 war.Flags.Should().BeNull();

@@ -50,8 +50,8 @@ public static partial class Texts
             "That is not your partner's name.");
 
         public static readonly Text Married = new("marriage.married",
-            "Estás casado com {0}. Felicidades!",
-            "You are married to {0}. Congratulations!");
+            "Estás casado com {0}.",
+            "You are married to {0}.");
 
         public static readonly Text WeddingEnds = new("marriage.wedding-ends",
             "O casamento termina dentro de 5 segundos.",
@@ -196,8 +196,8 @@ public static partial class Texts
             "{0} has no room in the bag for the ring.");
 
         public static readonly Text Engaged = new("marriage.engaged",
-            "Estás noivo de {0}. Parabéns!",
-            "You are engaged to {0}. Congratulations!");
+            "Estás noivo de {0}.",
+            "You are engaged to {0}.");
 
         public static readonly Text GuardianHello = new("marriage.guardian-hello",
             "Queres desfazer o par? Só é possível {0} horas depois do casamento.",

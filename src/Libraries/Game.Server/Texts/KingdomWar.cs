@@ -33,8 +33,8 @@ public static partial class Texts
             "Usa /kingdomwar announce <minutos>, open, status, close ou stop.",
             "Use /kingdomwar announce <minutes>, open, status, close or stop.");
         public static readonly Text Hello = new("kingdom-war.hello",
-            "O teu reino precisa de ti. Queres ir para a guerra?",
-            "Your kingdom needs you. Do you want to go to war?");
+            "Queres ir para a guerra?",
+            "Do you want to go to war?");
         public static readonly Text Go = new("kingdom-war.go", "Ir para a guerra", "Go to war");
         public static readonly Text Leave = new("kingdom-war.leave", "Agora não", "Not now");
         public static readonly Text NotNow = new("kingdom-war.not-now", "Não podes ir agora.", "You cannot go now.");
@@ -72,8 +72,8 @@ public static partial class Texts
             "O terreno do teu reino ainda está a abrir. Espera um momento.",
             "Your kingdom's ground is still opening. Wait a moment.");
         public static readonly Text KeyWarning = new("kingdom-war.key-warning",
-            "A chave é para o selo e não fica na mala: daqui a {0} segundos volta ao sítio do boss.",
-            "The key is for the seal and does not stay in a bag: in {0} seconds it goes back to the boss's place.");
+            "Leva a chave ao selo: daqui a {0} segundos volta ao sítio do boss.",
+            "Take the key to the seal: in {0} seconds it goes back to the boss's place.");
         public static readonly Text KeyBack = new("kingdom-war.key-back",
             "A chave voltou ao sítio do boss.",
             "The key has gone back to the boss's place.");

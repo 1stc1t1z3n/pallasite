@@ -6,8 +6,8 @@ namespace Pallasite.Features.Arena;
 internal static class ArenaTexts
 {
     public static readonly Text Usage = new("arena.usage",
-        "Arena: /arena 1 (um contra um), /arena 2 (dois contra dois, com o teu grupo de dois), /arena leave, /arena yes, /arena no, /arena top, /arena me.",
-        "Arena: /arena 1 (one against one), /arena 2 (two against two, with your party of two), /arena leave, /arena yes, /arena no, /arena top, /arena me.");
+        "Arena: /arena 1, /arena 2, /arena leave, /arena yes, /arena no, /arena top, /arena me.",
+        "Arena: /arena 1, /arena 2, /arena leave, /arena yes, /arena no, /arena top, /arena me.");
 
     public static readonly Text Closed = new("arena.closed",
         "A arena está fechada. Abre {0}.", "The arena is closed. It opens {0}.");
@@ -73,15 +73,15 @@ internal static class ArenaTexts
     public static readonly Text NoMatchesYet = new("arena.no-matches", "Sem combates", "No matches yet");
 
     public static readonly Text Halted = new("arena.halted",
-        "A arena fechou: os combates não estão a terminar. Fala com a equipa.",
-        "The arena has closed: its matches are not ending. Tell the staff.");
+        "A arena fechou. Fala com a equipa.",
+        "The arena has closed. Tell the staff.");
 
     public static readonly Text NotQueued = new("arena.not-queued",
         "Não estás na fila da arena.", "You are not in the arena queue.");
 
     public static readonly Text Called = new("arena.called",
-        "Arena: adversário {0}. Tens {1} segundos para aceitar ou recusar. O nome aparece quando o combate começar.",
-        "Arena: opponent {0}. You have {1} seconds to accept or refuse. The name shows when the match begins.");
+        "Arena: adversário {0}. Tens {1} segundos para aceitar ou recusar.",
+        "Arena: opponent {0}. You have {1} seconds to accept or refuse.");
 
     public static readonly Text Full = new("arena.full",
         "A fila da arena está cheia. Tenta daqui a pouco.", "The arena queue is full. Try again in a moment.");
@@ -107,8 +107,8 @@ internal static class ArenaTexts
         "A arena não pôde começar agora. Continuas na fila.", "The arena could not start now. You stay in the queue.");
 
     public static readonly Text Dropped = new("arena.dropped",
-        "Saíste da fila da arena porque estás ocupado há demasiado tempo.",
-        "You left the arena queue: you have been busy for too long.");
+        "Saíste da fila da arena: estiveste demasiado tempo ocupado.",
+        "You left the arena queue: you were busy for too long.");
 
     public static readonly Text CannotStart = new("arena.cannot-start",
         "Não podes entrar no combate agora. Saíste da fila.", "You cannot enter the match now. You left the queue.");
