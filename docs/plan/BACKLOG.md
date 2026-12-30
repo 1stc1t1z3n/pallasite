@@ -12,7 +12,7 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | What is in review: PR 743, 750, 751 (CG-16), 752 and 753 | gameplay-engineer, persistence-engineer | Built |
+| 1 | What is in review: PR 750, 751 (CG-16), 752 and 753 | gameplay-engineer, persistence-engineer | Built |
 | 2 | S2-119 (the load of the tower and the respawn ceiling) | qa-performance | The respawn ceiling is owed before the next release |
 | 3 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
 | 4 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
@@ -861,14 +861,15 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (management) | The management reads name the class from the look; one place says what a class is | 746, 747 |
 | (drops) | The common drops are read by column | 748 |
 | (skills) | Skill points are written together with the player's row | 749 |
-| CG-21 | Closed: the ruler is not part of the classic game, left out | none |
+| (quests) | A quest prize may be a bonus for some minutes | 743 |
+| CG-21 | Closed: the ruler, left out (our choice) | none |
 | S2-138 | A guild skill's effect stays over a warp or a login while the guild's war runs | 668 |
 | S2-139 | A death during a warp settles its loss | 671 |
 | S2-140 | Closed by PR 717 | 717 |
 | (tests) | A dungeon room test no longer waits for a state that lasts one tick | 672 |
 | (guilds) | The design of guild wars on maps of their own | 644 |
 
-Open pull requests on 30 December 2026: PR 743 (a bonus for some minutes as a quest prize), 750 (a look that does not exist is refused), 751 (CG-16), 752 (a test) and 753 (a yang write whose outcome is not known).
+Open pull requests on 30 December 2026: PR 750 (a look that does not exist is refused), 751 (CG-16), 752 (a test) and 753 (a yang write whose outcome is not known).
 
 ## Done before the move
 
