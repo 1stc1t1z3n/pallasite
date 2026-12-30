@@ -106,6 +106,29 @@ public class SeedAccountTests(TestDatabases databases)
         Assert.DoesNotContain(log.Messages, m => m.Contains("$2", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("typed-in-as-it-is")]
+    [InlineData("$2a$11$cut-short")]
+    public async Task LockSeedAccount_WithAValueThatIsNoHash_CountsAsNobodysAsync(string stored)
+    {
+        var connectionString = await databases.CreateAsync(DatabaseProvider.SQLITE);
+        var ct = TestContext.Current.CancellationToken;
+        var hostEnvironment = Substitute.For<IHostEnvironment>();
+        hostEnvironment.EnvironmentName.Returns("Production");
+        using var log = new PacketLogRedactionTests.ListLoggerProvider();
+        await using var services = Services(DatabaseProvider.SQLITE, connectionString, log);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await db.Database.MigrateAsync(ct);
+        await db.Accounts.Where(x => x.Id == Account.SeedAccountId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Password, stored), ct);
+
+        Assert.True(await db.HasNobodysPasswordAsync(ct));
+        Assert.True(await db.LockSeedAccountOutsideDevelopmentAsync(hostEnvironment, ct));
+        Assert.Equal(stored, await PasswordAsync(db, ct)); // nobody can log in with it: nothing to write
+    }
+
     private static Task<string> PasswordAsync(AuthDbContext db, CancellationToken ct) =>
         db.Accounts.AsNoTracking().Where(x => x.Id == Account.SeedAccountId).Select(x => x.Password).SingleAsync(ct);
 

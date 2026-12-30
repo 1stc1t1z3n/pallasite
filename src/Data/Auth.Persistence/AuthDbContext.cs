@@ -1,4 +1,6 @@
-﻿using System.Security.Cryptography;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -31,7 +33,7 @@ public abstract class AuthDbContext : DbContext
 
     /// <summary>
     /// Whether the seeded account admin has no password of anybody's: the public one of the seed, checked like a login,
-    /// or the unusable one the lock put over it. Also true without the row or before this database has accounts (the
+    /// or the unusable one the lock put over it. Also true for a value that is no bcrypt hash, without the row or before this database has accounts (the
     /// migrations are about to seed it)
     /// </summary>
     public async Task<bool> HasNobodysPasswordAsync(CancellationToken token = default)
@@ -69,7 +71,7 @@ public abstract class AuthDbContext : DbContext
             return false;
         }
 
-        if (string.IsNullOrEmpty(hash) || hash.StartsWith(LockedSalt, StringComparison.Ordinal))
+        if (!IsBcrypt(hash) || hash.StartsWith(LockedSalt, StringComparison.Ordinal))
         {
             logger.LogInformation("The seeded account admin has no usable password: nothing to lock");
             return true;
@@ -87,22 +89,12 @@ public abstract class AuthDbContext : DbContext
         Accounts.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == Account.SeedAccountId)
             .Select(x => (string?)x.Password).SingleOrDefaultAsync(token);
 
-    private static bool IsNobodys(string? hash)
-    {
-        if (string.IsNullOrEmpty(hash) || hash.StartsWith(LockedSalt, StringComparison.Ordinal))
-        {
-            return true;
-        }
+    private static bool IsNobodys(string? hash) =>
+        !IsBcrypt(hash) || hash.StartsWith(LockedSalt, StringComparison.Ordinal) || BCrypt.Net.BCrypt.Verify("admin", hash);
 
-        try
-        {
-            return BCrypt.Net.BCrypt.Verify("admin", hash);
-        }
-        catch (BCrypt.Net.SaltParseException)
-        {
-            return false; // not a hash of ours: somebody wrote it
-        }
-    }
+    /// <summary>Whether a login can be checked against the value at all: version, cost and 53 characters of salt and hash</summary>
+    private static bool IsBcrypt([NotNullWhen(true)] string? hash) =>
+        hash is not null && Regex.IsMatch(hash, @"^\$2[abxy]?\$(0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}\z");
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

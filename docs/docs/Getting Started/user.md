@@ -126,7 +126,8 @@ Its character `Admin` (PID 1) is seeded in the `Operator` group, i.e. a GM with 
 `Development` environment, `Pallasite.Single` and `Pallasite.Game` (also the Docker image) remove that grant at
 start while the account's password is the seeded one or the locked one, so the published executables run in
 `Production` without it: `admin` is then a normal player. Once the account has a password of yours, the grant is left
-alone, including one you add again.
+alone, including one you add again. `Pallasite.Game` must be able to read the account table in the same database:
+if it does not find the accounts there, it removes the grant, and if it has no right to read them, the start stops.
 `Development` (`DOTNET_ENVIRONMENT=Development`, or `--environment=Development` on the command line) keeps it;
 `dotnet run`, Aspire and the E2E tests use it.
 
