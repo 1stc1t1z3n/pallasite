@@ -1,11 +1,15 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.Game.World.Entities;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Party;
 using Pallasite.Game.Persistence;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -31,6 +35,7 @@ public sealed class LycanTests
         using var scope = server.Services.CreateScope();
         (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().AnyAsync(x => x.Name == "Lobo0", ct))
             .Should().BeFalse();
+        server.Services.GetRequiredService<ISkillManager>().GetSkill(ESkill.SHRED).Should().BeNull("his skills are not there either");
     }
 
     [Fact]
@@ -60,7 +65,7 @@ public sealed class LycanTests
         await SingleSessionTests.WaitUntilCreatedAsync(server, id, ct);
     }
 
-    /// <summary>A bot makes a Lycan, walks, has its points and growth, wears only what a Lycan may, and has no skill path yet</summary>
+    /// <summary>A bot makes a Lycan, walks, has its points and growth, wears only what a Lycan may, and has one skill path</summary>
     [Fact]
     public async Task WithItOn_ABotMakesOne_WalksGrows_AndWearsOnlyWhatHeMayAsync()
     {
@@ -85,7 +90,7 @@ public sealed class LycanTests
         await server.OnTheTickAsync(() =>
         {
             (player.Player.RandomHp, player.Player.RandomSp).Should().Match<(uint Hp, uint Sp)>(x => x.Hp >= 36 && x.Hp <= 44 && x.Sp >= 18 && x.Sp <= 22);
-            player.AddPoint(EPoint.LEVEL, 9);
+            player.SetPoint(EPoint.LEVEL, 10);
         });
 
         // a sword is closed to the shaman only: closed to him
@@ -94,11 +99,128 @@ public sealed class LycanTests
         await bot.SyncAsync(ct);
         await server.OnTheTickAsync(() => player.Inventory.EquipmentWindow.Weapon.Should().BeNull());
 
-        // no path: no skill of his is there yet, and none of another class is given
+        // one path: the second is refused, the first gives his six skills and no other class's
         await server.OnTheTickAsync(() =>
         {
-            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_B);
             player.Player.SkillGroup.Should().Be(default(ESkillGroup));
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Player.SkillGroup.Should().Be(ESkillGroup.BRANCH_A);
+            player.Skills.CanUse(ESkill.SHRED).Should().BeTrue();
+            player.Skills.CanUse(ESkill.THREE_WAY_CUT).Should().BeFalse();
+            player.SetPoint(EPoint.SKILL, 1);
+            player.Skills.SkillUp(ESkill.SHRED);
+            player.GetPoint(EPoint.SKILL).Should().Be(0);
+        });
+    }
+
+    /// <summary>Shred hurts and makes a monster bleed to death; the claw cuts its defence; on a player the bleeding never kills</summary>
+    [Fact]
+    public async Task HisSkills_HurtAMonster_BleedItToDeath_AndNeverBleedAPlayerToDeathAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("lobo3", "Lobo3", ct, EPlayerClassGendered.LYCAN_MALE);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Lobo3");
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.SHRED, ESkillLevel.PERFECT_MASTER_P);
+            player.Skills.SetLevel(ESkill.WOLF_CLAW, ESkillLevel.PERFECT_MASTER_P);
+            player.NoSkillWaits = true;
+        });
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        async Task UseAsync(ESkill skill)
+        {
+            await server.OnTheTickAsync(() => (dog.Health, player.Mana) = (1_000_000, 10_000)); // hurt, never killed by the blows
+            await bot.SendAsync(new PlayerUseSkill { SkillId = (int)skill, TargetVid = (int)dog.Vid }, ct);
+            await bot.SendAsync(new Attack { Vid = dog.Vid, SkillMotion = skill }, ct);
+            await bot.SyncAsync(ct);
+        }
+
+        var defence = dog.GetPoint(EPoint.DEFENCE_GRADE);
+        await UseAsync(ESkill.WOLF_CLAW);
+        dog.Health.Should().BeLessThan(1_000_000);
+        dog.GetPoint(EPoint.DEFENCE_GRADE).Should().BeLessThan(defence);
+
+        // 23 % a blow at the last level
+        for (var i = 0; i < 100 && !dog.IsBleeding; i++) await UseAsync(ESkill.SHRED);
+        dog.IsBleeding.Should().BeTrue();
+        await server.OnTheTickAsync(() =>
+        {
+            dog.StartDamageOverTime(EDamageType.POISON, player, 1, 10, TimeSpan.FromSeconds(3)).Should().BeFalse("never both");
+            dog.Health = 1;
+        });
+        await server.WaitOnTheTickAsync(() => dog.Dead, "the bleeding kills it", ct);
+
+        // on a player: from a monster here, since nothing else may hurt him without a duel
+        var biter = server.SpawnMonster(TestServer.WildDog, player.PositionX + 2000, player.PositionY);
+        await server.OnTheTickAsync(() =>
+        {
+            player.Health = 10;
+            player.StartBleeding(biter, 1000, 10, TimeSpan.FromSeconds(3)).Should().BeTrue();
+        });
+        await server.WaitOnTheTickAsync(() => player.Health == 1, "bitten down to 1", ct);
+        await server.OnTheTickAsync(() => player.Dead.Should().BeFalse());
+    }
+
+    /// <summary>The crimson soul ends whole when the SP runs out; the indigo one reaches the party</summary>
+    [Fact]
+    public async Task HisSouls_OneForHimselfOneForTheParty_Async()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("lobo4", "Lobo4", ct, EPlayerClassGendered.LYCAN_MALE);
+        await using var _b = bot;
+        var (friend, _) = await server.EnterGameAsync("amigo4", "Amigo4", ct, EPlayerClassGendered.WARRIOR_MALE);
+        await using var _f = friend;
+        var player = (PlayerEntity)server.Player("Lobo4");
+        var warrior = (PlayerEntity)server.Player("Amigo4");
+
+        await bot.SendAsync(new PartyInviteRequest { Vid = warrior.Vid }, ct);
+        await friend.WaitForAsync<PartyInvite>(x => x.LeaderVid == player.Vid, HeadlessClient.DefaultTimeout, ct);
+        await friend.SendAsync(new PartyInviteAnswer { LeaderVid = player.Vid, Accept = 1 }, ct);
+        await server.WaitOnTheTickAsync(() => warrior.Party is not null && warrior.Party.Id == player.Party?.Id, "the party", ct);
+
+        uint attack = 0, speed = 0, theirs = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.CRIMSON_WOLF_SOUL, ESkillLevel.PERFECT_MASTER_P);
+            player.Skills.SetLevel(ESkill.INDIGO_WOLF_SOUL, ESkillLevel.PERFECT_MASTER_P);
+            (attack, speed) = (player.GetPoint(EPoint.ATTACK_GRADE), player.GetPoint(EPoint.ATTACK_SPEED));
+            theirs = warrior.GetPoint(EPoint.ATTACK_SPEED);
+            // the SP of a new character is under the price of the two souls at their last level
+            player.Mana = 10_000;
+        });
+
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.INDIGO_WOLF_SOUL }, ct);
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.CRIMSON_WOLF_SOUL }, ct);
+        await bot.SyncAsync(ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.GetPoint(EPoint.ATTACK_SPEED).Should().Be(speed + 25);
+            warrior.GetPoint(EPoint.ATTACK_SPEED).Should().Be(theirs + 25, "he is in the party");
+            warrior.HasAffect((uint)ESkill.CRIMSON_WOLF_SOUL).Should().BeFalse("that one is his own");
+            player.GetPoint(EPoint.ATTACK_GRADE).Should().BeGreaterThan(attack);
+            player.HasAffect((uint)ESkill.CRIMSON_WOLF_SOUL).Should().BeTrue();
+            player.Mana = 0;
+        });
+        await server.WaitOnTheTickAsync(() => !player.HasAffect((uint)ESkill.CRIMSON_WOLF_SOUL), "no SP, no soul", ct);
+
+        // the claw of another, or anything that cuts the defence, cuts a player's too
+        await server.OnTheTickAsync(() =>
+        {
+            var defence = warrior.GetPoint(EPoint.DEFENCE_GRADE);
+            warrior.CutDefence(1, TimeSpan.FromSeconds(10));
+            warrior.GetPoint(EPoint.DEFENCE_GRADE).Should().Be(defence - 1);
         });
     }
 }

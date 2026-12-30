@@ -839,6 +839,30 @@ On, it is made from level 1 in all three kingdoms (our choice: no public source 
 
 The points are the entry `job:4`. A `job` list of four is completed with the built-in one, whether the option is on or off.
 
+### The Lycan's skills
+
+With the option on, the server adds six rows to the skill table (no client table has them); a row of `skilltable.txt` with the same number takes the place of the built-in one.
+He has one path, Instinct, chosen at level 5 with the Old Woman of the first quests (our choice; the second path is refused, also to `/skillgroup`). A character that
+exists keeps what he learned with the option off, and cannot use it. K is the skill's power, the same table as every class; AW the attack value; SP is paid at each use.
+
+| Number | Skill | Damage or effect | SP (1, M1, G1, P) | Wait | Targets |
+|---|---|---|---|---|---|
+| 170 | Shred | 1.1 AW + (0.3 AW + 1.5 STR) K, +20 % critical, bleeding | 45, 90, 122, 165 | 12 | 5 |
+| 171 | Wolf's Breath | 2 AW + (AW + 3 DEX + 5 STR + VIT) K, faint | 46, 100, 138, 190 | 20 | 10 |
+| 172 | Wolf's Claw | 3 AW + (0.8 AW + 6 STR + 2 DEX + VIT) K, +20 % critical, defence -1 to -37 and speed -1 to -12 | 45, 90, 122, 165 | 12 | 5 |
+| 173 | Wolf Pounce | AW + (1.6 AW + 200 + 7 DEX + 7 STR) K | 45, 90, 122, 165 | 12 | 5 |
+| 174 | Crimson Wolf Soul (himself) | attack +7 + (4 INT + 13) K, piercing 1 + 0.4 INT K 0.24 %; 45 + 60 K seconds, and SP each second (3, 13, 20, 30); ends without SP | 32, 140, 216, 320 | 2 | |
+| 175 | Indigo Wolf Soul (himself and the party members in reach) | attack speed +20 K %, arrows miss 1 + 10 K %; 200 seconds | 91, 190, 260, 355 | 300 | |
+
+Bleeding bites like poison, ten times 5 % of the maximum HP every `Skills:StatusIntervalSeconds`; it stops natural recovery, kills a monster but never a player,
+never runs together with poison, takes once on a monster and not on one more than 7 levels above. The cure of bad states ends it, the antidote does not (our choice).
+
+Sources: the skill pages of https://de-wiki.metin2.gameforge.com (Zerreißen, Atem_des_Wolfes, Wolfsklaue, Wolfssprung, Purpurwolfseele, Indigowolfseele) and its page of states.
+**Our choice** (no public source): the numbers 170 to 175; the reach (3, 5, 3 and 8 metres); the waits read as seconds; a wait of 2 for the crimson soul at its first
+level; the chance to bleed (5 + 15 K %) and to faint (5 + 10 K %) and the 2 seconds of the faint; the claw's effects landing on every hit for 10 seconds; the bleeding
+drawn as poison (the client has no mark for it). The shield penetration the page gives the indigo soul from G2 has no number and is not there. No claw is asked for
+yet: claws and the Lycan's armour come later.
+
 ## Movements
 
 Section: `Movements`

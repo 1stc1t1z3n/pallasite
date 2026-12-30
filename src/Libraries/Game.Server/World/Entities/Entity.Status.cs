@@ -46,7 +46,9 @@ public abstract partial class Entity
     /// <summary>A monster is poisoned once in its life; a player as often as it is hit</summary>
     internal bool PoisonedBefore { get; private set; }
 
-    private DamageOverTime _poison, _fire;
+    private DamageOverTime _poison, _fire, _bleed;
+    private int _defenceCut;
+    private TimeSpan _defenceCutLeft;
     private ulong _shownFlags;
     private TimeSpan _stunLeft, _slowLeft;
     private int _slowedBy;
@@ -61,6 +63,15 @@ public abstract partial class Entity
 
     internal bool IsBurning => _fire.Left > 0;
 
+    /// <summary>Bleeding (the Lycan's): bites like poison that can kill a monster, never together with poison, and no natural recovery</summary>
+    internal bool IsBleeding => _bleed.Left > 0;
+
+    /// <summary>A monster bleeds once in its life</summary>
+    internal bool BledBefore { get; private set; }
+
+    /// <summary>Points of defence cut from it now</summary>
+    private protected int DefenceCut => _defenceCut;
+
     internal bool IsSlowed => _slowLeft > TimeSpan.Zero;
 
     /// <summary>How long the slow on it has left</summary>
@@ -72,9 +83,9 @@ public abstract partial class Entity
     /// <summary>On the list of the map's entities with a status (kept by <see cref="Map"/>)</summary>
     internal bool StatusListed { get; set; }
 
-    /// <summary>The affect flags the clients draw for what is on it: poison, fire, stun, slow</summary>
+    /// <summary>The affect flags the clients draw for what is on it: poison (also the bleeding, which has no mark of its own), fire, stun, slow</summary>
     internal ulong StatusFlags =>
-        (_poison.Left > 0 ? (ulong)EAffectFlags.POISON : 0) | (_fire.Left > 0 ? (ulong)EAffectFlags.FIRE : 0) |
+        (_poison.Left > 0 || _bleed.Left > 0 ? (ulong)EAffectFlags.POISON : 0) | (_fire.Left > 0 ? (ulong)EAffectFlags.FIRE : 0) |
         (_stunLeft > TimeSpan.Zero ? (ulong)EAffectFlags.STUN : 0) | (_slowLeft > TimeSpan.Zero ? (ulong)EAffectFlags.SLOW : 0);
 
     /// <summary>True for a monster: it has no affects, so its status shows as flags told to the ones in view (a player's is an affect)</summary>
@@ -101,7 +112,7 @@ public abstract partial class Entity
         (Map as Pallasite.Game.World.Map)?.WatchStatus(this);
     }
 
-    private bool HasStatus => _poison.Left > 0 || _fire.Left > 0 || _stunLeft > TimeSpan.Zero ||
+    private bool HasStatus => _bleed.Left > 0 || _defenceCutLeft > TimeSpan.Zero || _poison.Left > 0 || _fire.Left > 0 || _stunLeft > TimeSpan.Zero ||
                               _slowLeft > TimeSpan.Zero;
 
     /// <summary>
@@ -113,16 +124,43 @@ public abstract partial class Entity
     {
         ArgumentNullException.ThrowIfNull(source);
         if (type is not (EDamageType.POISON or EDamageType.FIRE)) throw new ArgumentOutOfRangeException(nameof(type));
-        ref var dot = ref (type == EDamageType.POISON ? ref _poison : ref _fire);
+        if (type == EDamageType.POISON && IsBleeding) return false;
+        if (!Start(ref (type == EDamageType.POISON ? ref _poison : ref _fire), source, amount, ticks, interval)) return false;
+        if (type == EDamageType.POISON && this is not PlayerEntity) PoisonedBefore = true;
+        OnStatusStarted(type, Seconds(ticks, interval));
+        ShowStatus();
+        return true;
+    }
+
+    /// <summary>Starts the bleeding, bites as of poison; false while it bleeds or is poisoned</summary>
+    internal bool StartBleeding(IEntity source, int amount, int ticks, TimeSpan interval)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (IsPoisoned || !Start(ref _bleed, source, amount, ticks, interval)) return false;
+        if (this is not PlayerEntity) BledBefore = true;
+        OnStatusStarted(EDamageType.POISON, Seconds(ticks, interval), bleed: true);
+        ShowStatus();
+        return true;
+    }
+
+    /// <summary>Takes points of defence off for a time; a new cut replaces the one before</summary>
+    internal void CutDefence(int points, TimeSpan time)
+    {
+        if (Dead) return;
+        (_defenceCut, _defenceCutLeft) = (points, time);
+        StatusStarted();
+    }
+
+    private static int Seconds(int ticks, TimeSpan interval) => (int)Math.Ceiling((ticks - 1) * interval.TotalSeconds) + 1;
+
+    private bool Start(ref DamageOverTime dot, IEntity source, int amount, int ticks, TimeSpan interval)
+    {
         if (dot.Left > 0 || ticks <= 0 || Dead) return false;
 
         StatusStarted();
         var giver = source is PlayerEntity player && player != this ? player.Player.Id : (uint?)null;
         dot = new DamageOverTime { Left = ticks, Amount = amount, Wait = TimeSpan.Zero, Interval = interval, Source = giver is null ? source : null, Giver = giver };
         if (giver is not null) (dot.Allowed, dot.Refused) = AskAtTheGift((PlayerEntity)source);
-        if (type == EDamageType.POISON && this is not PlayerEntity) PoisonedBefore = true;
-        OnStatusStarted(type, (int)Math.Ceiling((ticks - 1) * interval.TotalSeconds) + 1);
-        ShowStatus();
         return true;
     }
 
@@ -182,7 +220,7 @@ public abstract partial class Entity
 
     /// <summary>For the players: the client shows the status as an affect</summary>
     private protected virtual void OnStatusStarted(EDamageType? dot, int seconds, bool stun = false, bool slow = false,
-        int slowPercent = 0)
+        int slowPercent = 0, bool bleed = false)
     {
     }
 
@@ -199,6 +237,9 @@ public abstract partial class Entity
         if ((IsPoisoned || IsBurning) && this is PlayerEntity { ReviveProtected: true, InWar: true }) RemoveBadStatus();
         Tick(ref _poison, EDamageType.POISON, ctx.Delta);
         Tick(ref _fire, EDamageType.FIRE, ctx.Delta);
+        // on a player it never kills; on a monster it does
+        Tick(ref _bleed, EDamageType.POISON, ctx.Delta, kills: this is not PlayerEntity);
+        if (_defenceCutLeft > TimeSpan.Zero && (_defenceCutLeft -= ctx.Delta) <= TimeSpan.Zero) _defenceCut = 0;
 
         if (_stunLeft > TimeSpan.Zero) _stunLeft -= ctx.Delta;
         if (_slowLeft > TimeSpan.Zero && (_slowLeft -= ctx.Delta) <= TimeSpan.Zero) EndSlow();
@@ -206,7 +247,7 @@ public abstract partial class Entity
         ShowStatus();
     }
 
-    private void Tick(ref DamageOverTime dot, EDamageType type, TimeSpan delta)
+    private void Tick(ref DamageOverTime dot, EDamageType type, TimeSpan delta, bool kills = false)
     {
         if (dot.Left <= 0) return;
 
@@ -229,7 +270,7 @@ public abstract partial class Entity
             dot.Left--;
             if (dot.Left == 0) (dot.Source, dot.Giver) = (null, null);
             // poison never kills: its last blow leaves 1 life (burning does kill)
-            var amount = type == EDamageType.POISON ? (int)Math.Min(dot.Amount, Math.Max(0, Health - 1)) : dot.Amount;
+            var amount = type == EDamageType.POISON && !kills ? (int)Math.Min(dot.Amount, Math.Max(0, Health - 1)) : dot.Amount;
             if (dot.Refused || amount <= 0 && type == EDamageType.POISON) continue;
             BitingAsGiven = dot.Allowed && source is PlayerEntity && source.Map != Map;
             Damage(source, type, amount);
@@ -268,6 +309,8 @@ public abstract partial class Entity
     {
         _poison = default;
         _fire = default;
+        _bleed = default;
+        (_defenceCut, _defenceCutLeft) = (0, TimeSpan.Zero);
         _stunLeft = TimeSpan.Zero;
         if (IsSlowed) EndSlow();
         StatusActive = HasStatus;
@@ -297,6 +340,8 @@ public abstract partial class Entity
     {
         _poison = default;
         _fire = default;
+        _bleed = default;
+        (_defenceCut, _defenceCutLeft) = (0, TimeSpan.Zero);
         _stunLeft = TimeSpan.Zero;
         if (IsSlowed) EndSlow();
         StatusActive = false;

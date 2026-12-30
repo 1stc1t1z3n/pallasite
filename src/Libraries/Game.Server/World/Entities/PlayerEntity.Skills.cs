@@ -161,6 +161,9 @@ public partial class PlayerEntity
     /// <summary>The arrows one hit of a skill is shared by (1: a hit of its own): a piercing arrow adds the victim's defence over them. Tick only</summary>
     internal int HitShares { get; set; } = 1;
 
+    /// <summary>Critical chance the skill that is hitting now adds, in points of percent</summary>
+    internal int HitCritical { get; set; }
+
     /// <summary>One arrow spent by a bow skill</summary>
     internal void SpendArrow(ItemInstance arrows) => UseArrow(arrows);
 

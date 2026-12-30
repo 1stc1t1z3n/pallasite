@@ -41,6 +41,12 @@ public class SkillGroupCommand : ICommandHandler<SkillGroupCommandOptions>
         }
 
         player.Skills.SetSkillGroup(group);
+        if (player.Player.SkillGroup != group) // a path his class does not have (the Lycan has one)
+        {
+            player.SendText(Texts.Commands.SkillGroupNotOffered);
+            return Task.CompletedTask;
+        }
+
         self.ForgetSkillPathOffer();
         player.SendText(Texts.Commands.SkillGroupDone);
 

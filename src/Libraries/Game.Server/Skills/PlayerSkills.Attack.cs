@@ -558,6 +558,7 @@ public partial class PlayerSkills
 
         int dealt;
         player.HitShares = shares; // a piercing arrow adds its share of the defence only
+        player.HitCritical = proto.Id is ESkill.SHRED or ESkill.WOLF_CLAW ? LycanSkills.Critical : 0;
         try
         {
             dealt = victim.Damage(player, type, damage);
@@ -565,6 +566,7 @@ public partial class PlayerSkills
         finally
         {
             player.HitShares = 1;
+            player.HitCritical = 0;
         }
 
         if (dealt < 0) return true; // refused (a zone, a duel): the hit was spent
@@ -575,6 +577,7 @@ public partial class PlayerSkills
         {
             cast.EffectsRolled = true;
             Afflict(cast, program, variables, victim, main);
+            AfflictOfTheWolf(cast, victim);
         }
         if (proto.Id == ESkill.LIGHTNING_CLAW && cast.Chain < cast.ChainMax) ChainFrom(cast, victim);
         return true;
@@ -728,6 +731,25 @@ public partial class PlayerSkills
         {
             victim.StartStun(TimeSpan.FromSeconds(options.CrushStunSeconds));
         }
+    }
+
+    /// <summary>What the Lycan's skills leave besides the table's: the bleeding of Shred, the claw's cut of the defence and the slow</summary>
+    private void AfflictOfTheWolf(SkillCast cast, Entity victim)
+    {
+        if (victim.Dead) return;
+        if (cast.Proto.Id == ESkill.WOLF_CLAW)
+        {
+            var (defence, speed) = LycanSkills.Claw(cast.K);
+            victim.CutDefence(defence, LycanSkills.ClawTime);
+            if (!victim.IsImmune(Entity.ImmuneSlow)) victim.StartSlow(LycanSkills.ClawTime, speed);
+            return;
+        }
+
+        if (cast.Proto.Id != ESkill.SHRED || _player.Random.Next(1, 101) > LycanSkills.BleedChance(cast.K)) return;
+        if (victim is MonsterEntity && (victim.BledBefore ||
+                                        victim.GetPoint(EPoint.LEVEL) > _player.GetPoint(EPoint.LEVEL) + LycanSkills.BleedLevelsAbove)) return;
+        victim.StartBleeding(_player, SkillDamage.PoisonPerTick(victim.GetPoint(EPoint.MAX_HP), LycanSkills.BleedPerMille), LycanSkills.BleedTicks,
+            TimeSpan.FromSeconds(_skillsOptions.StatusIntervalSeconds));
     }
 
     /// <summary>

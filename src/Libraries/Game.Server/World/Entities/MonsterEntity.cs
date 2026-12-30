@@ -492,6 +492,7 @@ public sealed partial class MonsterEntity : Entity
         }
 
         if (Proto.RegenPercentage == 0 || Proto.RegenDelay == 0 || (IsStone && !_regenStones)) return false;
+        if (IsBleeding) return true; // no natural recovery while it bleeds
         if (_fought)
         {
             (_fought, _quietSince, _lastRegen) = (false, ctx.Timestamp, null);
@@ -813,7 +814,7 @@ public sealed partial class MonsterEntity : Entity
                 return (uint)(Proto.Level * 2 + Proto.St * 2);
             case EPoint.MAGIC_DEFENCE_GRADE:
             case EPoint.DEFENCE_GRADE:
-                return (uint)(Proto.Level + Proto.Ht + Proto.Defence);
+                return (uint)Math.Max(0, Proto.Level + Proto.Ht + Proto.Defence - DefenceCut);
             case EPoint.DEFENCE_BONUS:
             // S2-37: every normal hit reads them of its victim; the monster data has neither
             case EPoint.BLOCK:

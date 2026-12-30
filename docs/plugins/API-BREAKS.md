@@ -34,6 +34,8 @@ Breaking once a realm sets `Game:Lycan:Enabled` (off by default), and for charac
 - a switch over the four classes, which now meets a fifth value;
 - `(anti & AntiFlagClass) == AntiFlagClass` as "this class cannot use it": with 0 it is true for every item.
 
+His skills add `ESkillCategoryType.LYCAN_SKILLS` (6) and six values of `ESkill` (170 to 175): a switch over either meets them.
+
 ## Poison and fire with no giver
 
 `IEntity.Damage` and both `IBehaviour.TookDamage` take `IEntity?` as the attacker: it is null for a tick of poison or
