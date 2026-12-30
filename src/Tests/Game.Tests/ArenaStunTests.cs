@@ -1,3 +1,4 @@
+using Pallasite.API.Game.Types.Combat;
 using AwesomeAssertions;
 using Pallasite.Game.Matches;
 using Pallasite.Game.World.Entities;
@@ -67,6 +68,29 @@ public sealed class ArenaStunTests
         player.StandForRound(player.PositionX, player.PositionY);
 
         StunOnce(player).Should().Be(Stun);
+    }
+
+    [Theory]
+    [InlineData(EDamageType.POISON)]
+    [InlineData(EDamageType.FIRE)]
+    public void ANewRound_EndsThePoisonAndTheFireThatRun(EDamageType type)
+    {
+        using var world = new TickWorld(mobs: 0, players: 2, firstPlayerId: 1000);
+        var (player, opponent) = (world.Players[0], world.Players[1]);
+        world.Get<MatchRegistry>().Add(new Match(1, [player.Player.Id], [opponent.Player.Id]) { State = MatchState.Round }).Should().BeTrue();
+        player.AddAffect(300, Pallasite.API.Game.Types.Items.EApplyType.MAX_HP, 100_000, 0, 0, 0); // the fixture gives no life
+        player.Health = 1000;
+        player.StartDamageOverTime(type, opponent, 5, 60, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        var whole = player.Health;
+        world.Tick(1000d);
+        player.Health.Should().BeLessThan(whole, "it bites");
+
+        player.StandForRound(player.PositionX, player.PositionY);
+        var health = player.Health;
+        world.Tick(1000d); // one second: the fixture heals on the third
+
+        player.Health.Should().Be(health, "no more bites");
+        player.HasBadStatus.Should().BeFalse();
     }
 
     [Fact]
