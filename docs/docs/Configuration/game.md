@@ -878,7 +878,7 @@ never runs together with poison, takes once on a monster and not on one more tha
 Sources: the skill pages of https://de-wiki.metin2.gameforge.com (Zerreißen, Atem_des_Wolfes, Wolfsklaue, Wolfssprung, Purpurwolfseele, Indigowolfseele) and its page of states.
 **Our choice** (no public source): the rate of the bleeding on monsters; the numbers 170 to 175; the reach (3, 5, 3 and 8 metres); the waits read as seconds; a wait of 2 for the crimson soul at its first
 level; the chance to bleed (5 + 15 K %) and to faint (5 + 10 K %) and the 2 seconds of the faint; the claw's effects landing on every hit for 10 seconds; the bleeding
-drawn as poison (the client has no mark for it); the jump of Wolf Pounce: for 2 seconds after a cast on a victim in reach the movement check takes a way towards that victim, not past it, of up to the skill's reach, also with
+drawn as poison (the client has no mark for it); the jump of Wolf Pounce: for 2 seconds after a cast on a victim in reach the movement check takes a way towards that victim, not past it, no longer than the way to it at the cast (and 25 units) nor than the skill's reach, also with
 nothing saved of the walking budget, never on top of it. The shield penetration the page gives the indigo soul from G2 has no number and is not there. Each of the six skills asks for a claw in the hand.
 
 ### The Lycan's claws, armour and bonuses

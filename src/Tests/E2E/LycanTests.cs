@@ -357,6 +357,43 @@ public sealed class LycanTests
         await bot.SyncAsync(TestContext.Current.CancellationToken);
     }
 
+    /// <summary>A victim near by gives a short jump: what is left of the skill's reach cannot be spent later, not even towards it</summary>
+    [Fact]
+    public async Task ThePounce_AtANearVictim_GivesNoMoreThanTheWayToItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("lobo8", "Lobo8", ct, EPlayerClassGendered.LYCAN_MALE);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Lobo8");
+        await WearAsync(server, bot, player, TestServer.LycanClaw);
+        var (x, y, drain) = (0, 0, 0);
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.WOLF_POUNCE, ESkillLevel.PERFECT_MASTER_P);
+            (player.Mana, player.NoSkillWaits) = (10_000, true);
+            (x, y, drain) = (player.PositionX, player.PositionY, (int)(player.FootSpeed * 3000) + 200);
+        });
+        var dog = server.SpawnMonster(TestServer.WildDog, x + 100, y);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        async Task<int> MoveToAsync(int to)
+        {
+            await bot.SendAsync(new CharacterMove { MovementType = CharacterMovementType.ATTACK, PositionX = to, PositionY = y }, ct);
+            await bot.SyncAsync(ct);
+            var at = 0;
+            await server.OnTheTickAsync(() => at = player.PositionX);
+            return at;
+        }
+
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.WOLF_POUNCE, TargetVid = (int)dog.Vid }, ct);
+        (await MoveToAsync(x - drain)).Should().Be(x - drain, "away from the victim, with the three seconds saved");
+        (await MoveToAsync(x - drain + 700)).Should().Be(x - drain, "the way to it was short: no 800 left over");
+    }
+
     /// <summary>The crimson soul ends whole when the SP runs out; the indigo one reaches the party</summary>
     [Fact]
     public async Task HisSouls_OneForHimselfOneForTheParty_Async()

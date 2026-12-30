@@ -2677,8 +2677,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// Puts the character back at a position and shows it again there to itself and to the players around, like
     /// the original does (a client ignores move packets about its own character)
     /// </summary>
-    /// <summary>A skill of his that jumps to a victim was used and paid for: the movement check takes its reach (see <see cref="MovementValidator.Leap"/>)</summary>
-    internal void AllowLeap(IEntity to, int units) => _movement.Leap(to.PositionX, to.PositionY, units, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+    /// <summary>
+    /// A skill of his that jumps to a victim was used and paid for: the movement check takes the way to the victim as it is now (and rounding), no more
+    /// than the skill's reach (see <see cref="MovementValidator.Leap"/>)
+    /// </summary>
+    internal void AllowLeap(IEntity to, int reach) => _movement.Leap(to.PositionX, to.PositionY,
+        Math.Min(reach, DistanceTo(to) + MovementValidator.LeapRounding), Connection.Server.Clock.Elapsed.TotalMilliseconds);
 
     private void PutBack(int x, int y)
     {
