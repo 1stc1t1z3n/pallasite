@@ -206,6 +206,24 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarStartSeconds));
     }
 
+    [Fact]
+    public async Task AWarAnotherCoreEnded_WhoseMessageNeverCame_IsToldWithItsResultAsync()
+    {
+        await StartWarAsync();
+        var row = (await RowsAsync()).Single();
+        // as another core would, with nothing announced
+        var store = new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>());
+        await store.EndAsync(row.Id, 30, 10, 5, 1, 0, _time.GetUtcNow().UtcDateTime, TimeSpan.FromHours(12), outcome: 1,
+            token: TestContext.Current.CancellationToken);
+
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
+
+        _ben.Chat.Should().ContainSingle(c => c.StartsWith("Your guild won the war against Bravo: 30 to 10."));
+        _dora.Chat.Should().ContainSingle(c => c.StartsWith("Your guild lost the war against Alpha: 10 to 30."));
+        _ben.States.Should().Contain(s => s.Phase == GuildWarPhase.End);
+        _wars.IsAtWar(_alpha).Should().BeFalse();
+    }
+
     // ---- declaring
 
     [Fact]

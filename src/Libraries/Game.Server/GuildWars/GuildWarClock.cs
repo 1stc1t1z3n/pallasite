@@ -107,7 +107,7 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
     {
         if (await book.Store.TouchHostAsync(war.Id, book.Now, book.Stop)) return;
         // it runs no more: others ended it while this process could not be heard
-        if ((await book.Store.StateAsync(war.Id, book.Stop))?.Status != GuildWarStatus.OnWar) score.ApplyEnded(war, book.Of(MessageKind.Ended, war));
+        await score.FollowRowAsync(war);
     }
 
     // looked at each second, so a side that goes empty is told at once
@@ -220,7 +220,7 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         }
 
         // another core started it, or it is gone (staff delete): read the state
-        await FollowRowAsync(war);
+        await score.FollowRowAsync(war);
     }
 
     private async Task GiveUpAsync(War war)
@@ -228,24 +228,11 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         // only a row that still waits: one that started at the last moment is followed, not dropped
         if (!await book.Store.DropWaitingAsync(war.Id, book.Now, book.Stop))
         {
-            await FollowRowAsync(war);
+            await score.FollowRowAsync(war);
             return;
         }
 
         book.ApplyDropped(war, Texts.War.Cancelled, true);
         await book.AnnounceAsync(book.Of(MessageKind.Cancelled, war));
-    }
-
-    private async Task FollowRowAsync(War war)
-    {
-        switch ((await book.Store.StateAsync(war.Id, book.Stop))?.Status)
-        {
-            case GuildWarStatus.OnWar:
-                book.ApplyStarted(war);
-                break;
-            case null or GuildWarStatus.Dropped:
-                book.Remove(war);
-                break;
-        }
     }
 }

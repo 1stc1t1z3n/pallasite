@@ -89,16 +89,36 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
             lostBefore is null ? war.Outcome : 0, lostBefore, book.Stop);
         if (end is null)
         {
-            if (lostBefore is not null) return; // the map's process is there, or the war is over already
-
-            // another core ended it and its message is on the way; if it never comes, this core lets the war go quietly
-            if (++war.EndMisses >= 5 && book.Remove(war)) book.PublishRunning();
+            await FollowRowAsync(war); // the map's process is there, or another core ended it: its message may never come
             return;
         }
 
         var message = book.Of(MessageKind.Ended, war, m => (m.Winner, m.WinnerPoints, m.LoserPoints) = (end.Winner ?? 0, end.WinnerPoints, end.LoserPoints));
         ApplyEnded(war, message);
         await book.AnnounceAsync(message);
+    }
+
+    /// <summary>Does here what the row says another core did to the war, and tells it: a message that did not come changes nothing</summary>
+    public async Task FollowRowAsync(War war)
+    {
+        var row = await book.Store.StateAsync(war.Id, book.Stop);
+        switch (row?.Status)
+        {
+            case GuildWarStatus.OnWar:
+                book.ApplyStarted(war);
+                break;
+            case GuildWarStatus.Ended:
+                var (_, scoreA, scoreB, winner, winnerPoints, loserPoints) = row.Value;
+                ApplyEnded(war, book.Of(MessageKind.Ended, war,
+                    m => (m.ScoreA, m.ScoreB, m.Winner, m.WinnerPoints, m.LoserPoints) = (scoreA, scoreB, winner, winnerPoints, loserPoints)));
+                break;
+            case GuildWarStatus.Dropped:
+                book.ApplyDropped(war, Texts.War.Cancelled, true);
+                break;
+            case null:
+                book.Remove(war);
+                break;
+        }
     }
 
     public void ApplyEnded(War war, Message end)
