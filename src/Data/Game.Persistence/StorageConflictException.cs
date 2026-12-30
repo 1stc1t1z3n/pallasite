@@ -13,6 +13,9 @@ public sealed class StorageConflictException : InvalidOperationException
     /// </summary>
     public bool Market { get; init; }
 
+    /// <summary>The conflict was a name mark the character has already: nothing of the player's own items is in doubt, memory goes back</summary>
+    public bool NameMark { get; init; }
+
     public StorageConflictException() : base("The storage or the bag changed since it was read: the move was refused")
     {
     }

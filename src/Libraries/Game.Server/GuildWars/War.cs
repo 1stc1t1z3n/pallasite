@@ -35,6 +35,9 @@ internal sealed class War(StoredWar stored)
     /// <summary>The copy of the war's map, on the process that serves the map (null for a field war)</summary>
     public World.Map? Copy { get; set; }
 
+    /// <summary>The members on this channel were told on which one the grounds are</summary>
+    public bool ToldWhere { get; set; }
+
     /// <summary>A war on a map that was waiting or running when this process read it: its copy is gone with the process that had it</summary>
     public bool Orphan { get; init; }
 

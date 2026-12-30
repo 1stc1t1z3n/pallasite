@@ -1880,7 +1880,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
         uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null,
         SpiritFill? Fill = null, PairChange? Pair = null, LandClaim? Land = null, GuildDonation? Donation = null,
-        GuildBuildingClaim? Building = null, GuildMoney? Money = null, GuildBuildingChange? Rebuilt = null);
+        GuildBuildingClaim? Building = null, GuildMoney? Money = null, GuildBuildingChange? Rebuilt = null, bool NameMark = false);
 
     /// <summary>The plot a guild takes (<see cref="ClaimGuildLand"/>)</summary>
     private sealed record LandClaim(uint PlotId, uint GuildId, DateTime Now);

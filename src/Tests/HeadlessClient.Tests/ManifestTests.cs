@@ -177,6 +177,64 @@ public sealed class ManifestTests : IDisposable
     }
 
     [Fact]
+    public void TheChannelsOfARealm_AreRead_AndARealmOfOneWritesNone()
+    {
+        var realm = Make().Realms[0];
+        ManifestError With(params ManifestChannel[] channels) => Open(ManifestSigning.Serialize(Make(realms: [realm with { Channels = channels }])));
+        With(new(1, "CH1", "h:1"), new(2, "CH2", "h:2")).Should().Be(ManifestError.None);
+        With().Should().Be(ManifestError.BadRealm);
+        With(new(1, "CH1", "h:1"), new(1, "CH2", "h:2")).Should().Be(ManifestError.BadRealm);
+        With(new ManifestChannel(100, "CH1", "h:1")).Should().Be(ManifestError.BadRealm);
+        With(new ManifestChannel(1, "", "h:1")).Should().Be(ManifestError.BadRealm);
+        With(new ManifestChannel(1, "a\nb", "h:1")).Should().Be(ManifestError.BadRealm);
+        With(new ManifestChannel(1, "CH1", "h")).Should().Be(ManifestError.BadRealm);
+        Encoding.UTF8.GetString(ManifestSigning.Serialize(Make())).Should().NotContain("channels", "a reader made before channels still takes it");
+    }
+
+    [Fact]
+    public void TheTool_WritesTheChannelsOfTheServersList_InTheRealm()
+    {
+        var dir = Directory.CreateTempSubdirectory("channels").FullName;
+        try
+        {
+            string P(string n) => Path.Combine(dir, n);
+            int Run(string settings, string realm = "r")
+            {
+                File.WriteAllText(P("appsettings.json"), settings);
+                return Program.Run(["channels", P("realms.json"), "--realm", realm, "--settings", P("appsettings.json")], new StringWriter(), new StringWriter());
+            }
+
+            ManifestRealm Written() => System.Text.Json.JsonSerializer.Deserialize<List<ManifestRealm>>(File.ReadAllText(P("realms.json")), Web)![0];
+            File.WriteAllText(P("realms.json"), System.Text.Json.JsonSerializer.Serialize(Make().Realms, Web));
+
+            Run("""
+                { // the file of the game servers
+                  "Hosting": { "Port": 13001 },
+                  "Game": { "Channels": [
+                    { "Id": 1, "Name": "CH1", "Host": "play.example.com", "Port": 13001, "MaxPlayers": 300 },
+                    { "id": 2, "name": "CH2", "host": "play.example.com", "port": 13002 },
+                  ] }
+                }
+                """).Should().Be(0);
+            Written().Channels.Should().Equal(new ManifestChannel(1, "CH1", "play.example.com:13001"), new ManifestChannel(2, "CH2", "play.example.com:13002"));
+            Written().Game.Address.Should().Be("play.example.com:13001");
+            Written().Game.Keys.Should().Equal(Make().Realms[0].Game.Keys);
+            Open(ManifestSigning.Serialize(Make(realms: [Written()]))).Should().Be(ManifestError.None);
+
+            Run("""{ "Game": { "Channels": [ { "Id": 1, "Name": "CH1", "Port": 13001 }, { "Id": 2, "Name": "CH2", "Host": "h", "Port": 1 } ] } }""").Should().Be(2, "no host");
+            Run("""{ "Game": { "Channels": [ { "Id": 1, "Name": "a", "Host": "h", "Port": 1 }, { "Id": 1, "Name": "b", "Host": "h", "Port": 2 } ] } }""").Should().Be(2, "one number twice");
+            Run("{}", "other").Should().Be(2);
+            Written().Channels.Should().HaveCount(2, "a refusal writes nothing");
+            Run("{}").Should().Be(0);
+            Written().Channels.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void DuplicatePropertiesAndOtherCaseNames_AreRefused()
     {
         var text = Encoding.UTF8.GetString(ManifestSigning.Serialize(Make()));

@@ -167,11 +167,14 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 
         // the periods of the configuration begin and end by themselves from here on; a drop of an unknown item stops the start
         Scope.ServiceProvider.GetService<Periods.EventPeriods>()?.Start(_world,
-            Scope.ServiceProvider.GetRequiredService<Pallasite.API.Features.IGameTimers>(), Scope.ServiceProvider.GetRequiredService<IItemManager>());
+            Scope.ServiceProvider.GetRequiredService<Pallasite.API.Features.IGameTimers>(), Scope.ServiceProvider.GetRequiredService<IItemManager>(),
+            Scope.ServiceProvider.GetRequiredService<IMonsterManager>());
 
         // Register all default commands
         _commandManager.Register("Pallasite.Game.Commands", Assembly.GetExecutingAssembly());
         _commandManager.Register("Pallasite.Game.Commands.Guild", Assembly.GetExecutingAssembly());
+        if (Scope.ServiceProvider.GetRequiredService<IOptions<GameOptions>>().Value is { ChangeChannelInGame: true, Channels.Count: > 1 })
+            _commandManager.Register(typeof(Channels.ChannelCommand));
 
         // and what the features that are on bring (ADR-008): their mistakes stop the start
         Scope.ServiceProvider.GetService<Features.FeatureHost>()?.Start(_commandManager,

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Management;
@@ -34,6 +35,7 @@ public sealed partial class ManagementCommandService : BackgroundService
     private readonly ILogger<ManagementCommandService> _logger;
     private readonly TimeProvider _time;
     private readonly Channel<Work> _queue;
+    private readonly int[] _channels; // of the list; empty: the realm has none
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource<ManagementCommandReceipt>> _inFlight = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _noticesSeen = new();
     private readonly IReadOnlyList<byte[]> _keys;
@@ -68,6 +70,7 @@ public sealed partial class ManagementCommandService : BackgroundService
 
         _realm = configuration["Management:Realm"] is { Length: > 0 } r ? r : "realm";
         _channel = Channels.ChannelInfo.From(configuration, null).Id; // Hosting:ChannelId, or the old key
+        _channels = [.. (configuration.GetSection("Game:Channels").Get<ChannelEntry[]>() ?? []).Select(c => c.Id)];
         _owner = $"{_realm}:{_channel}"; // stable across restarts: after one, the instance finds its own commands
         _othersAfter = TimeSpan.FromMinutes(int.TryParse(configuration["Management:Commands:RecoverOthersAfterMinutes"], out var after) && after > 0 ? after : 10);
         _maxPerHourPerType = int.TryParse(configuration["Management:Commands:MaxPerHourPerType"], out var perType) && perType > 0 ? perType : 200;
@@ -184,7 +187,7 @@ public sealed partial class ManagementCommandService : BackgroundService
         if (string.IsNullOrWhiteSpace(request.AuthorId) || request.AuthorId.Length > 64 || string.IsNullOrWhiteSpace(request.AuthorName) ||
             request.AuthorName.Length > 64 || request.AuditHash is null || request.AuditHash.Length > 128 || request.Permission.Length > 64)
             return "The author or the audit data are not acceptable.";
-        if (request.Channel is < 1) return "The channel does not exist.";
+        if (request.Channel is < 1 || (request.Channel is { } to && _channels.Length > 0 && !_channels.Contains(to))) return "The channel does not exist.";
         return request.Command switch
         {
             KickCharacterCommand k => Permission(request, k, "character.kick"),

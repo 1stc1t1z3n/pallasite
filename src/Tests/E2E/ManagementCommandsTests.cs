@@ -422,6 +422,26 @@ public sealed class ManagementCommandsTests
     }
 
     [Fact]
+    public async Task ANoticeForAChannelThatIsNotInTheList_IsRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new()
+        {
+            ["Game:Channels:0:Id"] = "1", ["Game:Channels:0:Name"] = "CH1",
+            ["Game:Channels:1:Id"] = "2", ["Game:Channels:1:Name"] = "CH2",
+        });
+        using var http = Http(Command);
+        foreach (var (channel, passes) in new[] { (2, true), (3, false) })
+        {
+            var (body, signature) = Sign(Request(new SendNoticeCommand("Olá"), "notice.send") with { Channel = channel }, _key);
+            using var response = await SendAsync(http, body, signature, ct);
+            var said = await response.Content.ReadAsStringAsync(ct);
+            if (passes) said.Should().Contain("Published to channel 2");
+            else said.Should().Contain("The channel does not exist.");
+        }
+    }
+
+    [Fact]
     public async Task ANoticeForAnotherChannel_SaysItWasPublished_NotThatItWasShownAsync()
     {
         var ct = TestContext.Current.CancellationToken;

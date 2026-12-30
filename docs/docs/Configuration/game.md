@@ -305,6 +305,17 @@ Section: `Game:Chat`
 |`WhisperBurstSeconds`|`int`|`1`|`false`|`1`, `2`|the gap after a whisper that ends its burst, the original's 1 s. Above `0`|
 |`WhisperFloodAction`|`ChatFloodAction`|`Disconnect`|`false`|`Disconnect`, `Drop`|as `FloodAction`, for the whispers: `Disconnect` closes the connection at once, as the original; `Drop` only drops them and counts them on the abuse counter (`DroppedMessagesToKick`)|
 
+### Name change
+
+A character is marked to get a new name by the item below (used from the bag) or by a staff command. A marked character cannot
+enter the game: the client asks the new name at the character screen (packet 106, answered by 107, or by the failure of a
+create), at most 5 attempts a minute. The change ends every friendship of the character; guild and marriage stay.
+
+|Key|Type|Default|Meaning|
+|---|---|---|---|
+|`Game:NameChange:Item`|`uint`|`71055`|The item that marks its user; `0` = none|
+|`Game:NameChange:Days`|`int`|`15`|Days between two changes with the item, and for which the old name stays reserved; 0 to 3650, checked at the start|
+
 ### Friends
 
 Section: `Game:Friends`
@@ -451,10 +462,16 @@ several, each process runs one channel (`Hosting:ChannelId`), and every process 
 |---|---|---|---|---|---|
 |`Id`|`int`||`true`|`1`|1 to 99, not repeated. The client is told this number when it enters the game|
 |`Name`|`string`||`true`|`CH1`|1 to 32 characters; the management status shows it|
-|`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; the release tools write it in the manifest and in the client's list|
+|`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; `pallasite-manifest channels` writes it in the realm list and so in the manifest|
 |`Port`|`int`|`0`|`false`|`13002`|the entry of the channel: where the clients come in. A channel of several cores shares one `Hosting:ChannelId`, and only one listens here; the others start and say so in the log. The server warns, 30 seconds after the start, if no core of the channel has registered a map on this port|
-|`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (used by the next step)|
-|`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy (used by the next step)|
+|`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (the list of `/channel` says so, and only staff may still change to it)|
+|`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy|
+
+`Game:ChangeChannelInGame` (`bool`, default `false`): `/channel` shows the channels and `/channel 2` changes to one without a logout. Off, as in
+the classic game, there is no such command: a player logs out and picks another channel. The rules are in `docs/design/channels.md`.
+
+While the list has more than one channel each process writes `ch<id>:state:<address>`, its number of players, every 2 seconds with a life of
+15 seconds: no key, a closed channel.
 
 Each channel keeps its own keys in the shared cache: `ch<id>:maps:<map>` and the topic `ch<id>:maps`, so two channels on one cache do not
 overwrite each other's maps. Channel 1 also writes and reads the old `maps:<map>` and `maps`, so a process of the version before channels
@@ -694,6 +711,12 @@ Quests may name a period too (see [A quest of a season](../Guides/writing-quests
 |`Game:Periods:Drops:N:Chance`|`decimal`||`true`|`0.5`, `100`|Percent, above 0 and up to 100, before the level difference, `Game:Rates:Item` and the bonuses, which count as for any common drop|
 |`Game:Periods:Drops:N:MinLevel`|`byte`|`1`|`false`|`10`|Lowest level **of the monster**|
 |`Game:Periods:Drops:N:MaxLevel`|`byte`|`255`|`false`|`60`|Highest level of the monster, included|
+|`Game:Periods:People:N:Period`|`string`||`true`|`"christmas"`|The name of a period above. The NPC stands in the world while it is on, also after a restart inside it|
+|`Game:Periods:People:N:Person`|`uint`||`true`|`20355`|The number of an NPC of `mob_proto`|
+|`Game:Periods:People:N:Map`|`string`||`true`|`"metin2_map_a1"`|The map. Every channel that runs it has its own person|
+|`Game:Periods:People:N:X`, `Y`|`int`||`true`|`600`, `500`|The place inside the map, as in its spawn files. When a spawn file already has this NPC within 10 of it, no second one is placed. Entries for one NPC within 10 of each other on one map (two periods that overlap) place him once, and he stays until the last of them ends|
+|`Game:Periods:People:N:Direction`|`int`|`0`|`false`|`1`|As in the spawn files: 1 south, on to 8 south west; 0: any|
+|`Game:Periods:People:N:DaysAfter`|`int`|`0`|`false`|`3`|Days he stays after the end of the period|
 
 ```json
 {

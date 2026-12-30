@@ -40,6 +40,9 @@ internal static class PrizeBook
     /// <summary>He goes up now, or with <c>entry.waitMinutes</c> leaves the copy now: the wait is counted from here. Saved by the state's own event</summary>
     public static bool WentIn(QuestState state, string id, int nowMinutes) => state.TrySetFlag("in." + id, nowMinutes);
 
+    /// <summary>He went up, or left, after <paramref name="minutes"/>: on another channel, while that one was kept for his next login here</summary>
+    public static bool WentAfter(QuestState state, string id, int minutes) => state.GetFlag("in." + id) > minutes;
+
     public static int SeedOf(QuestState state) => state.GetFlag(SeedFlag);
 
     /// <summary>Counts a prize (the state itself moves to <see cref="DueState"/> in the same unit)</summary>

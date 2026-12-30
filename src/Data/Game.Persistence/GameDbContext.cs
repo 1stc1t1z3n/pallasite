@@ -63,6 +63,7 @@ public abstract class GameDbContext : DbContext
     public DbSet<Marriage> Marriages { get; set; } = null!;
     public DbSet<MarriageRefund> MarriageRefunds { get; set; } = null!;
     public DbSet<PendingNameScrub> PendingNameScrubs { get; set; } = null!;
+    public DbSet<PlayerNameChange> PlayerNameChanges { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

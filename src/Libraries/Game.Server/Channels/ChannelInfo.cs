@@ -44,6 +44,12 @@ public sealed class ChannelInfo
     /// <summary>The channels of the realm, as <c>Game:Channels</c> says (empty: one channel, this one)</summary>
     public IReadOnlyList<ChannelEntry> All { get; }
 
+    /// <summary>The channel that holds what the realm has one of (the grounds of a guild war): the first of the list</summary>
+    public ChannelEntry? Host => All.Count > 1 ? All[0] : null;
+
+    /// <summary>This channel is that one, or the only one</summary>
+    public bool IsHost => Host is null || Host.Id == Id;
+
     /// <summary>The list names this channel</summary>
     public bool Listed { get; }
 
@@ -85,7 +91,10 @@ public sealed class ChannelInfo
     public bool IsEntry(int ownPort) => EntryPort is 0 || EntryPort == ownPort;
 
     /// <summary>The cache key where the core of a map registers for this channel</summary>
-    public string MapKey(string map) => $"ch{Id}:maps:{map}";
+    public string MapKey(string map) => MapKey(Id, map);
+
+    /// <summary>The same key of any channel of the realm</summary>
+    internal static string MapKey(int id, string map) => $"ch{id}:maps:{map}";
 
     public string MapKeys => $"ch{Id}:maps:*";
 

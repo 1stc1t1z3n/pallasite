@@ -22,7 +22,7 @@ public static class PaketExtensions
                 Dx = player.Dx,
                 Iq = player.Iq,
                 BodyPart = (ushort)player.BodyPart,
-                NameChange = ENameChangeStatus.DISABLED,
+                NameChange = player.MustChangeName ? ENameChangeStatus.ENABLED : ENameChangeStatus.DISABLED,
                 HairPart = (ushort)player.HairPart,
                 SashPart = (ushort)player.SashPart,
                 PositionX = player.PositionX,

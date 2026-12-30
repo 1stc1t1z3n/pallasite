@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228185534_AddGuildWarHostSeen";
+    public override string LastMigrationId => "20261230004413_AddNameChange";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1283,10 +1283,16 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Mana")
                     .HasColumnType("bigint");
 
+                b.Property<bool>("MustChangeName")
+                    .HasColumnType("boolean");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(24)
                     .HasColumnType("character varying(24)");
+
+                b.Property<DateTime?>("NameChangedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<decimal>("PlayTime")
                     .HasColumnType("numeric(20,0)");
@@ -1375,6 +1381,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                         Iq = (byte)99,
                         Level = (byte)99,
                         Mana = 99999L,
+                        MustChangeName = false,
                         Name = "Admin",
                         PlayTime = 0m,
                         PlayerClass = (byte)0,
@@ -1435,6 +1442,46 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("FriendId");
 
                 b.ToTable("PlayerFriends");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerNameChange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("NewName")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<string>("OldName")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<string>("OldNameKey")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<long>("PlayerId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("ReservedUntil")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("OldNameKey");
+
+                b.ToTable("PlayerNameChanges");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerQuest", b =>

@@ -22,6 +22,7 @@ dotnet run --project Tools/Pallasite.Manifest -- <command>
 |---|---|
 | `keygen <private-file> <public-file>` | Makes a P-256 key pair. Refuses to overwrite. Prints only the fingerprint |
 | `create <folder> --version N --valid-days D --out manifest.json [--realms realms.json] [--next-key public-file]` | Lists the files of `<folder>` (SHA-256, size) |
+| `channels <realms.json> --realm <id> --settings <appsettings.json> [--out file]` | Writes the channels of a realm from the list its game servers read (below) |
 | `pubkey <private-key-file>` | Prints the `keys` entry (`fingerprint` and `publicKey`) of a server's signing key (the PKCS#8 PEM of `KeyFile`, see `common.md`), ready to paste into `realms.json` |
 | `sign <manifest> --key <private-file> [--out file]` | Writes the signature (default `<manifest>.sig`) |
 | `verify <manifest> --key <public-file> [--key ...] [--sig file] [--folder dir] [--last-seen N]` | Checks signature, content and, with `--folder`, every file |
@@ -33,6 +34,22 @@ dotnet run --project Tools/Pallasite.Manifest -- <command>
    "auth": { "address": "auth.example.org:11002", "keys": [{ "fingerprint": "<16 hex>", "publicKey": "<SPKI base64>" }] },
    "game": { "address": "game.example.org:13001", "keys": [{ "fingerprint": "<16 hex>", "publicKey": "<SPKI base64>" }] } }]
 ```
+
+### The channels of a realm
+
+A realm with several channels has them in its entry, and `game` is the first of them:
+
+```json
+"channels": [ { "id": 1, "name": "CH1", "address": "play.example.com:13001" }, { "id": 2, "name": "CH2", "address": "play.example.com:13002" } ]
+```
+
+They are not written by hand: `channels` takes them from `Game:Channels` of the settings file of the game servers
+([Channels](../Configuration/game.md#channels)), so the servers and the clients read one list. Every channel there needs a `Host` and a `Port`. The
+file is read alone: a list given by environment variables is not seen. The keys are those of `game`: all the channels use the same signing key.
+With one channel, or no list, nothing is written.
+
+**A client whose manifest reader was made before channels refuses a manifest that has them** (it takes no entry it does not know). Give the players
+the new client first, with a manifest without channels, and publish the channels after.
 
 The private key never goes in the repository or in a log. Keep it offline, with access for the people who publish only. Choose
 `--valid-days` of 14 or less and publish a new manifest (with a higher `--version`) before the old one expires. Each `keys` list has

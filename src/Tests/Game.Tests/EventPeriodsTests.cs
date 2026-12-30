@@ -82,6 +82,20 @@ public class EventPeriodsTests
         _check();
     }
 
+    [Theory]
+    [InlineData("easter", 1u, "m", 0, 0, "there is no period 'easter'")]
+    [InlineData("halloween", 0u, "m", 0, 0, "Person is the number of an NPC")]
+    [InlineData("halloween", 1u, "", 0, 0, "Person is the number of an NPC")]
+    [InlineData("halloween", 1u, "m", 9, 0, "Direction goes from 0 to 8")]
+    [InlineData("halloween", 1u, "m", 0, -1, "DaysAfter from 0 to 366")]
+    public void APersonWrittenWrong_IsSaid(string period, uint person, string map, int direction, int days, string problem)
+    {
+        var options = Options("2027-10-25 00:00", "2027-11-02 00:00");
+        options.People.Add(new PeriodPerson { Period = period, Person = person, Map = map, Direction = direction, DaysAfter = days });
+
+        options.Problem().Should().Contain("Game:Periods:People:0").And.Contain(problem);
+    }
+
     [Fact]
     public void ItIsOnFromItsStart_AndNoLongerAtItsEnd()
     {

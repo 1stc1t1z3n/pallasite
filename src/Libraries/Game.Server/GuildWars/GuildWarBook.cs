@@ -16,7 +16,7 @@ namespace Pallasite.Game.GuildWars;
 /// cores, and what a declaration, an answer and a start do to the players of this one. Changed on the tick only
 /// </summary>
 internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManager cache, IServiceScopeFactory scopes, GuildOptions options, IWorld world,
-    TimeProvider time) : IDisposable
+    TimeProvider time, Channels.ChannelInfo channel) : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private volatile bool _loaded = true;
@@ -88,9 +88,12 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
 
     /// <summary>
     /// This process is the one to open and cancel the war's copy: it serves the map of its kind, or there is no such map at all (then the war is
-    /// cancelled for want of one)
+    /// cancelled for want of one). With several channels every one has the map, and the first of the list holds the wars: one war, one copy
     /// </summary>
-    public bool HostsWarMap(byte type) => MapOf(type).Length == 0 || world.GetMapByName(MapOf(type)) is World.Map;
+    public bool HostsWarMap(byte type) => MapOf(type).Length == 0 || (channel.IsHost && world.GetMapByName(MapOf(type)) is World.Map);
+
+    /// <summary>The channel the members here go to for a war on a map; null when it is this one</summary>
+    public string? OtherWarChannel => channel.IsHost ? null : channel.Host!.Name;
 
     /// <summary>The map of a war of this kind; empty: there are none</summary>
     public string MapOf(byte type) => type == War.FlagType ? Options.WarFlagMap : Options.WarArenaMap;

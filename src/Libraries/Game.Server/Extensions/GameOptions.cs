@@ -22,6 +22,7 @@ public class GameOptions
     /// <summary>The Zen Bean: gives back up to 500 rank points of a negative rank, never past zero. 0: none</summary>
     public uint ZenBeanItem { get; set; } = 70102;
 
+    public NameChangeOptions NameChange { get; set; } = new();
     /// <summary>The stamina of running (docs/design/running-stamina.md)</summary>
     public StaminaOptions Stamina { get; set; } = new();
 
@@ -91,6 +92,11 @@ public class GameOptions
     /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
+
+    /// <summary>
+    /// <c>/channel N</c> changes channel inside the game (docs/design/channels.md). Off, as the classic game: one logs out and picks another
+    /// </summary>
+    public bool ChangeChannelInGame { get; set; }
 
     public bool ChannelsAreValid => Channels.Count == 0 ||
         Channels.Select(c => c.Id).Distinct().Count() == Channels.Count && Channels.All(c => c.IsValid);
@@ -938,6 +944,17 @@ public class AggroOptions
 
     /// <summary>A copy of the numbers for a monster, so that a later change of this object cannot reach the tick; the defaults if they are not valid</summary>
     internal AggroOptions Snapshot() => IsValid ? (AggroOptions)MemberwiseClone() : new AggroOptions();
+}
+
+public class NameChangeOptions
+{
+    public const int MaxDays = 3650;
+
+    /// <summary>The item that marks a character for a new name. 0: none</summary>
+    public uint Item { get; set; } = 71055;
+
+    /// <summary>Days before a character can change its name again with the item, and for which the old name stays reserved</summary>
+    public int Days { get; set; } = 15;
 }
 
 public class ChatOptions

@@ -4,10 +4,23 @@ using Pallasite.API.Game.Types;
 
 namespace Pallasite.Game.Persistence;
 
+public sealed record RenamedPlayer(string OldName, uint? GuildId);
+
 public interface IDbPlayerRepository : IPlayerRepository
 {
     Task<PlayerData[]> GetPlayersAsync(Guid accountId);
+    /// <summary>A character has this name, or one had it until not long ago and it is still reserved (ignoring case)</summary>
     Task<bool> IsNameInUseAsync(string name);
+
+    /// <summary>Marks the character with that name (any case) to get a new name; false when there is none</summary>
+    Task<bool> MarkNameChangeAsync(string name);
+
+    /// <summary>
+    /// Gives a marked character its new name, in one transaction with the audit line, the reservation of the old name, the end
+    /// of every friendship of the character and the seller's name of its market listings. Null: the character is not marked
+    /// </summary>
+    /// <exception cref="NameInUseException">The name is taken or reserved</exception>
+    Task<RenamedPlayer?> RenameAsync(uint playerId, string newName, TimeSpan reservedFor);
     Task CreateAsync(PlayerData player);
 
     /// <summary>The character and the items it starts with, in one transaction: either both exist or neither does</summary>

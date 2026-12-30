@@ -95,9 +95,9 @@ public sealed class TickContextTests
         }
     }
 
-    private sealed class FeatureHandler(Seen seen) : IGamePacketHandler<ChangeNameRequest>
+    private sealed class FeatureHandler(Seen seen) : IGamePacketHandler<ItemDropMoney>
     {
-        public async Task ExecuteAsync(GamePacketContext<ChangeNameRequest> ctx, CancellationToken token = default)
+        public async Task ExecuteAsync(GamePacketContext<ItemDropMoney> ctx, CancellationToken token = default)
         {
             await seen.AfterThePoolAsync("packet handler");
             ctx.Connection.Player!.SendChatInfo("handler done");
@@ -135,7 +135,7 @@ public sealed class TickContextTests
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "core done", Timeout, ct);
         await bot.ChatAsync("/tick_feature", ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "feature done", Timeout, ct);
-        await bot.SendAsync(new ChangeNameRequest { Index = 1, Name = "x" }, ct);
+        await bot.SendAsync(new ItemDropMoney { Gold = 1 }, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "handler done", Timeout, ct);
 
         seen.OnTheTick.Should().BeEquivalentTo(new Dictionary<string, bool>

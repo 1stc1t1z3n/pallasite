@@ -35,7 +35,7 @@ public partial class PlayerEntity
         if (seconds <= 0) return leave();
 
         // a trade he took no part in is cancelled by the asking, and starts no wait
-        if (Trade is { } trade && !trade.TookPart(this)) trade.CancelBy(this);
+        CancelIdleTrade();
 
         // a window that only waits at its question is closed by the asking, and its seconds run from here
         if (Trade is null && WindowOpen && !BeingWritten)
@@ -51,6 +51,12 @@ public partial class PlayerEntity
         _leaveSecondsTold = seconds;
         this.SendText(Texts.Commands.LeavingIn, seconds);
         return Task.CompletedTask;
+    }
+
+    /// <summary>A trade another asked of him, in which he took no part, does not hold him</summary>
+    private void CancelIdleTrade()
+    {
+        if (Trade is { } trade && !trade.TookPart(this)) trade.CancelBy(this);
     }
 
     private bool WindowOpen =>

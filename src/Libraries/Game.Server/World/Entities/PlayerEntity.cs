@@ -515,6 +515,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _travel = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         _logout = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Logout ?? new LogoutOptions();
         _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
+        _channel = _scope.ServiceProvider.GetService<Channels.ChannelInfo>() ?? Channels.ChannelInfo.Default;
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
         _partyOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Party ?? new PartyOptions();
@@ -825,6 +826,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <param name="undo">puts back what <paramref name="effect"/> changed, when the unit is refused</param>
     internal Task UseOneAsync(ItemInstance used, AffectData[]? affects = null, Action? effect = null,
         Action? undo = null) => UseAsync([(used, 1)], affects, effect, undo);
+
+    /// <summary>In a unit: it is written only if this marks the character for a new name (<see cref="WriteBehindQueue.ExpectNoNameMark"/>)</summary>
+    internal void ExpectNoNameMark() => _writeBehind?.ExpectNoNameMark(Player.Id, _session);
 
     private bool HasTrailOfItsOwn(ItemInstance item) =>
         item.Sockets.Any(s => s != 0) || item.Attributes.Any(a => a.Type != 0) ||
@@ -1786,12 +1790,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <param name="y">Where to</param>
     /// <param name="entering">The way into a copy: no map is refused, the server's own</param>
     /// <param name="trusted">The server's own way (the exit of a copy, a staff summons): a map that is not open does not refuse it</param>
-    private void Warp(int x, int y, bool entering, bool trusted = false)
+    /// <param name="core">Another channel's core for that place; null: this channel's own</param>
+    private void Warp(int x, int y, bool entering, bool trusted = false, CoreHost? core = null)
     {
         // S1-60: the position is the tick's, and the tick never waits for the session key nor the database
         if (QueuesForTheTick && !_simulation!.IsCurrent)
         {
-            _simulation.Posted.Enqueue(() => Warp(x, y, entering, trusted));
+            _simulation.Posted.Enqueue(() => Warp(x, y, entering, trusted, core));
             return;
         }
 
@@ -1804,7 +1809,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (WarpTo is not null) return; // one warp at a time: this one is on its way out already
 
-        var host = _world.GetMapHost(x, y);
+        var host = core ?? _world.GetMapHost(x, y);
         if (host.Port == 0)
         {
             // no core has a map there: it does not exist, or the core of that map has not registered yet. Either way
@@ -1907,7 +1912,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
             if (!ConnectionClosed)
             {
-                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, StaffWatching, _lossOnTheWay);
+                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, StaffWatching, _lossOnTheWay,
+                    _toChannel != 0 ? _toChannel : _channel.Id);
                 if (!ConnectionClosed)
                 {
                     Connection.Send(packet);
@@ -5127,7 +5133,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Visiting?.Leave(this);
         CancelTrade(TradeEnd.Left);
         _pvp.Leave(this);
-        if (WarpTo is null) _pvp.Forget(this); // the session ends here; at a warp the player goes on, and keeps the block
+        if (LeavesThisWorld) _pvp.Forget(this); // the session ends here; at a warp the player goes on, and keeps the block
         // one who logs out on a war's copy logs in where he was before: the place ends here, and the save writes the exit
         if (WarpTo is null && CopyPlace is { Map.ForGuildWar: true }) (_world as World)?.RemovePlace(Player.Id);
     }

@@ -4,12 +4,15 @@ using Core.Persistence;
 using Game.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Pallasite;
+using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Skills;
@@ -505,6 +508,64 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
         (await _db.Items.AsNoTracking().CountAsync(x => x.PlayerId == online, ct)).Should().Be(1);
         (await _db.Items.AsNoTracking().CountAsync(x => x.PlayerId == never, ct)).Should().Be(1);
         (await _db.Items.AsNoTracking().CountAsync(x => x.PlayerId == offline, ct)).Should().Be(0);
+    }
+
+    // New name (S2-136): a refused one leaves nothing tracked, so the next one starts from the row as it is then
+    [Fact]
+    public async Task Rename_AfterARefusedName_WritesFromTheStoredRowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var p = _players[0];
+        var repository = new DbPlayerRepository(_db, _queue);
+        await _db.Players.Where(x => x.Id == p).ExecuteUpdateAsync(x => x.SetProperty(c => c.MustChangeName, true), ct);
+
+        var taken = () => repository.RenameAsync(p, "Player1", TimeSpan.FromDays(1));
+        await taken.Should().ThrowAsync<NameInUseException>();
+        _db.ChangeTracker.Entries().Should().BeEmpty();
+        await _db.Players.Where(x => x.Id == p).ExecuteUpdateAsync(x => x.SetProperty(c => c.SessionNumber, c => c.SessionNumber + 1), ct); // a login meanwhile
+        var number = await _db.Players.Where(x => x.Id == p).Select(x => x.SessionNumber).SingleAsync(ct);
+
+        (await repository.RenameAsync(p, "Nova", TimeSpan.FromDays(1))).Should().NotBeNull();
+
+        var row = await _db.Players.AsNoTracking().SingleAsync(x => x.Id == p, ct);
+        (row.Name, row.MustChangeName, row.SessionNumber).Should().Be(("Nova", false, number + 1));
+        _db.ChangeTracker.Entries().Should().BeEmpty();
+    }
+
+    // The mark is claimed in the write: one that another process used after the read leaves this rename with nothing
+    [Fact]
+    public async Task Rename_WhenTheMarkWasUsedSinceTheRead_WritesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var p = _players[0];
+        var repository = new DbPlayerRepository(_db, _queue);
+        await _db.Players.Where(x => x.Id == p).ExecuteUpdateAsync(x => x.SetProperty(c => c.MustChangeName, true), ct);
+        var sql = _db.GetService<ISqlGenerationHelper>();
+        var armed = 1;
+        _gate.When(command =>
+        {
+            // between the read of the marked row and the write: the check of the old names, on the same transaction
+            if (command.CommandText.Contains("PlayerNameChanges", StringComparison.Ordinal) && Interlocked.Exchange(ref armed, 0) == 1)
+            {
+                using var other = command.Connection!.CreateCommand();
+                other.Transaction = command.Transaction;
+#pragma warning disable CA2100 // the names are of the model, the number is of the test
+                other.CommandText = $"UPDATE {sql.DelimitIdentifier("Players")} SET {sql.DelimitIdentifier("MustChangeName")} = " +
+                                    $"{sql.DelimitIdentifier("MustChangeName")} AND 1 = 0 WHERE {sql.DelimitIdentifier("Id")} = {p}";
+#pragma warning restore CA2100
+                other.ExecuteNonQuery();
+            }
+
+            return false;
+        });
+
+        var renamed = await repository.RenameAsync(p, "Nova", TimeSpan.FromDays(1));
+        _gate.Stop();
+
+        armed.Should().Be(0);
+        renamed.Should().BeNull();
+        (await _db.Players.AsNoTracking().Where(x => x.Id == p).Select(x => x.Name).SingleAsync(ct)).Should().Be("Player0");
+        (await _db.PlayerNameChanges.CountAsync(ct)).Should().Be(0);
     }
 
     // Delete: a character with a live session in this core is not deleted; once the session is gone it is, and a new

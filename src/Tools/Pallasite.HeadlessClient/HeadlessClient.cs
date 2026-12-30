@@ -335,6 +335,7 @@ public sealed class HeadlessClient : IAsyncDisposable
     public async Task<Warp> FollowWarpAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         var warp = await WaitForAsync<Warp>(null, timeout, cancellationToken);
+        _gameEndpoint = new IPEndPoint(new IPAddress(BitConverter.GetBytes(warp.ServerAddress)), warp.ServerPort); // maybe another core or channel
         await ReconnectAsync(cancellationToken);
         return warp;
     }

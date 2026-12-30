@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
@@ -195,36 +196,38 @@ public sealed partial class GuildWarMapTests
         await server.OnTheTickAsync(() => Who("Pace1").GetOffHorse());
         await Task.Delay(2500, ct); // the step under way after getting off is over
         await PutAsync("Pace1", (middle.X, middle.Y + 2000));
-        for (var i = 1; i <= 70 && !server.Logs.Any(l => l.Contains("Movement of Pace1") && l.Contains("refused")); i++)
-        {
-            await StepAsync(ana, middle.X + i * 135, middle.Y + 2000, i, ct);
-        }
+        // what he may start with (3 s at the pace of 50, and the slack) goes at 75 units a second, the 450 he walks less the 375 he gets back: refused after about 14 s
+        await ReportsAsync(ana, (middle.X, middle.Y + 2000), unitsPerSecond: 450, seconds: 21, () => server.Logs.Any(l => l.Contains("Movement of Pace1") && l.Contains("refused")));
 
         server.Logs.Should().Contain(l => l.Contains("Movement of Pace1") && l.Contains("refused"));
 
         async Task WalkAsync(HeadlessClient bot, string name, (int X, int Y) from, int unitsPerSecond)
         {
             await PutAsync(name, from);
-            var last = from.X;
-            for (var i = 1; i <= 55; i++) // 16 s: the check's burst (3 s) cannot cover a check at two thirds of what is sent
-            {
-                last = from.X + i * unitsPerSecond * 3 / 10;
-                await StepAsync(bot, last, from.Y, i, ct);
-            }
-
+            // 16 s: the check's burst (3 s) cannot cover a check at two thirds of what is sent
+            var last = await ReportsAsync(bot, from, unitsPerSecond, seconds: 16.5, () => false);
             await server.WaitOnTheTickAsync(() => Who(name).PositionX == last, $"the server walked {name} at {unitsPerSecond}", ct);
         }
-    }
 
-    /// <summary>One report of a walking client, 300 ms after the one before</summary>
-    private static async Task StepAsync(HeadlessClient bot, int x, int y, int step, CancellationToken ct)
-    {
-        await Task.Delay(300, ct);
-        await bot.SendAsync(new CharacterMove
+        // a report every 300 ms or a little later, each at the place the pace gives by the clock the check reads: a late timer makes a longer step, not a slower walk
+        async Task<int> ReportsAsync(HeadlessClient bot, (int X, int Y) from, int unitsPerSecond, double seconds, Func<bool> done)
         {
-            MovementType = step % 2 == 0 ? CharacterMovementType.MOVE : CharacterMovementType.WAIT, PositionX = x, PositionY = y,
-            Time = (uint)Environment.TickCount,
-        }, ct);
+            var clock = server.Services.GetRequiredService<ServerClock>();
+            var (start, walked, x) = (clock.Elapsed, 0.0, from.X);
+            for (var i = 1; walked < seconds && !done(); i++)
+            {
+                await Task.Delay(300, ct);
+                walked = Math.Min((clock.Elapsed - start).TotalSeconds, seconds);
+                x = from.X + (int)(walked * unitsPerSecond);
+                await bot.SendAsync(new CharacterMove
+                {
+                    MovementType = i % 2 == 0 ? CharacterMovementType.MOVE : CharacterMovementType.WAIT, PositionX = x, PositionY = from.Y,
+                    Time = (uint)Environment.TickCount,
+                }, ct);
+            }
+
+            return x;
+        }
     }
 
     [Fact]

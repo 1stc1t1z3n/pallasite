@@ -88,12 +88,22 @@ public sealed record ManifestEndpoint(
     }
 }
 
-/// <summary>A realm: its servers and whether the cipher is required there (the client takes the mode from here, ADR-005)</summary>
+/// <summary>A channel the player picks at the login (<c>Game:Channels</c>): its number, its name and where it is. Its keys are those of the realm's game server</summary>
+public sealed record ManifestChannel(
+    [property: JsonRequired] int Id,
+    [property: JsonRequired] string Name,
+    [property: JsonRequired] string Address);
+
+/// <summary>
+/// A realm: its servers and whether the cipher is required there (the client takes the mode from here, ADR-005). <c>Channels</c> is absent for a
+/// realm of one, whose channel is <c>Game</c>; a reader made before channels refuses a manifest that has it
+/// </summary>
 public sealed record ManifestRealm(
     [property: JsonRequired] string Id,
     [property: JsonRequired] bool CipherRequired,
     [property: JsonRequired] ManifestEndpoint Auth,
-    [property: JsonRequired] ManifestEndpoint Game);
+    [property: JsonRequired] ManifestEndpoint Game,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ManifestChannel>? Channels = null);
 
 /// <summary>
 /// The release manifest (ADR-006): what the client downloads, the realms and their keys. <c>Version</c> only goes up;

@@ -80,6 +80,12 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
 
         if (war.Status == GuildWarStatus.Waiting)
         {
+            if (!war.ToldWhere && book.OtherWarChannel is { } there && now >= war.StartsAt.AddSeconds(-book.Options.WarStartSeconds))
+            {
+                war.ToldWhere = true;
+                foreach (var member in book.MembersOf(war.A, war.B)) member.SendText(Texts.War.GroundsElsewhere, there);
+            }
+
             // the process that serves the map would have started it by now: it is down, and the others let the wait run out
             if (now >= war.StartsAt + HostGrace) Run(war, () => GiveUpAsync(war));
             return true;

@@ -11,6 +11,10 @@ public static partial class Texts
             "Alvo não encontrado.",
             "Target not found.");
 
+        public static readonly Text NameChangeAsked = new("gm.name-change-asked",
+            "{0} vai ter de escolher um novo nome.",
+            "{0} will have to choose a new name.");
+
         public static readonly Text NoTarget = new("gm.no-target",
             "Não indicaste nenhum alvo.",
             "No target given.");
