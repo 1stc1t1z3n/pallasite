@@ -1324,6 +1324,23 @@ public class ParserTests
         result.Select(x => (x.Rank, x.ItemProtoId)).Should().Equal((0, 11u), (2, 13u), (3, 14u));
     }
 
+    // made-up rows: an empty section is empty columns (six, or two as real tables also write it), and the others keep their rank
+    [Theory]
+    [InlineData("\t\t\t\t\t\tB\t2\t9\t0.5\t12\t1\tC\t3\t9\t0.5\t13\t1\tD\t4\t9\t0.5\t14\t1", "1:12 2:13 3:14")]
+    [InlineData("\t\tB\t2\t9\t0.5\t12\t\tC\t3\t9\t0.5\t13\t\tD\t4\t9\t0.5\t14\t", "1:12 2:13 3:14")]
+    [InlineData("\t\t\t2\t9\t0.5\t12\t1\t\t3\t9\t0.5\t13\t1\t\t4\t9\t0.5\t14\t1", "1:12 2:13 3:14")]
+    [InlineData("A\t1\t9\t0.5\t11\t1\t\t\t\t\t\t\tC\t3\t9\t0.5\t13\t1\tD\t4\t9\t0.5\t14\t1", "0:11 2:13 3:14")]
+    [InlineData("A\t1\t9\t0.5\t11\t1\tB\t2\t9\t0.5\t12\t1\tC\t3\t9\t0.5\t13\t1\t\t\t\t\t\t", "0:11 1:12 2:13")]
+    [InlineData("A\t1\t9\t0.5\t11\t\tB\t2\t9\t0\t12\t1\tC\t3\t9\t0.5\t13\t\tD\t4\t9\t0.5\t14\t", "0:11 2:13 3:14")]
+    public async Task CommonDrop_AnEmptySection_LeavesTheOthersTheirRankAsync(string line, string expected)
+    {
+        using var input = new StringReader(line);
+
+        var result = await _parserService.GetCommonDropsAsync(input, TestContext.Current.CancellationToken);
+
+        string.Join(' ', result.Select(x => $"{x.Rank}:{x.ItemProtoId}")).Should().Be(expected);
+    }
+
     [Fact]
     public void KillGroup_WeightsPastIntMax_AreRefused()
     {
