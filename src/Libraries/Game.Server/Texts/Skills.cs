@@ -71,6 +71,10 @@ public static partial class Texts
             "Remover a resistência e o reforço? Os pontos de habilidade que gastaste neles voltam a ser teus.",
             "Remove the ward and the boost? The skill points you put into them are yours again.");
 
+        public static readonly Text PointsNotNow = new("skills.points-not-now",
+            "Agora não é possível mexer nos pontos de habilidade. Tenta daqui a pouco; se continuar, volta a entrar.",
+            "Skill points cannot be changed right now. Try again shortly; if it goes on, log in again.");
+
         public static readonly Text PreviousFirst = new("skills.previous-first",
             "Primeiro tens de aprender a habilidade anterior.",
             "You have to learn the previous skill first.");

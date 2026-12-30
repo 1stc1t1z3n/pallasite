@@ -48,6 +48,7 @@ public partial class PlayerEntity
     internal async Task ReadForgettingBookAsync(ItemInstance book)
     {
         if (Dead || SkillResetInFlight || Skills is not PlayerSkills skills) return;
+        if (RefusePointsWhileHeld()) return;
         var id = (ESkill)book.Sockets[0];
         if (!skills.Forgettable().Contains(id) || skills[id] is not Skill skill)
         {
@@ -111,6 +112,8 @@ public partial class PlayerEntity
         {
             return;
         }
+
+        if (RefusePointsWhileHeld()) return;
 
         var (level, master, next, reads, points, promised) = (skill.Level, skill.MasterType, skill.NextReadTime, skill.ReadsRequired, 0, 0);
         SkillResetInFlight = true;
