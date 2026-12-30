@@ -66,6 +66,57 @@ public sealed class EventPeriodTests
         int Standing(uint person) => server.World.GetMapByName(TestServer.MapName)!.Entities.OfType<MonsterEntity>().Count(m => m.Proto.Id == person);
     }
 
+    /// <summary>
+    /// Two entries for one person at one spot put him there once: two that are alike, and two whose periods overlap, where he stays until the last one
+    /// ends. One that a purge took is nobody's to take again
+    /// </summary>
+    [Fact]
+    public async Task OnePersonAtOneSpot_StandsOnce_UntilTheLastOfItsPeriodsEndsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const uint twice = Newcomer.Captain, overlapping = Newcomer.Guard;
+        var clock = new Clock { Now = new DateTimeOffset(2027, 10, 25, 12, 0, 0, TimeSpan.Zero) };
+        var configuration = new Dictionary<string, string?>
+        {
+            ["Game:Periods:Dates:first:Start"] = "2027-10-25 00:00",
+            ["Game:Periods:Dates:first:End"] = "2027-10-27 00:00",
+            ["Game:Periods:Dates:second:Start"] = "2027-10-25 00:00",
+            ["Game:Periods:Dates:second:End"] = "2027-10-29 00:00",
+        };
+        var entries = new[] { ("first", twice, 600), ("first", twice, 600), ("first", overlapping, 650), ("second", overlapping, 655) };
+        foreach (var (i, (period, person, x)) in entries.Index())
+        {
+            configuration[$"Game:Periods:People:{i}:Period"] = period;
+            configuration[$"Game:Periods:People:{i}:Person"] = $"{person}";
+            configuration[$"Game:Periods:People:{i}:Map"] = TestServer.MapName;
+            configuration[$"Game:Periods:People:{i}:X"] = $"{x}";
+            configuration[$"Game:Periods:People:{i}:Y"] = "600";
+        }
+
+        await using var server = new TestServer
+        {
+            Configuration = configuration,
+            Npcs = [twice, overlapping],
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
+        };
+        await server.InitializeAsync();
+
+        await server.WaitOnTheTickAsync(() => (Standing(twice), Standing(overlapping)) == (1, 1), "each stands once", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var map = server.World.GetMapByName(TestServer.MapName)!;
+            map.DespawnEntity(map.Entities.OfType<MonsterEntity>().Single(m => m.Proto.Id == twice)); // as /purge does
+        });
+
+        clock.Now = new DateTimeOffset(2027, 10, 28, 12, 0, 0, TimeSpan.Zero);
+        await Task.Delay(TimeSpan.FromSeconds(2.5), ct); // the periods look at the clock once a second
+        await server.OnTheTickAsync(() => (Standing(twice), Standing(overlapping)).Should().Be((0, 1), "the second period holds him"));
+        clock.Now = new DateTimeOffset(2027, 10, 30, 12, 0, 0, TimeSpan.Zero);
+        await server.WaitOnTheTickAsync(() => Standing(overlapping) == 0, "the last period is over", ct);
+
+        int Standing(uint person) => server.World.GetMapByName(TestServer.MapName)!.Entities.OfType<MonsterEntity>().Count(m => m.Proto.Id == person);
+    }
+
     [Fact]
     public async Task TheBoxOfAPeriod_DropsOnlyInIt_AndEachPlayerIsToldInItsLanguageAsync()
     {

@@ -31,8 +31,11 @@ internal sealed class EventPeriods : IEventPeriods
     /// <summary>A spawn file's person this near (in the units of the files) is the one the period asks for</summary>
     private const int SameSpot = 10;
 
+    /// <summary>The entries that are one person at one spot (<see cref="SameSpot"/>): he stands once, until the last of their periods ends</summary>
+    private readonly List<List<PeriodPerson>> _spots = [];
+
     /// <summary>Who is there by a period; null when the map has him from its spawn files, or is not of this process</summary>
-    private readonly Dictionary<PeriodPerson, MonsterEntity?> _standing = [];
+    private readonly Dictionary<List<PeriodPerson>, MonsterEntity?> _standing = [];
     private (DateTimeOffset Now, long At)? _checked;
 
     public EventPeriods(IOptions<GameOptions> options, TimeProvider time, ILogger<EventPeriods> logger)
@@ -45,6 +48,14 @@ internal sealed class EventPeriods : IEventPeriods
             PeriodsOptions.TryParse(dates.Start, _zone, out var start);
             PeriodsOptions.TryParse(dates.End, _zone, out var end);
             _periods.Add(name, (start, end));
+        }
+
+        foreach (var person in _options.People)
+        {
+            var spot = _spots.Find(s => s[0].Person == person.Person && string.Equals(s[0].Map, person.Map, StringComparison.OrdinalIgnoreCase) &&
+                                        Math.Abs(s[0].X - person.X) <= SameSpot && Math.Abs(s[0].Y - person.Y) <= SameSpot);
+            if (spot is null) _spots.Add([person]);
+            else spot.Add(person);
         }
     }
 
@@ -103,16 +114,16 @@ internal sealed class EventPeriods : IEventPeriods
     /// <summary>Each process, so each channel, places its own on the maps it runs. Nothing is saved: a start inside the period places him again</summary>
     private void PlacePeople(DateTimeOffset now)
     {
-        foreach (var person in _options.People)
+        foreach (var spot in _spots)
         {
-            var (start, end) = _periods[person.Period];
-            if (now >= start && now < end.AddDays(person.DaysAfter))
+            var on = spot.Find(p => now >= _periods[p.Period].Start && now < _periods[p.Period].End.AddDays(p.DaysAfter));
+            if (on is not null)
             {
-                if (!_standing.ContainsKey(person)) _standing.Add(person, Place(person));
+                if (!_standing.ContainsKey(spot)) _standing.Add(spot, Place(on));
             }
-            else if (_standing.Remove(person, out var npc) && npc is not null)
+            else if (_standing.Remove(spot, out var npc) && npc?.Map is Map map && map.GetEntity(npc.Vid) == npc) // a /purge may have taken him
             {
-                ((Map)_world!.GetMapByName(person.Map)!).DespawnEntity(npc);
+                map.DespawnEntity(npc);
             }
         }
     }
