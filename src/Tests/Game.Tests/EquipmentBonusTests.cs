@@ -123,6 +123,18 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
 
     private void TakeOff(ItemInstance item) => _player.Inventory.RemoveEquipment(item);
 
+    [Fact]
+    public void WithTheLycanOff_HisBonuses_CountForNothing_AlsoThoseSavedOnAnItem()
+    {
+        Wear(Piece(HELMET, (EApplyType.ATTACK_BONUS_LYCAN, 10), (EApplyType.RESIST_LYCAN, 10), (EApplyType.RESIST_CLAW, 10),
+            (EApplyType.BLEEDING_PCT, 10), (EApplyType.BLEEDING_REDUCE, 10)));
+
+        EApplyType[] his = [EApplyType.ATTACK_BONUS_LYCAN, EApplyType.RESIST_LYCAN, EApplyType.RESIST_CLAW,
+            EApplyType.BLEEDING_PCT, EApplyType.BLEEDING_REDUCE];
+        his.Select(_player.GetBonus).Should().AllBeEquivalentTo(0);
+        _player.GetBonus(EApplyType.MAX_HP).Should().Be(100, "the rest of the piece still counts");
+    }
+
     private uint[] AllPoints() => [.. Enum.GetValues<EPoint>().Select(_player.GetPoint)];
 
     private uint this[EPoint point] => _player.GetPoint(point);
