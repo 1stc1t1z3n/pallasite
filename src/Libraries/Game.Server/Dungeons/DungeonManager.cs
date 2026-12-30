@@ -39,8 +39,11 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     internal IEnumerable<uint> GuardNpcs => _byNpc.Keys;
 
     /// <summary>The items the prizes of the dungeons give, those of a dungeon that is off too: what waits is still paid</summary>
-    internal IEnumerable<uint> PrizeItems => _all.Values.SelectMany(d => d.Prize?.ItemList ?? []).Select(i => i.Item)
-        .Concat(_all.Values.SelectMany(d => d.PhaseList.Select(p => p.GoOn?.Takes).Append(d.Entry.Takes)).Select(t => t?.Item ?? 0).Where(i => i != 0));
+    internal IEnumerable<uint> PrizeItems => _all.Values.SelectMany(PrizeItemsOf);
+
+    /// <summary>The items of one dungeon's prize, and what its entry and its phases take: the start and the check of quest files ask the same</summary>
+    internal static IEnumerable<uint> PrizeItemsOf(DungeonFile d) => (d.Prize?.ItemList ?? []).Select(i => i.Item)
+        .Concat(d.PhaseList.Select(p => p.GoOn?.Takes).Append(d.Entry.Takes).Select(t => t?.Item ?? 0).Where(i => i != 0));
     private readonly List<DungeonRun> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _mayMakeFrom = new(); // by account
     private readonly List<Waiting> _waiting = [];

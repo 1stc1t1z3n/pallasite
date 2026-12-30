@@ -155,6 +155,8 @@ step hunt was wolves_hunt { ... }
 | `on <event> { }` | `talk npc`, `hand item to npc` (dragged onto the person; nothing is taken but what the event takes), `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`, and what ends a ride: `dismount`, `placed` (the server put him somewhere, a map change included), `logout`. Several with `or`: `on talk woman or talk smith`. On the guard of a dungeon, a step under way with an `on talk` has the click of who is outside; once that talk was had, the entrance is offered beside it. No quest begins with a guard |
 | `steps hunt, road { on done { } }` | The same events for several steps. Only `on` blocks, and a step's own one of the same kind is a fault, never a silent choice |
 
+**A quest item of two quests of a chain** (`docs/design/quests/quests-from-files.md`): pieces kept from the earlier quest count for the later one, so a drop's `up to` should not be above what the quest takes. That the two are never open at once rests on `after` being looked at when a quest is offered.
+
 **Who a kill with `alone` counts for:** the one player who did most of the damage, a Metin stone included. He is the owner of the drops (`docs/design/damage-split.md`), found once for each kill, so the same holds for both: a party's damage is not added up; of two with
 as much it is the one who hit first; who is dead, gone, on another map or more than 50 m away is passed over for the next one, and who struck last always counts as there. A goal without `alone` is as before: who struck last and his party near, and a stone for each group with
 5% of the damage. When the biggest damager is neither of these he is told by himself, and only his `alone` goals hear it. It adds one comparison to a kill, and allocates nothing.
@@ -324,7 +326,7 @@ script only has the `bring`. One item cannot be both: the check already refuses 
 - a period that the options do not have, with the names they have: it stops the start. So a period of last year stays in the options with its old dates: the quest rests, and is no fault;
 - `each time` without `during`, or together with `once`, `daily` or `repeats`, or in a quest of hunts;
 - an item of a goal that is not bound to its owner, as above, and a `drop ... during` that is `tradeable`;
-- an item of a goal that can be had all year, as above: a warning. The shops are known only at the start of the server, so `--check-quests` does not say it of what is only sold;
+- an item of a goal that can be had all year, as above: a warning. `--check-quests` says it of what is only sold when it has `--data`, where it reads the shops;
 - a step that needs a `drop ... during` to be done, in a quest that has no `after`: a warning, because at the end somebody stays in it for good.
 
 No shipped quest names a period, because no period is configured by default and an unknown one stops the start. The example is for the guide.

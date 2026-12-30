@@ -277,6 +277,86 @@ public sealed class QuestCheckTests : IDisposable
         code.Should().Be(0);
     }
 
+    /// <summary>A quest of one step that drops the claw and takes it back; <paramref name="drop"/> empty: it only asks for it</summary>
+    private static string Claws(string id, string start = "", string drop = "drop claw from wolf 50% up to 2", string prize = "") => $$"""
+        // A test.
+        quest {{id}} "Um" | "One"
+        npc boss = 20355
+        monster wolf = 106
+        item claw = 30028
+        start {
+            from boss
+            level 5
+            {{start}}
+            offer {
+                boss: "Olá." | "Hello."
+            }
+        }
+        step gather {
+            goal claws: bring 2 claw to boss "Garras" | "Claws"
+            {{drop}}
+            on talk boss {
+                if done {
+                    finish {
+                        yang 1
+                        {{prize}}
+                    }
+                }
+            }
+        }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>Two quests may drop and take the same item only when a piece of one can never be handed in to the other, as at the start of a server</summary>
+    [Theory]
+    [InlineData("after q_one", "drop claw from wolf 50% up to 2", "", false)]
+    [InlineData("", "drop claw from wolf 50% up to 2", "", true)] // open at the same time
+    [InlineData("after q_one\n    daily \"Volta.\" | \"Back.\"", "drop claw from wolf 50% up to 2", "", true)] // can be done again
+    [InlineData("after q_one", "", "", true)] // the other only takes it
+    [InlineData("after q_one", "drop claw from wolf 50% up to 2", "item claw", true)] // the other gives it as a prize
+    [InlineData("after q_one", "drop claw from wolf 50% up to 2 tradeable", "", true)]
+    public async Task AQuestItemOfTwoQuests_WithTheData(string start, string secondDrop, string prize, bool fault)
+    {
+        Write("q_one.quest", Claws("q_one"));
+        Write("q_two.quest", Claws("q_two", start, secondDrop, prize));
+
+        var faults = await WithDataAsync();
+
+        faults.Any(f => f is ("q_one.quest", "ordinary_item")).Should().Be(fault, string.Join(", ", faults));
+    }
+
+    [Theory]
+    [InlineData("shop")]
+    [InlineData("shipped")]
+    public async Task ADropThatTheRealmsOtherFilesName_IsAFault_WithTheData(string where)
+    {
+        Write("q_one.quest", Claws("q_one"));
+        if (where == "shop")
+        {
+            Write("shops.tsv", "vnum\tname\tnpc_vnum\n1\tstore\t9003\n");
+            Write("shop_items.tsv", "shop_vnum\titem_vnum\tcount\n1\t30028\t1\n");
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.Combine(_folder, "quests", "shipped"));
+            // its texts are beside it, as the server ships them: the check reads those too
+            Write(Path.Combine("quests", "shipped", "q_old.quest"), Claws("q_old", drop: "").Replace("boss: \"Olá.\" | \"Hello.\"", "boss: @hello", StringComparison.Ordinal));
+            Write(Path.Combine("quests", "shipped", "q_old.json"), """{ "hello": { "pt": "Bom dia.", "en": "Good morning." } }""");
+        }
+
+        var faults = await WithDataAsync();
+
+        faults.Should().Contain(("q_one.quest", "ordinary_item"));
+        faults.Should().ContainSingle(f => f.Code == "not_checked", "what only a server checks is said in one line");
+        faults.Should().NotContain(f => f.File.StartsWith("q_old", StringComparison.Ordinal), "a shipped file of the server has nothing wrong");
+    }
+
+    private async Task<List<(string File, string Code)>> WithDataAsync()
+    {
+        using var output = new StringWriter();
+        await QuestCheck.RunAsync(["--check-quests", _folder, "--data", _folder], output, TestContext.Current.CancellationToken);
+        return [.. JsonDocument.Parse(output.ToString()).RootElement.EnumerateArray().Select(f => (f.GetProperty("file").GetString()!, f.GetProperty("code").GetString()!))];
+    }
+
     [Fact]
     public async Task AFileGiven_ChecksItsFolder_AndReportsThatFilesFaults()
     {

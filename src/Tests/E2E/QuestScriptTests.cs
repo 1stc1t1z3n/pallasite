@@ -1614,6 +1614,133 @@ public sealed class QuestScriptTests
         (await server.ReadAsync(Now)).Should().Be(("gather", 0, 2));
     }
 
+    /// <summary>One link of a chain: it drops the claw and takes it back</summary>
+    private static string ClawLink(string id, string person, uint npc, string after, string monster, uint vnum) => $$"""
+        // A test.
+        quest {{id}} "Garras" | "Claws"
+
+        npc {{person}} = {{npc}}
+        monster {{monster}} = {{vnum}}
+        item claw = 30028
+
+        start {
+            from {{person}}
+            level 5
+            {{after}}
+            offer {
+                {{person}}: "Traz uma garra." | "Bring a claw."
+            }
+        }
+
+        step gather {
+            goal claws: bring 1 claw to {{person}} "Garra" | "Claw"
+            drop claw from {{monster}} 100% up to 1
+
+            on talk {{person}} {
+                if not done {
+                    {{person}}: "Falta a garra." | "The claw is missing."
+                    stop
+                }
+                finish {
+                    yang 10
+                }
+                {{person}}: "Está pago." | "It is paid."
+            }
+        }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>Two quests of a chain drop and take the same quest item: the server starts, and each is played with the kills of its own monster</summary>
+    [Fact]
+    public async Task TwoQuestsOfAChain_ShareAQuestItemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["first_hunt.quest"] = Example("first_hunt"),
+                ["claws_one.quest"] = ClawLink("claws_one", "captain", Newcomer.Captain, "", "dog", Dog),
+                ["claws_two.quest"] = ClawLink("claws_two", "guard", Newcomer.Guard, "after claws_one", "wolf", Wolf),
+            },
+            GameSettings = o => (o.Quests.RefuseBadTexts, o.Portals.FightSeconds) = (true, 0),
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+
+        foreach (var (id, person, monster) in new[] { ("claws_one", s.Captain, Dog), ("claws_two", s.Guard, Wolf) })
+        {
+            await server.OnTheTickAsync(() => s.Of(id).State.SetName("gather"));
+            if (monster == Wolf)
+            {
+                await s.KillAsync(Dog, 1);
+                await s.Bot.SyncAsync(ct);
+                s.Bot.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, out var _).Should().BeFalse("the first quest of the chain is done: its monster drops no more");
+            }
+
+            await s.KillAsync(monster, 1);
+            var onGround = await s.Bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, Timeout, ct);
+            await s.Bot.SendAsync(new ItemPickup { Vid = onGround.Vid }, ct);
+            await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+            await s.TalkAsync(person);
+            await s.Bot.AnswerQuestAsync(0, ct); // yes, hand it over
+            await s.WaitAsync(id, "done");
+            await s.Bot.ContinueQuestAsync(ct);
+        }
+
+        (await server.ReadAsync(() => s.Player.Inventory.Items.Any(i => i.ItemId == TestServer.QuestClaw))).Should().BeFalse("both pieces were handed in");
+    }
+
+    /// <summary>A piece left over by the earlier quest of a chain counts for the later one, and is still bound to its owner</summary>
+    [Fact]
+    public async Task APieceLeftOver_CountsForTheLaterQuest_AndStaysBoundAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            ClawAntiFlags = 0, // the server binds it, not the table
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["first_hunt.quest"] = Example("first_hunt"),
+                ["claws_one.quest"] = ClawLink("claws_one", "captain", Newcomer.Captain, "", "dog", Dog).Replace("100% up to 1", "100% up to 2", StringComparison.Ordinal),
+                ["claws_two.quest"] = ClawLink("claws_two", "guard", Newcomer.Guard, "after claws_one", "wolf", Wolf),
+            },
+            GameSettings = o => (o.Quests.RefuseBadTexts, o.Portals.FightSeconds) = (true, 0),
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        int Claws() => s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => i.Count);
+
+        await server.OnTheTickAsync(() => s.Of("claws_one").State.SetName("gather"));
+        for (var n = 1; n <= 2; n++)
+        {
+            var had = n;
+            await s.KillAsync(Dog, 1);
+            var onGround = await s.Bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, Timeout, ct);
+            await s.Bot.SendAsync(new ItemPickup { Vid = onGround.Vid }, ct);
+            await server.WaitOnTheTickAsync(() => Claws() == had, $"he has {had}", ct);
+        }
+
+        await s.TalkAsync(s.Captain);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync("claws_one", "done");
+        await s.Bot.ContinueQuestAsync(ct);
+        (await server.ReadAsync(Claws)).Should().Be(1, "it took one of the two");
+        const uint bound = Pallasite.Game.Quest.Files.QuestDefinitionChecks.QuestPropertyMask;
+        (await server.ReadAsync(() => server.Services.GetRequiredService<IItemManager>().GetItem(TestServer.QuestClaw)!.AntiFlags & bound)).Should().Be(bound);
+
+        await server.OnTheTickAsync(() => s.Of("claws_two").State.SetName("gather"));
+        await s.TalkAsync(s.Guard);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync("claws_two", "done");
+        (await server.ReadAsync(Claws)).Should().Be(0, "the piece of the first quest paid the second, with no kill");
+    }
+
     /// <summary>A tradeable drop falls only for the one with the quest, goes to somebody else like any item, and falls again when his bag has none</summary>
     [Fact]
     public async Task ATradeableDrop_IsGivenAway_AndFallsAgainAsync()
