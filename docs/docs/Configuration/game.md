@@ -929,7 +929,7 @@ Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `stat
 |---|---|---|---|
 |`Enabled`|`bool`|`false`|off: the server has no kingdom war|
 |`MinLevel`, `MaxLevel`|`int`|`50`, `99`|who may sign up|
-|`Places`|`int`|`66`|characters of one kingdom, at most 300|
+|`Places`|`int`|`100`|characters of one kingdom, at most 300|
 |`AwayMinutes`|`int`|`10`|who is away from the grounds this long loses his place to the next one; his account stays bound to him|
 |`GateSeconds`|`int`|`10`|from the key on the seal to the move|
 |`KeyHoldSeconds`|`int`|`0`|our rule, off at 0: set from 30 to 3600, the key is for the seal and does not stay in a bag; after this long it goes back to the boss, and after three times this long in bags, all holders together, nobody takes it for as long|

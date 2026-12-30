@@ -27,7 +27,7 @@ public partial class KingdomWarTests
 
     private static string Pt(Text text, params object[] args) => text.Format(Language.Pt, args);
 
-    private static async Task<TestServer> StartAsync(int places = 66, TimeProvider? clock = null, string? regen = null, int keyHold = 0, int roundPoints = 250)
+    private static async Task<TestServer> StartAsync(int? places = null, TimeProvider? clock = null, string? regen = null, int keyHold = 0, int roundPoints = 250)
     {
         var server = new TestServer
         {
@@ -48,7 +48,7 @@ public partial class KingdomWarTests
                 o.Portals.WarpSeconds = 0;
                 o.Dungeons.AbsentSeconds = 10; // a war's places outlast it
                 o.KingdomWar.Enabled = true;
-                o.KingdomWar.Places = places;
+                if (places is { } limit) o.KingdomWar.Places = limit; // else the default
                 o.KingdomWar.GateSeconds = 1;
                 o.KingdomWar.RoundPoints = roundPoints;
                 o.KingdomWar.KeyHoldSeconds = keyHold;
@@ -173,6 +173,29 @@ public partial class KingdomWarTests
         await GmCommandChangeTests.SaysAsync(server, "kingdomwar", "war: open, 2 signed up -> no war", ct);
         await GmCommandChangeTests.SaysAsync(server, "kingdomwar", "war announced in 10 min", ct);
         server.Logs.Should().Contain(l => l.Contains("Marechal (account ", StringComparison.Ordinal) && l.Contains("used stop: open, 2 signed up -> no war", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TheDefaultPlacesOfAKingdom_Fill_AndTheNextOneIsRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        await using var last = await EnterAsync(server, "Guerreiro1", ct, account: "guerreiro");
+        await using var late = await EnterAsync(server, "Guerreiro3", ct);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            // all the places but one, taken without bots: a place is a fighter of the war
+            for (uint i = 0; i < 99; i++) War(server).Current!.Fighters[Guid.NewGuid()] = new(1_000_000 + i, EEmpire.SHINSOO);
+        });
+
+        await AskAsync(last, npc, ct);
+        await server.FollowWarpAsync("guerreiro", last, "Guerreiro1", ct);
+        await AskAsync(late, npc, ct);
+
+        await SaidAsync(late, Pt(Texts.KingdomWar.Full), ct);
+        await server.OnTheTickAsync(() => War(server).Current!.Of(EEmpire.SHINSOO).Should().Be(100));
     }
 
     [Fact]
