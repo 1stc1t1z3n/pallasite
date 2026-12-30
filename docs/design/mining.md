@@ -36,7 +36,7 @@ The points are in socket 0 of the pickaxe (as the rods of fishing: each tool has
   Other packets: `ClickNpc` (`TPacketCGOnClick`) to click the vein, `ItemGive` (`TPacketCGGiveItem`) to give the pickaxe or the ore, `ChatOutcoming` (`TPacketGCChat`) for the lines, the usual item packets (`TPacketGCItemSet`, `TPacketGCItemDel`).
 - The Mining Guide and the use of ores in jewellery: `ore-in-jewellery.md`.
 - **The Guild's alchemist** smelts by the same rules and the same write, on the Guild's terms (`guild-land.md`). The chances are `ownChance` and `otherChance` of `mining.json` (60 and 30).
-- **Not built:** the change of kind of a vein for yang, the kingdom price.
+- **The kind of a vein is never changed:** no public page shows it. What is meant is the change of the ore of the alchemist on a guild's land, which is built (`guild-land.md`).
 
 ## Veins
 A vein is a monster of an NPC race that the operator names (`vein`), with `Vein` set: **no blow hurts it** (`Damage` answers -1 before anything else), digging never uses it up, and it goes when its life is over (7 to 15 minutes), when a dig on it ends with no roll.

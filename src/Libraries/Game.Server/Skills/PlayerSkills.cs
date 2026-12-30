@@ -659,7 +659,7 @@ public partial class PlayerSkills : IPlayerSkills
             return true;
         }
 
-        if (_cooldownExpiry.TryGetValue(skillId, out var expiry) && _player.ClockMs < expiry)
+        if (_cooldownExpiry.TryGetValue(skillId, out var expiry) && _player.ClockMs < expiry && !_player.NoSkillWaits)
         {
             // used again before the cooldown ended: the hits of the last use stop too
             if (_casts.TryGetValue(skillId, out var running)) running.Stop();

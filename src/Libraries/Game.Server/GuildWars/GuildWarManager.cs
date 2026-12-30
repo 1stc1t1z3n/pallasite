@@ -214,6 +214,23 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     /// <summary>The wars in memory (tests)</summary>
     internal IReadOnlyList<War> Wars => _book.Wars;
 
+    /// <summary>The war of the two guilds, named in either order</summary>
+    internal War? Between(string first, string second) => _book.Wars.Find(w =>
+        string.Equals(w.NameA, first, StringComparison.OrdinalIgnoreCase) && string.Equals(w.NameB, second, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(w.NameA, second, StringComparison.OrdinalIgnoreCase) && string.Equals(w.NameB, first, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A running war ends as a draw, by the clock's usual way. On the tick</summary>
+    internal bool StopByStaff(War war)
+    {
+        if (war.Status != GuildWarStatus.OnWar || war.Over || war.Busy) return false;
+        (war.Outcome, war.Over) = (0, true);
+        _book.PublishRunning();
+        return true;
+    }
+
+    /// <summary>A war that is not over is dropped, with no result. On the tick</summary>
+    internal bool CancelByStaff(War war) => _clock.Cancel(war);
+
     /// <summary>How many wars are in memory (tests)</summary>
     internal int WarCount => _book.Wars.Count;
 

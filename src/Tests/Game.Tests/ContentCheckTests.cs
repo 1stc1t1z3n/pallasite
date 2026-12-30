@@ -58,6 +58,32 @@ public sealed class ContentCheckTests : IDisposable
     }
 
     [Fact]
+    public void Warnings_AreNeverAnError_AndNeverCrowdOneOut()
+    {
+        var report = new ContentReport();
+        for (var i = 0; i < 300; i++) report.Warn("a.json", "", "bad_value", "a warning");
+        report.ExitCode.Should().Be(0);
+        report.Faults.Should().HaveCount(ContentReport.MaxFaults + 1).And.OnlyContain(f => f.Severity == ContentFault.Warning);
+        report.Faults[^1].Code.Should().Be(ContentCodes.TooManyFaults);
+
+        report.Error("a.json", "", ContentCodes.OverLimit, "an error");
+        report.ExitCode.Should().Be(1);
+        report.Faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Code.Should().Be(ContentCodes.OverLimit);
+    }
+
+    /// <summary>A file read after the list is full is still refused: the errors are counted, listed or not</summary>
+    [Fact]
+    public void ABadFile_IsRefused_WhenTheErrorsAreNoLongerListed()
+    {
+        var report = new ContentReport();
+        for (var i = 0; i < 300; i++) report.Error("a.json", "", "bad_value", "an error");
+
+        ContentFiles.Parse("b.json", """{ "a": 1, "a": 2 }""", report).Should().BeNull();
+
+        report.ErrorCount.Should().Be(301);
+    }
+
+    [Fact]
     public void AFile_IsReadOnlyFromInsideItsFolder_AndNotWhenTooBig()
     {
         var report = new ContentReport();
