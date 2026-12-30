@@ -16,6 +16,7 @@ using Pallasite.Game.Brewing;
 using Pallasite.Game.Content;
 using Pallasite.Game.Drops;
 using Pallasite.Game.Fishing;
+using Pallasite.Game.Lands;
 using Pallasite.Game.Mining;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
@@ -195,6 +196,9 @@ public static class Program
         var mining = game.Mining.Enabled ? await ReadAsync<MiningFile>(files, "mining.json", MiningFile.TryParse) : null;
         mining?.Places.RemoveAll(p => !hosted.Contains(p.Map));
         var alchemist = await ReadAsync<AlchemistFile>(files, "alchemist.json", AlchemistFile.TryParse);
+        // guild land is on with lands.json; what a guild builds counts when it has a plot on one of the maps
+        var lands = await ReadAsync<LandFile>(files, "lands.json", LandFile.TryParse);
+        var buildings = lands?.Lands!.Any(p => hosted.Contains(p!.Map)) == true ? await ReadAsync<BuildingFile>(files, "buildings.json", BuildingFile.TryParse) : null;
         var dungeons = await DungeonsAsync(files, game);
         var faults = new ContentReport();
         var quests = await QuestCheck.RunningAsync(Path.Combine(server, "data"), game, faults);
@@ -209,7 +213,7 @@ public static class Program
                 // of a repeated number the last one counts, as in World
                 (await groups.GetSpawnGroupsAsync()).GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.Last()),
                 (await groups.GetSpawnGroupCollectionsAsync()).GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.Last()),
-                game, dungeons, quests, provider.GetRequiredService<SpecialItemGroups>(), provider.GetRequiredService<BrewingService>().File, fishing, mining, alchemist),
+                game, dungeons, quests, provider.GetRequiredService<SpecialItemGroups>(), provider.GetRequiredService<BrewingService>().File, fishing, mining, alchemist, buildings),
             [.. hosted.Where(m => !numbers.ContainsKey(m))]);
     }
 

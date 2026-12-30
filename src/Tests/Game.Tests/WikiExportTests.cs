@@ -16,6 +16,8 @@ using Pallasite.Game.Brewing;
 using Pallasite.Game.Content;
 using Pallasite.Game.Drops;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Lands;
+using Pallasite.Game.Mining;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Quest.Files;
@@ -64,7 +66,7 @@ public sealed class WikiExportTests : IDisposable
 
     private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false, bool spots = false,
         DungeonFile[]? dungeons = null, QuestDefinition[]? quests = null, BrewingFile? brewing = null, Func<GameOptions, GameOptions>? change = null,
-        uint risesInto = 0)
+        uint risesInto = 0, MiningFile? mining = null, BuildingFile? buildings = null)
     {
         var token = TestContext.Current.CancellationToken;
         using var files = new PhysicalFileProvider(Data);
@@ -92,9 +94,9 @@ public sealed class WikiExportTests : IDisposable
         animations.GetAnimation(101, AnimationType.ATTACK, AnimationSubType.GENERAL).Returns(new Animation(1.5f, 0, 0, 0));
         var source = new WikiSource(manager, items,
             [Monster(101, dropItem: 20, risesInto: risesInto), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP),
-                .. dungeons is null ? [] : new[] { Monster(601), Monster(602), Monster(603), Monster(604), Monster(605), Monster(606), Monster(607) }], animations, skills, drops, refine, bonuses, shops, experience,
+                .. buildings is null ? [] : new[] { Monster(20301, EEntityType.NPC) }, .. dungeons is null ? [] : new[] { Monster(601), Monster(602), Monster(603), Monster(604), Monster(605), Monster(606), Monster(607) }], animations, skills, drops, refine, bonuses, shops, experience,
             [new WikiMap(7, 3, 3, await new SpawnPointProvider(NullLogger<SpawnPointProvider>.Instance, parser, files).GetSpawnPointsForMapAsync("secret_folder"))],
-            (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options, dungeons, quests, Brewing: brewing);
+            (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options, dungeons, quests, Brewing: brewing, Mining: mining, Buildings: buildings);
         var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all, spots);
         (_items, _skills) = (_leftOutItems, _leftOutSkills);
         return built.ToDictionary(f => f.File, f => f.Rows.Select(r => JsonSerializer.SerializeToElement(r, r.GetType(), Program.Json)).ToList());
@@ -139,6 +141,29 @@ public sealed class WikiExportTests : IDisposable
 
         files["brewing"].Single().ToString().Should().Be("""{"npc":9001,"item":13,"count":1,"chance":40,"yang":700,"level":0,"ingredients":[{"item":20,"count":3}]}""");
         files["items"].Select(i => i.GetProperty("id").GetUInt32()).Should().Contain(13).And.NotContain(99);
+    }
+
+    /// <summary>
+    /// 13 is smelted out of the ore 10, by one who comes with a building: its stone 12 can be had. With 13 itself as material, nothing ever puts
+    /// it up.
+    /// </summary>
+    [Theory]
+    [InlineData(12, true)]
+    [InlineData(13, false)]
+    public async Task AnNpcOfABuildingThatCanBePutUpIsSomewhereAsync(int material, bool built)
+    {
+        Fill();
+        var mining = new MiningFile
+        {
+            Pickaxes = [20], Ores = [new OreKind { Ore = 10, Refined = 13, Smelter = 20301 }],
+            Places = [new VeinPlace { Kinds = [new VeinKind { Ore = 10, Weight = 1 }] }]
+        };
+        var buildings = new BuildingFile([new Building(1, "alchemist", null, 0, [new Material((uint)material, 1)], Npc: 20301)]);
+
+        var files = await BuildAsync(mining: mining, buildings: buildings);
+
+        files["items"].Any(i => i.GetProperty("id").GetUInt32() == 13).Should().Be(built);
+        files["monsters"].Any(m => m.GetProperty("id").GetUInt32() == 20301).Should().Be(built);
     }
 
     [Theory]

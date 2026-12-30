@@ -14,6 +14,7 @@ using Pallasite.Game.Alchemist;
 using Pallasite.Game.Brewing;
 using Pallasite.Game.Drops;
 using Pallasite.Game.Fishing;
+using Pallasite.Game.Lands;
 using Pallasite.Game.Mining;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.Dungeons;
@@ -37,7 +38,8 @@ internal sealed record WikiSource(
     IDropProvider Drops, RefineTables Refine, ItemAttributeTables Bonuses, INpcShopProvider Shops, IExperienceManager Experience,
     IReadOnlyList<WikiMap> Maps, IReadOnlyDictionary<uint, SpawnGroup> Groups, IReadOnlyDictionary<uint, SpawnGroupCollection> Choices,
     GameOptions Options, IReadOnlyList<DungeonFile>? Dungeons = null, IReadOnlyList<QuestDefinition>? Quests = null,
-    SpecialItemGroups? Chests = null, BrewingFile? Brewing = null, FishingFile? Fishing = null, MiningFile? Mining = null, AlchemistFile? Alchemist = null);
+    SpecialItemGroups? Chests = null, BrewingFile? Brewing = null, FishingFile? Fishing = null, MiningFile? Mining = null, AlchemistFile? Alchemist = null,
+    BuildingFile? Buildings = null);
 
 /// <summary>
 /// The data of a server as players may read it (docs/docs/Guides/wiki-export.md): one list of rows per file, in the order of their numbers, so
@@ -96,9 +98,22 @@ internal static class WikiExport
         var dropping = last.Concat(droppingThere).ToHashSet();
         dropping.IntersectWith(known);
         var drops = monsters.Where(m => dropping.Contains(m.Id)).SelectMany(m => DropChances.Rows(source.Drops, source.Options, m, m.Level)).Concat(DropChances.Common(source.Drops, source.Options)).Where(d => source.ItemManager.GetItem(d.Item) is not null).ToList();
-        var shops = Shops(source, known);
         var questDrops = QuestDrops(source, dropping);
-        var obtainable = Obtainable(source, known, drops, shops, questDrops.Select(d => d.Item));
+        // Who comes with a building of guild land is somewhere once it can be put up, and with him there may be more to get, its materials among it.
+        // It only grows, so asking again until nothing changes ends, and no building stands on what only its own NPC gives.
+        List<ShopRow> shops;
+        HashSet<uint> obtainable;
+        while (true)
+        {
+            shops = Shops(source, known);
+            obtainable = Obtainable(source, known, drops, shops, questDrops.Select(d => d.Item));
+            var come = Brought(source, obtainable).Where(npc => !known.Contains(npc))
+                .SelectMany(npc => source.Monsters.Where(m => m.Id == npc && m.Type == EEntityType.NPC).Take(1)).ToList();
+            if (come.Count == 0) break;
+            monsters = [.. monsters.Concat(come).DistinctBy(m => m.Id).OrderBy(m => m.Id)];
+            known.UnionWith(come.Select(m => m.Id));
+        }
+
         var books = source.Items.Where(i => i.Type == (byte)EItemType.SKILLBOOK && obtainable.Contains(i.Id)).Select(i => i.Values[0]).ToHashSet();
         var learnable = source.Skills.Where(s => PlayerSkills.CanBeLearned(s, books.Contains((int)s.Id))).Select(s => s.Id).ToHashSet();
 
@@ -288,6 +303,16 @@ internal static class WikiExport
         }
 
         return [.. rows.Values];
+    }
+
+    /// <summary>The NPCs of the buildings that can be put up: the materials can be had, and a building of the group it needs can be put up too</summary>
+    private static IEnumerable<uint> Brought(WikiSource source, HashSet<uint> obtainable)
+    {
+        var left = source.Buildings?.Buildings!.Select(b => b!).ToList() ?? [];
+        var up = new List<Building>();
+        bool CanGoUp(Building b) => (b.Materials ?? []).All(m => obtainable.Contains(m!.Item)) && (b.NeedsGroup is null || up.Exists(o => o.Group == b.NeedsGroup));
+        for (List<Building> next; (next = left.FindAll(CanGoUp)).Count > 0; left = [.. left.Except(next)]) up.AddRange(next);
+        return up.Where(b => b.Npc != 0).Select(b => b.Npc).Distinct();
     }
 
     /// <summary>The recipes of the persons who are somewhere</summary>
