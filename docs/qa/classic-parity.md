@@ -48,7 +48,7 @@ The short name in the Source column is a link to the page.
 | Spending several points with one command | the classic command spends one | no public source | any count up to what is left (the server's own choice); `S/Commands/StatValCommand.cs` | `CommandTests` | DIFFERENT ON PURPOSE |
 | Skill points | 4 at level 5, then 1 a level (level - 1 in all) | [exp] | `S/Skills/PlayerSkills.cs:184` | `ClearSkillsTests.AReset_LeavesLevelLessOnePoints` | PROVEN |
 | Support skill points | 1 a level from level 10 | no public source | worked out from the level less the levels spent on support skills, so a level gained alone gives one; `S/Skills/PlayerSkills.cs:199`, `S/World/Entities/PlayerEntity.cs:3633` | `CommandTests.SupportPoints_AreOneForEachLevelFromTen_WhetherTheLevelsComeOneByOneOrTogether`, `CommandTests.ASupportPoint_IsSpentByLearning_AndTheClientIsToldAsync`, `E2E/LevelUpPointsTests` | TESTED |
-| Lycan class | a fifth class of today's game | [status] | there with `Game:Lycan:Enabled`, off by default: four classes | - | DIFFERENT ON PURPOSE |
+| Lycan class | a fifth class of today's game | [status] | there with `Game:Lycan:Enabled`, off by default: four classes | `LycanRulesTests`, `LycanSkillsTests`, `E2E/LycanTests` | DIFFERENT ON PURPOSE |
 
 ## 2. Combat
 
@@ -196,7 +196,7 @@ The short name in the Source column is a link to the page.
 | Most yang held | 1,999,999,999 | [shop] | `S/YangLimit.cs:12` | CP `YangAndShopLimits`, `YangLimitTests` | PROVEN |
 | Selling to a merchant | a fifth of the price, less 3 % | no public source | `S/World/Shop.cs:247` | `ItemDropPersistenceTests` (`SellPrice`) | TESTED |
 | Level, class and gender to wear | from the item data | - | from the item data | `CommandTests` | TESTED |
-| Belt and its slot | today's game | - | worn, with a bag of its own, with `Game:Belts:Enabled`, off by default (`docs/design/belts.md`) | - | DIFFERENT ON PURPOSE |
+| Belt and its slot | today's game | - | worn, with a bag of its own, with `Game:Belts:Enabled`, off by default (`docs/design/belts.md`) | `ItemDropPersistenceTests`, `E2E/BeltTests` | DIFFERENT ON PURPOSE |
 | The two special places | slots 7 and 8, equal: the first if it is empty, otherwise the second; a third item swaps with the second; only the special type with the special mark is worn | no public source | `S/PlayerUtils/Equipment.cs`, `S/World/Entities/PlayerEntity.Special.cs` | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Two special items that exclude each other | the same item twice, or two of one kind, is refused with a message | no public source | the same; the kinds are lists in `Game:Special:Kinds` (none by default) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Putting on a special item | refused within 1.5 s of the own last attack or skill, and while transformed; taking off is allowed | no public source | the same (`Game:Special:PutOnAfterAttackMs`) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
