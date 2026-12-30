@@ -3,7 +3,7 @@ name: pallasite
 
 services:
   pallasite:
-    image: ghcr.io/1stc1t1z3n/pallasite/single:latest
+    image: ghcr.io/1stc1t1z3n/pallasite/single:${PALLASITE_VERSION:-latest} # published from a version tag on; --build makes it here
     build:
       context: ../../..
       dockerfile: src/Executables/Single/Dockerfile

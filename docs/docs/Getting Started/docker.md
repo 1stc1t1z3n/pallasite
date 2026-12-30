@@ -5,21 +5,38 @@ install. You need Docker with Compose, and the game data of your own client.
 
 ## Start
 
-1. Put [`compose.yaml`](https://github.com/1stc1t1z3n/pallasite/blob/main/src/Executables/Single/compose.yaml) in an empty folder.
-2. Make a `data` folder beside it and put your game data there: `item_proto`, `mob_proto`, `atlasinfo.txt` and the rest,
-   as in the [user guide](user.md#quickstart).
-3. Start it:
+1. Take a copy of the repository and go to the folder of the [`compose.yaml`](https://github.com/1stc1t1z3n/pallasite/blob/main/src/Executables/Single/compose.yaml):
 
     ```sh
-    docker compose up -d
+    git clone https://github.com/1stc1t1z3n/pallasite.git
+    cd pallasite/src/Executables/Single
+    ```
+
+2. Make a `data` folder there (`src/Executables/Single/data`) and put your game data in it: `item_proto`, `mob_proto`,
+   `atlasinfo.txt` and the rest, as in the [user guide](user.md#quickstart).
+3. Build the image and start it. The first build takes several minutes:
+
+    ```sh
+    docker compose up -d --build
     docker compose logs -f
     ```
 
 It is ready when the log says `Start listening for connections` for port 11002 and for port 13001, and
 `docker compose ps` says `healthy`. It accepts players of this machine only.
 
-To build the image yourself, from a copy of the repository:
-`docker compose -f src/Executables/Single/compose.yaml up -d --build`.
+Run the commands on this page in that folder. From the root of the repository, add
+`-f src/Executables/Single/compose.yaml` after `docker compose`.
+
+### A published version
+
+From the first version tag on, the image is also in the registry, and nothing has to be built. Put `compose.yaml` alone in
+a folder, the `data` folder beside it, and name the version (the tag `v1.2.3` is the image `1.2.3`) in a `.env` file there:
+
+```sh
+PALLASITE_VERSION=1.2.3
+```
+
+Then `docker compose pull` and `docker compose up -d`.
 
 ## Accounts
 
@@ -90,8 +107,8 @@ docker compose cp pallasite:/var/lib/pallasite ./backup
 docker compose start
 ```
 
-**Update:** back up, then `docker compose pull` and `docker compose up -d`. The volume stays, and the new version brings the
-database up to date. `docker compose down` keeps the volume too; `docker compose down -v` **deletes** it, with every account.
+**Update:** back up, then `git pull` and `docker compose up -d --build`; with a published version, change `PALLASITE_VERSION`,
+then `docker compose pull` and `docker compose up -d`. The volume stays, and the new version brings the database up to date. `docker compose down` keeps the volume too; `docker compose down -v` **deletes** it, with every account.
 
 Keep `stop_grace_period: 70s`: the stop writes what is waiting ([Write-behind and shutdown](../Configuration/write-behind.md)).
 With `docker stop`, add `-t 70`.
