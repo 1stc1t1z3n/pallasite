@@ -144,6 +144,14 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         return now >= until;
     }
 
+    /// <summary>False when the war is over or something is being done to it now</summary>
+    public bool Cancel(War war)
+    {
+        if (war.Over || war.Busy) return false;
+        Run(war, () => CancelAsync(war));
+        return true;
+    }
+
     private void AdvanceMap(War war, DateTime now)
     {
         if (war.Orphan) Run(war, () => CancelAsync(war));

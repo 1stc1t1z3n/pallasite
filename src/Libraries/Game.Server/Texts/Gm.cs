@@ -163,13 +163,111 @@ public static partial class Texts
             "{0} = {1:D}",
             "{0} = {1:D}");
 
+        public static readonly Text QuestUnknown = new("gm.quest-unknown",
+            "{0} não tem uma missão com esse id.",
+            "{0} has no quest with that id.");
+
+        public static readonly Text QuestNone = new("gm.quest-none",
+            "{0} não tem missões com estado.",
+            "{0} has no quest with a state.");
+
+        public static readonly Text QuestValue = new("gm.quest-value",
+            "Flag, estado ou valor inválido.",
+            "Flag, state or value not valid.");
+
+        public static readonly Text QuestFull = new("gm.quest-full",
+            "A missão não aceita mais flags.",
+            "The quest takes no more flags.");
+
+        public static readonly Text QuestNoFlag = new("gm.quest-no-flag",
+            "A missão não tem essa flag.",
+            "The quest does not have that flag.");
+
         public static readonly Text ValueInvalid = new("gm.value-invalid",
             "Valor inválido.",
             "Value not valid.");
 
+        public static readonly Text StatusSeconds = new("gm.status-seconds",
+            "A duração vai de 1 a {0:D} segundos.",
+            "The duration goes from 1 to {0:D} seconds.");
+
+        public static readonly Text StatusApplied = new("gm.status-applied",
+            "Efeito posto em {0} por {1:D} segundo(s).",
+            "Effect put on {0} for {1:D} second(s).");
+
+        public static readonly Text StatusNotApplied = new("gm.status-not-applied",
+            "O efeito não pegou em {0}.",
+            "The effect did not take on {0}.");
+
+        public static readonly Text NoAffects = new("gm.no-affects",
+            "{0} não tem efeitos.",
+            "{0} has no affects.");
+
+        public static readonly Text AffectsRemoved = new("gm.affects-removed",
+            "Efeitos tirados a {0}.",
+            "Affects taken off {0}.");
+
         public static readonly Text JobInvalid = new("gm.job-invalid",
             "Classe inválida.",
             "Job not valid.");
+
+        public static readonly Text ItemBusy = new("gm.item-busy",
+            "Fecha a troca ou a loja primeiro.",
+            "Close the trade or the shop first.");
+
+        public static readonly Text ItemCellEmpty = new("gm.item-cell-empty",
+            "Não há item na posição {0:D} da mochila.",
+            "There is no item in cell {0:D} of the bag.");
+
+        public static readonly Text ItemNotChangeable = new("gm.item-not-changeable",
+            "Este item não pode receber essa alteração.",
+            "This item cannot take that change.");
+
+        public static readonly Text ItemChanged = new("gm.item-changed",
+            "Item alterado.",
+            "Item changed.");
+
+        public static readonly Text MonsterUnknown = new("gm.monster-unknown",
+            "Não há monstro com esse número.",
+            "There is no monster with that number.");
+        public static readonly Text NoticeMapUsage = new("gm.notice-map-usage",
+            "Usa: /notice_map \"mensagem\"",
+            "Use: /notice_map \"message\"");
+
+        public static readonly Text NoSkillWaits = new("gm.no-skill-waits",
+            "As tuas skills já não esperam, até saíres.",
+            "Your skills no longer wait, until you log out.");
+        public static readonly Text AllDuelsEnded = new("gm.all-duels-ended",
+            "Duelos terminados: {0:D}. A fila continua.",
+            "Duels ended: {0:D}. The queue goes on.");
+
+        public static readonly Text QuestPageOpen = new("gm.quest-page-open",
+            "{0} está a ler essa missão. Tenta quando fechar a janela.",
+            "{0} is reading that quest. Try again when the window is closed.");
+
+        public static readonly Text NoDuels = new("gm.no-duels",
+            "Não há duelos de arena.",
+            "There are no arena duels.");
+
+        public static readonly Text NotInDuel = new("gm.not-in-duel",
+            "{0} não está num duelo de arena.",
+            "{0} is not in an arena duel.");
+
+        public static readonly Text DuelsEnded = new("gm.duels-ended",
+            "Duelos terminados: {0:D}.",
+            "Duels ended: {0:D}.");
+
+        public static readonly Text NoWars = new("gm.no-wars",
+            "Não há guerras de Guild.",
+            "There are no Guild wars.");
+
+        public static readonly Text NoSuchWar = new("gm.no-such-war",
+            "Não há uma guerra entre {0} e {1} que possa acabar agora.",
+            "There is no war between {0} and {1} that can be ended now.");
+
+        public static readonly Text WarEnding = new("gm.war-ending",
+            "A terminar a guerra entre {0} e {1}.",
+            "Ending the war between {0} and {1}.");
 
         public static readonly Text WeaponDamage = new("gm.weapon-damage",
             "Dano da arma: {0}-{1}",

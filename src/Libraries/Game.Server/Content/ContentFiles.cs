@@ -129,7 +129,7 @@ internal static class ContentFiles
     /// </summary>
     public static JsonNode? Parse(string file, string text, ContentReport report)
     {
-        var before = report.Faults.Count;
+        var before = report.ErrorCount;
         var options = new JsonReaderOptions { MaxDepth = MaxDepth, CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
         var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(text), options);
         var frames = new Stack<Frame>();
@@ -171,7 +171,7 @@ internal static class ContentFiles
             return null;
         }
 
-        if (report.Faults.Count > before) return null;
+        if (report.ErrorCount > before) return null;
         try
         {
             var node = JsonNode.Parse(text, null, new JsonDocumentOptions { MaxDepth = MaxDepth, CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });

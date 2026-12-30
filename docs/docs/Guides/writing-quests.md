@@ -78,7 +78,7 @@ This is a whole quest and it runs as it is. From the top:
 
    `Pallasite.Single` is the program that starts your server. On Linux write `./Pallasite.Single`, and where the game server is a program of its own, `Pallasite.Game`. This starts nothing: it reads the files and answers. `--text` gives the answer in lines for a person, and `--data data` also looks at the game's own files, to say if a number is nobody's. The answer is empty when all is well. If not, it says the line, the column and what to do.
 
-3. Start the server again: quests are read at the start. A quest with a fault stops it, and it says all the faults at once.
+3. Start the server again: quests are read at the start. A quest with a fault stops it, and it says all the faults at once. A warning is said and stops nothing. At most 100 errors and 100 warnings are listed.
 4. Talk to the Captain with a character of level 5 or more.
 
 Now change something small, such as the number of wolves or the prize, and check it again. Then look for what you need in the table of words.
