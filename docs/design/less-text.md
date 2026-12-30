@@ -1,6 +1,6 @@
 # Less text: what the server says
 
-The owner asked for every player text that changes nothing for the player to go, and for none of it to read as written by an AI. A refusal keeps its reason, a price or a limit stays. No rule or number changed.
+Every player text that changes nothing for the player goes. A refusal keeps its reason, a price or a limit stays. No rule or number changed.
 
 Cut everywhere: "nothing was used up" after a refusal, greetings and closing lines, "not yet" about the server, how to use a window a Metin2 player knows, and two lines for one event (war result and ladder points; listing and fee).
 
