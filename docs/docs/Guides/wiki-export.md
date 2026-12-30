@@ -29,14 +29,16 @@ exports shows what changed.
 
 | File | Each row |
 |---|---|
-| `export.json` | One object: `format` (1), `serverVersion`, `atUtc`, `includesUnobtainable` and, in `files`, the number of rows of each file, for the importer to compare |
+| `export.json` | One object: `format` (1), `serverVersion`, `atUtc`, `includesUnobtainable`, `zeroChanceDrops` (rows of `drops` with a `chance` of 0) and, in `files`, the number of rows of each file, for the importer to compare |
 | `items` | `id`, `name`, `type`, `subtype`, `size`, `restrictions`, `wearSlots`, `limits`, `bonuses`, `values`, `buyPrice` and `sellPrice` (of the table, for one; `unitsPerYang` turns them around), `upgradesTo`, `upgradeSet`, `obtainable` |
-| `monsters` | `id`, `name`, `kind`, `rank`, `level`, `health`, `damage`, `defence`, `experience` (without the rate), `yang` (of the table, with `Game:Rates:GoldAmount`), `recovery`, `fights`, `attackSeconds` (between two hits, from its attack motion and speed), `movement` (100 is the pace of its walking motion), `reach` and, if it is aggressive, `sight` (game units; these four only for what walks and hits), `races`, `behaviour`, `immunities`, `resistances` (negative is a weakness) |
+| `monsters` | `id`, `name`, `kind`, `rank`, `level`, `health`, `damage`, `defence`, `experience` (without the rate), `yang` (of the table, with `Game:Rates:GoldAmount`), `recovery`, `fights`, `attackSeconds` (between two hits, from its attack motion and speed), `movement` (100 is the pace of its walking motion), `reach` and, if it is aggressive, `sight` (game units; these four only for what walks and hits), `races`, `behaviour`, `immunities`, `resistances` (negative is a weakness), and for who is in a dungeon `dungeons`: `dungeon` and `floor` |
 | `skills` | `id`, `name`, `category`, the formulas as text, `flags`, `maxHits`, `range`, `requiredSkill`, `requiredLevel`, `obtainable` |
 | `maps` | `id`, `width`, `height` |
 | `places` | `map`, `monster`, `count` (at the same time, on average), `respawnMin`, `respawnMax` (seconds), `areas` (up to three of nine parts of the map, the fullest first; empty for a monster with a single place on the map) |
 | `spots` | Only with `--include-spots`. Whole cells of a grid of 50 by 50 over a map: `map`, `left`, `top`, `width`, `height` (game units, from the north-west corner of the map; a square of `maps` is 25600), `respawnMin`, `respawnMax` (seconds) and `monsters`, each with its `count` on average |
 | `drops` | `monster` or, for any monster of it, `rank`; `item`, `count`, `chance` (**% for each kill**, with the player at the level of the monster and without bonuses; `Game:Rates:Item` is in it), `rule`, `minLevel`, `maxLevel` |
+| `questDrops` | The `drop` lines of the quests: `quest` (its id), `name` (`pt`, `en`), `rule` (`quest`), `item`, `percent` (as written, for each kill by a player who is in the step; no rate or bonus changes it), `max` (none drops once he holds this many), `monsters`, `during` (only during this period of `Game:Periods`), `tradeable` |
+| `dungeons` | `id`, `name` (`pt`, `en`), `minLevel`, `maxLevel`, `minPlayers`, `maxPlayers`, `timeLimitSeconds` (of the whole run), `deaths`, `npc` (who lets the players in), `waitMinutes`, `sharedStone`, `floors` and `steps` |
 | `shops` | `npc`, `items` with the price of the whole stack |
 | `upgrades`, `scrolls` | The sets of the blacksmith, with chance and materials; what each scroll does |
 | `bonuses` | `type`, `rare`, `weight`, `values` (5 levels), `maxLevels` by piece |
@@ -48,6 +50,25 @@ exports shows what changed.
 Names are the ones of the server's data, in one language. Types that are words are the names of the server's enumerations. New fields may appear
 without changing `format`; a field that changes its meaning does change it.
 
+## Dungeons
+
+The dungeons of `data/dungeons` that are on. Each of the `steps` has a `floor` (steps that begin at the same place are one floor), a `goal`, `limitSeconds`,
+`restSeconds` and `monsters`: `monster`, `count` (at once, on average; of each wave for a wave; none for one that only gets up, or for an NPC) and `from`:
+`start`, `wave`, `threshold` (help a boss calls), `rise` (gets up when another falls), `object` or `npc`. The `kind` of a goal is `killAll`, `kill` (all of
+`monsters`), `kills` (any, between the two numbers of `kills`), `findTheTrueOne`, `use` (the `item`, on the first of `monsters` if there is one) or `goOn` (rest, then
+ask to go on). Floor 0 in `monsters` is the stone or NPC on the floor that everybody shares before the run. No positions go out.
+
+A monster that is only in a dungeon has no row in `places`; its `dungeons` say where it is. It has rows in `drops` only if it can leave something there:
+not one in `noDrops`, of a wave without drops, the help of a boss, or one that gets up as another.
+
+A drop of chance 0 is below one unit of the server's draw on a plain kill. A drop bonus or a lucky kill raises the chance above it, so these rows stay.
+
+## Quest drops
+
+The quests are those a server with these files runs: `data/quests` and `data/quests/shipped`, without the ones in `Game:Quests:Off` and the shipped ones written
+for monsters, items or NPCs this realm does not have. Only the `drop` lines go out, for exported monsters and those that count as them
+(`Game:Quests:SameMonster`). A site can say "with the quest X". Errors in quest files go to the error output.
+
 ## What stays in
 
 - **Spawn points.** Only the part of the map goes out, and for a monster with a single place, a boss, only the map and the time. With the exact points a bot needs no
@@ -55,9 +76,9 @@ without changing `format`; a field that changes its meaning does change it.
   grown to whole cells of a fiftieth of the map and with the ones on the same cells added up, so the points cannot be read back. A monster with a single
   place is left out of the spots, and so is every area where it appears with others: the guards would give a boss away. Here a single place is the same cells
   every time; in `places` it is a single point. It is the choice of who runs the server, and what is published cannot be taken back.
-- **Items and skills no player can get,** by the exported data: an item that no exported monster drops, no shop sells and no possible upgrade gives; a skill that is
+- **Items and skills no player can get,** by the exported data: an item that no exported monster or quest drops, no shop sells and no possible upgrade gives; a skill that is
   not of a class, takes no points and has no book that can be had. The tool says how many. What refers to them goes too: an item whose upgrade stays in says it has none.
-- **Monsters that no exported map has,** with their drops, and shops whose keeper is nowhere: content still to come, or leftovers.
+- **Monsters that no exported map and no dungeon has,** with their drops, and shops whose keeper is nowhere: content still to come, or leftovers.
 - **Doors, portals and the marks of areas,** which are in the table of monsters.
 - Folder names of maps and models, the internal names of items and monsters, monster skills and the settings against cheating.
 - Everything that is not game data: connection strings, credentials and players.
@@ -65,5 +86,5 @@ without changing `format`; a field that changes its meaning does change it.
 ## A realm being prepared
 
 While the drop tables are not written almost no item can be had, and the export is nearly empty. `--include-unobtainable` also writes those items and skills, with
-`obtainable` false, and `includesUnobtainable` true in `export.json`. **Its result is not to be published:** it tells the players what is still to come. A quest or a
-command may give some of them; the data does not say so.
+`obtainable` false, and `includesUnobtainable` true in `export.json`. **Its result is not to be published:** it tells the players what is still to come. A quest's
+prize or a command may give some of them; the export does not say so.

@@ -12,9 +12,12 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game;
+using Pallasite.Game.Content;
 using Pallasite.Game.Drops;
+using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest.Files;
 using Pallasite.Game.Services;
 using Pallasite.Game.Shops;
 using Pallasite.Game.World.AI;
@@ -57,7 +60,8 @@ public sealed class WikiExportTests : IDisposable
         Resists = [10, 0, 0, 236, 0, 0, 0, 0, 0, 0, 0], DropItemId = dropItem
     };
 
-    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false, bool spots = false)
+    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false, bool spots = false,
+        DungeonFile[]? dungeons = null, QuestDefinition[]? quests = null)
     {
         var token = TestContext.Current.CancellationToken;
         using var files = new PhysicalFileProvider(Data);
@@ -83,9 +87,10 @@ public sealed class WikiExportTests : IDisposable
         var animations = Substitute.For<IAnimationManager>();
         animations.GetAnimation(101, AnimationType.ATTACK, AnimationSubType.GENERAL).Returns(new Animation(1.5f, 0, 0, 0));
         var source = new WikiSource(manager, items,
-            [Monster(101, dropItem: 20), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP)], animations, skills, drops, refine, bonuses, shops, experience,
+            [Monster(101, dropItem: 20), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP),
+                .. dungeons is null ? [] : new[] { Monster(601), Monster(602), Monster(603), Monster(604), Monster(605), Monster(606), Monster(607) }], animations, skills, drops, refine, bonuses, shops, experience,
             [new WikiMap(7, 3, 3, await new SpawnPointProvider(NullLogger<SpawnPointProvider>.Instance, parser, files).GetSpawnPointsForMapAsync("secret_folder"))],
-            (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options);
+            (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options, dungeons, quests);
         var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all, spots);
         (_items, _skills) = (_leftOutItems, _leftOutSkills);
         return built.ToDictionary(f => f.File, f => f.Rows.Select(r => JsonSerializer.SerializeToElement(r, r.GetType(), Program.Json)).ToList());
@@ -287,6 +292,91 @@ public sealed class WikiExportTests : IDisposable
         Ids(all["monsters"]).Should().Equal(101, 8001, 9001);
     }
 
+    /// <summary>
+    /// 601 lives only in the dungeon and leaves an item. 602 is in noDrops, 603 comes in waves that drop nothing, 604 is the help of a boss: they are
+    /// exported, but not what the table gives them. 605 gets up as 606, which is the one that drops. 607 is only in a dungeon that is off.
+    /// </summary>
+    [Fact]
+    public async Task WhoLivesOnlyInADungeonIsExportedWithItsFloorsAsync()
+    {
+        Fill();
+        static DungeonFile Read(string id, uint monster, string extra) => DungeonFile.Read(id + ".json", $$"""
+            { "id": "{{id}}", "map": "secret_folder", "name": { "pt": "A Gruta", "en": "The Grotto" }, {{extra}}
+              "entry": { "npc": 9001, "minLevel": 40, "maxLevel": 90, "minPlayers": 2, "maxPlayers": 8, "x": 711, "y": 712 },
+              "exit": { "map": "secret_folder", "x": 713, "y": 714 }, "timeLimitSeconds": 1800,
+              "phases": [
+                { "at": { "x": 721, "y": 722 }, "spawn": [ { "monster": {{monster}}, "x": 731, "y": 732, "count": 3 }, { "monster": 602, "x": 733, "y": 734 }, { "monster": 605, "x": 735, "y": 736 } ],
+                  "until": { "killed": "all" } },
+                { "at": { "x": 741, "y": 742 }, "spawn": [ { "monster": 601, "x": 743, "y": 744 } ], "waves": { "spawn": [ { "monster": 603, "x": 745, "y": 746, "count": 4 } ], "everySeconds": 20, "maxAlive": 8 },
+                  "thresholds": [ { "belowPercent": 50, "monster": 604, "count": 2 } ], "until": { "killed": 601 }, "limitSeconds": 600 } ] }
+            """, new DungeonLimits(), new ContentReport())!;
+
+        (uint Monster, uint Item)[] table = [(601, 13), (602, 99), (603, 99), (604, 99), (605, 99), (606, 28030), (607, 99)];
+        await File.AppendAllTextAsync(Path.Combine(Data, "mob_drop_item.txt"), string.Concat(table.Select(t => $"Group\td{t.Monster}\n{{\n\ttype\tdrop\n\tmob\t{t.Monster}\n\t1\t{t.Item}\t1\t10\n}}\n")), TestContext.Current.CancellationToken);
+
+        var files = await BuildAsync(dungeons: new[] { Read("cave", 601, """ "noDrops": [602], "rises": { "605": 606 }, """), Read("shut", 607, """ "enabled": false, """) }
+            .Where(d => d.Enabled).ToArray());
+
+        var dungeon = files["dungeons"].Single();
+        dungeon.GetProperty("name").ToString().Should().Be("""{"pt":"A Gruta","en":"The Grotto"}""");
+        foreach (var (field, value) in new[] { ("minLevel", 40), ("maxLevel", 90), ("minPlayers", 2), ("maxPlayers", 8), ("timeLimitSeconds", 1800), ("floors", 2) })
+            dungeon.GetProperty(field).GetInt32().Should().Be(value, field);
+        var last = dungeon.GetProperty("steps").EnumerateArray().Last();
+        (last.GetProperty("floor").GetInt32(), last.GetProperty("limitSeconds").GetInt32()).Should().Be((2, 600));
+        last.GetProperty("goal").ToString().Should().Be("""{"kind":"kill","monsters":[601]}""");
+        last.GetProperty("monsters").EnumerateArray().Select(m => (m.GetProperty("monster").GetUInt32(), m.GetProperty("from").GetString()))
+            .Should().Equal((601, "start"), (603, "wave"), (604, "threshold"));
+
+        var monsters = files["monsters"].ToDictionary(m => m.GetProperty("id").GetUInt32());
+        monsters.Keys.Should().Contain([601u, 602u, 603u, 604u, 605u, 606u]).And.NotContain(607);
+        monsters[601].GetProperty("dungeons").ToString().Should().Be("""[{"dungeon":"cave","floor":1},{"dungeon":"cave","floor":2}]""");
+        monsters[101].TryGetProperty("dungeons", out _).Should().BeFalse();
+        var dropping = files["drops"].Where(d => d.TryGetProperty("monster", out _)).Select(d => d.GetProperty("monster").GetUInt32()).Distinct();
+        dropping.Where(m => m is > 600 and < 700).Should().BeEquivalentTo([601u, 606u]);
+        files["items"].Select(i => i.GetProperty("id").GetUInt32()).Should().Contain(13).And.NotContain(99);
+        foreach (var coordinate in new[] { "711", "721", "731", "741", "secret_folder" }) dungeon.ToString().Should().NotContain(coordinate);
+    }
+
+    /// <summary>The drop lines of a quest, with the written percent: the wolf and the one that counts as the wolf, not one that nobody can meet.</summary>
+    [Fact]
+    public async Task WhatAQuestDropsIsExportedWithItsQuestAsync()
+    {
+        Fill();
+        var faults = new ContentReport();
+        var quest = QuestDefinition.Read("flowers.quest", """
+            // Flowers for the seller.
+            quest flowers "Flores" | "Flowers"
+            npc seller = 9001
+            monster wolf = 101
+            monster unmet = 500
+            item flower = 13
+            counter "Flores" | "Blossoms"
+            start {
+                from seller
+                level 4
+                offer {
+                    seller: "Traz flores." | "Bring flowers."
+                }
+            }
+            step gather {
+                goal n: bring 5 flower to seller "Flores" | "Blossoms"
+                drop flower from wolf, unmet 20% up to 5
+                letter "Leva flores." | "Bring flowers."
+                on talk seller {
+                    finish {
+                        experience 1
+                    }
+                }
+            }
+            """u8.ToArray(), faults);
+        quest.Should().NotBeNull(faults.ToText());
+
+        var files = await BuildAsync(quests: [quest!]);
+
+        files["questDrops"].Single().ToString().Should().Be("""{"quest":"flowers","name":{"pt":"Flores","en":"Flowers"},"rule":"quest","item":13,"percent":20,"max":5,"monsters":[101],"tradeable":false}""");
+        files["items"].Select(i => i.GetProperty("id").GetUInt32()).Should().Contain(13);
+    }
+
     /// <summary>A boss has one point: the map and the time are enough. The seller, who also has one, is easy to find on purpose.</summary>
     [Fact]
     public async Task AMonsterWithASinglePlaceHasNoAreaAsync()
@@ -422,6 +512,39 @@ public sealed class WikiExportTests : IDisposable
         File.Copy(Path.Combine("Fixtures", "mob_proto"), Path.Combine(Data, "mob_proto"));
         Write("atlasinfo.txt", "secret_folder\t0\t0\t3\t3\nother_folder\t76800\t0\t3\t3\n");
         Write("maps/index", "7 secret_folder\n");
+        Directory.CreateDirectory(Path.Combine(Data, "dungeons"));
+        Write("dungeons/cave.json", """
+            { "id": "cave", "map": "secret_folder", "entry": { "npc": 9001, "minLevel": 40, "maxLevel": 90, "minPlayers": 1, "maxPlayers": 8, "x": 500, "y": 500 },
+              "exit": { "map": "secret_folder", "x": 600, "y": 600 }, "timeLimitSeconds": 1800 }
+            """);
+        Directory.CreateDirectory(Path.Combine(Data, "quests"));
+        Write("quests/hello.quest", """
+            // The dog carries it.
+            quest hello "Olá" | "Hello"
+            npc man = 101
+            monster dog = 101
+            item thing = 10
+            counter "Coisas" | "Things"
+            start {
+                from man
+                level 4
+                offer {
+                    man: "Traz." | "Bring."
+                }
+            }
+            step gather {
+                goal n: bring 1 thing to man "Coisas" | "Things"
+                drop thing from dog 30% up to 1
+                letter "Leva." | "Bring."
+                on talk man {
+                    finish {
+                        experience 1
+                    }
+                }
+            }
+            """);
+        // a chance below one unit of the server's draw
+        Write("common_drop_item.txt", "PAWN\n1\t15\t0.000001\t10\t1000\n");
         await File.WriteAllTextAsync(Path.Combine(_server, "appsettings.json"),
             """{"maps":["secret_folder","other_folder"],"Database":{"ConnectionString":"Pwd=hidden"},"Game":{"Rates":{"Exp":[{"From":1,"Rate":250}]}}}""", TestContext.Current.CancellationToken);
         var target = Directory.CreateDirectory(_output).FullName;
@@ -429,10 +552,11 @@ public sealed class WikiExportTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(target, "shops.json"), "old", TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(target, "notes.txt"), "mine", TestContext.Current.CancellationToken);
         using var error = new StringWriter();
-        (await Program.RunAsync([_server, target], TextWriter.Null, error)).Should().Be(0, error.ToString());
+        using var said = new StringWriter();
+        (await Program.RunAsync([_server, target], said, error)).Should().Be(0, error.ToString());
         error.ToString().Should().Contain("other_folder"); // only the person who runs it is told
         var first = Read();
-        first.Keys.Should().BeEquivalentTo("items", "monsters", "skills", "maps", "places", "drops", "shops", "upgrades", "scrolls", "bonuses", "rules", "export", "notes");
+        first.Keys.Should().BeEquivalentTo("items", "monsters", "skills", "maps", "places", "drops", "shops", "upgrades", "scrolls", "bonuses", "rules", "questDrops", "dungeons", "export", "notes");
         first["shops"].Should().NotContain("old");
         first["notes"].Should().Be("mine");
         (await Program.RunAsync([_server, target], TextWriter.Null, TextWriter.Null)).Should().Be(0);
@@ -442,6 +566,10 @@ public sealed class WikiExportTests : IDisposable
         // without them again, the file of that run goes away
         (await Program.RunAsync([_server, target], TextWriter.Null, TextWriter.Null)).Should().Be(0);
         Read().Should().NotContainKey("spots");
+        first["dungeons"].Should().Contain("\"id\":\"cave\"");
+        first["questDrops"].Should().Contain("\"quest\":\"hello\"").And.Contain("\"percent\":30");
+        first["export"].Should().Contain("\"zeroChanceDrops\":1");
+        said.ToString().Should().Contain("1 drops have a chance of 0");
         first["export"].Should().Contain("\"format\":1").And.Contain("\"monsters\":1").And.Contain("\"includesUnobtainable\":false");
         string.Concat(first.Values).Should().NotContainAny("secret_folder", "other_folder", "hidden", Environment.UserName, "wiki-export-");
 

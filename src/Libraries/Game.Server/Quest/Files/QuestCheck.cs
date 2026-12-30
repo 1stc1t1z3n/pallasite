@@ -232,7 +232,8 @@ public static class QuestCheck
         }
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null, IReadOnlySet<uint>? elsewhere = null, RealmFiles? realm = null)
+    /// <returns>The quests that a start would run: the folder's and the shipped ones, without those it leaves out</returns>
+    internal static IReadOnlyList<QuestDefinition> Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null, IReadOnlySet<uint>? elsewhere = null, RealmFiles? realm = null)
     {
         // said first: a long list of warnings is cut at its end
         if (realm is not null)
@@ -279,6 +280,27 @@ public static class QuestCheck
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
         DataNames(definitions, new GameMarkNames(items, monsters), report);
+        return running;
+    }
+
+    /// <summary>
+    /// The quests that run with a server's data folder and its options, loaded and checked as <see cref="Option"/> does (the wiki export reads them here).
+    /// A file with a fault is not among them or is one a start would refuse; the faults go to <paramref name="report"/>
+    /// </summary>
+    internal static async Task<IReadOnlyList<QuestDefinition>> RunningAsync(string data, GameOptions game, ContentReport report, CancellationToken token = default)
+    {
+        var folder = Path.Combine(data, "quests");
+        var shipped = Path.Combine(folder, "shipped");
+        if (!Directory.Exists(folder)) return [];
+        var (monsters, items, ordinary, made, alchemist, chests) = await LoadDataAsync(data, report, token);
+        var realm = await RealmFilesAsync(data, shipped, game.Dungeons, report, token);
+        var files = new List<(string Name, byte[] Bytes)>();
+        foreach (var path in ContentFiles.List(folder, Scripts.ScriptCompiler.Suffix, report).Concat(ContentFiles.List(folder, ".json", report)))
+            if (ContentFiles.Read(folder, path, Scripts.ScriptCompiler.MaxBytes, report) is { } bytes) files.Add((Path.GetFileName(path), bytes));
+        HashSet<uint> elsewhere = [.. chests ?? new HashSet<uint>(), .. realm.Prizes, .. game.Periods.Drops.Select(d => d.Item)];
+        if (ordinary is not null) ordinary = ordinary.Union(game.Periods.Drops.Select(d => d.Item)).ToHashSet();
+        var running = Check(files, monsters, items, game.Quests.Limits, report, null, ordinary, null, game.Quests.Places, alchemist, game.Periods, made, elsewhere, realm);
+        return [.. running.Where(d => !game.Quests.Off.Contains(d.Id))];
     }
 
     /// <summary>The data has one name for every language: says which one an English text shows. Last and few, so that these notes do not take the list from the other warnings</summary>

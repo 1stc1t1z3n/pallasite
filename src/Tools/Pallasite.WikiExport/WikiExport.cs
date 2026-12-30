@@ -8,8 +8,11 @@ using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Constants;
+using Pallasite.Game;
+using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest.Files;
 using Pallasite.Game.Services;
 using Pallasite.Game.Skills;
 using Pallasite.Game.World;
@@ -26,7 +29,7 @@ internal sealed record WikiSource(
     IItemManager ItemManager, IReadOnlyList<ItemData> Items, IReadOnlyList<MonsterData> Monsters, IAnimationManager Animations, IReadOnlyList<SkillData> Skills,
     IDropProvider Drops, RefineTables Refine, ItemAttributeTables Bonuses, INpcShopProvider Shops, IExperienceManager Experience,
     IReadOnlyList<WikiMap> Maps, IReadOnlyDictionary<uint, SpawnGroup> Groups, IReadOnlyDictionary<uint, SpawnGroupCollection> Choices,
-    GameOptions Options);
+    GameOptions Options, IReadOnlyList<DungeonFile>? Dungeons = null, IReadOnlyList<QuestDefinition>? Quests = null);
 
 /// <summary>
 /// The data of a server as players may read it (docs/docs/Guides/wiki-export.md): one list of rows per file, in the order of their numbers, so
@@ -62,15 +65,20 @@ internal static class WikiExport
         ArgumentNullException.ThrowIfNull(source);
         var places = source.Maps.SelectMany(m => Places(source, m)).OrderBy(p => p.Map).ThenBy(p => p.Monster).ToList();
 
-        // Only what can be met: a monster that no map has is content still to come, or a leftover. Doors, portals and area marks are no monsters.
-        var met = places.Select(p => p.Monster).ToHashSet();
+        // Only what can be met: a monster that no map and no dungeon has is content still to come, or a leftover. Doors, portals and area marks are no monsters.
+        var (dungeons, inDungeons, droppingThere) = Dungeons(source);
+        var met = places.Select(p => p.Monster).Concat(inDungeons.Keys).ToHashSet();
         var monsters = source.Monsters.Where(m => met.Contains(m.Id) && m.Type is (EEntityType.MONSTER or EEntityType.NPC or EEntityType.STONE)).DistinctBy(m => m.Id).OrderBy(m => m.Id).ToList();
         var known = monsters.Select(m => m.Id).ToHashSet();
         places.RemoveAll(p => !known.Contains(p.Monster));
 
-        var drops = monsters.SelectMany(m => DropChances.Rows(source.Drops, source.Options, m, m.Level)).Concat(DropChances.Common(source.Drops, source.Options)).Where(d => source.ItemManager.GetItem(d.Item) is not null).ToList();
+        // who only lives in a dungeon may never leave anything there (noDrops, a wave, one that gets up again)
+        var dropping = places.Select(p => p.Monster).Concat(droppingThere).ToHashSet();
+        dropping.IntersectWith(known);
+        var drops = monsters.Where(m => dropping.Contains(m.Id)).SelectMany(m => DropChances.Rows(source.Drops, source.Options, m, m.Level)).Concat(DropChances.Common(source.Drops, source.Options)).Where(d => source.ItemManager.GetItem(d.Item) is not null).ToList();
         var shops = Shops(source, known);
-        var obtainable = Obtainable(source, drops, shops);
+        var questDrops = QuestDrops(source, dropping);
+        var obtainable = Obtainable(source, drops, shops, questDrops.Select(d => d.Item));
         var books = source.Items.Where(i => i.Type == (byte)EItemType.SKILLBOOK && obtainable.Contains(i.Id)).Select(i => i.Values[0]).ToHashSet();
         var learnable = source.Skills.Where(s => PlayerSkills.CanBeLearned(s, books.Contains((int)s.Id))).Select(s => s.Id).ToHashSet();
 
@@ -82,11 +90,13 @@ internal static class WikiExport
         IReadOnlyList<(string, IReadOnlyList<object>)> files =
         [
             ("items", [.. items.Select(i => Item(i, obtainable.Contains(i.Id), GoesOut(i.UpgradeId)))]),
-            ("monsters", [.. monsters.Select(m => Monster(m, source))]),
+            ("monsters", [.. monsters.Select(m => Monster(m, source, inDungeons.GetValueOrDefault(m.Id)))]),
             ("skills", [.. skills.Select(s => Skill(s, learnable.Contains(s.Id)))]),
             ("maps", [.. source.Maps.OrderBy(m => m.Id).Select(m => new { m.Id, m.Width, m.Height })]),
             ("places", places),
             ("drops", drops),
+            ("questDrops", [.. questDrops]),
+            ("dungeons", [.. dungeons]),
             ("shops", [.. shops]),
             ("upgrades", [.. source.Refine.Rows.Where(r => includeUnobtainable || sets.Contains(r.Key)).OrderBy(r => r.Key).Select(r => new
             {
@@ -117,9 +127,9 @@ internal static class WikiExport
         UpgradesTo = hasNext ? item.UpgradeId : 0, UpgradeSet = hasNext ? item.UpgradeSet : 0, Obtainable = obtainable
     };
 
-    private static object Monster(MonsterData monster, WikiSource source) => new
+    private static object Monster(MonsterData monster, WikiSource source, IReadOnlyList<InDungeon>? dungeons) => new
     {
-        monster.Id, Name = monster.TranslatedName, Kind = monster.Type, Rank = (EMonsterLevel)monster.Rank, monster.Level, Health = monster.Hp,
+        monster.Id, Name = monster.TranslatedName, Dungeons = dungeons, Kind = monster.Type, Rank = (EMonsterLevel)monster.Rank, monster.Level, Health = monster.Hp,
         Damage = new { Min = monster.DamageRange.ElementAtOrDefault(0), Max = monster.DamageRange.ElementAtOrDefault(1) },
         Defence = monster.Defence, monster.Experience, Yang = new { Min = RatesOptions.Scale(monster.MinGold, source.Options.Rates.GoldAmount), Max = RatesOptions.Scale(monster.MaxGold, source.Options.Rates.GoldAmount) },
         Recovery = new { Seconds = monster.RegenDelay, Percent = monster.RegenPercentage }, Fights = monster.BattleType,
@@ -260,9 +270,9 @@ internal static class WikiExport
     /// What drops, is sold or comes from upgrading one of those with materials that can be had too. A quest or a command can give others: the
     /// data does not say so.
     /// </summary>
-    private static HashSet<uint> Obtainable(WikiSource source, List<DropRow> drops, List<ShopRow> shops)
+    private static HashSet<uint> Obtainable(WikiSource source, List<DropRow> drops, List<ShopRow> shops, IEnumerable<uint> ofQuests)
     {
-        var found = drops.Select(d => d.Item).Concat(shops.SelectMany(s => s.Items).Select(i => i.Item)).ToHashSet();
+        var found = drops.Select(d => d.Item).Concat(shops.SelectMany(s => s.Items).Select(i => i.Item)).Concat(ofQuests).ToHashSet();
         int before;
         do
         {
@@ -297,6 +307,120 @@ internal static class WikiExport
         MonsterRecovery = source.Options.Battle.MonsterRegen
             ? new { IdleSeconds = Math.Max(1, source.Options.Battle.MonsterRegenIdleSeconds), Stones = source.Options.Battle.MonsterRegenStones } : null
     };
+
+    internal sealed record InDungeon(string Dungeon, int Floor);
+
+    internal sealed record DungeonRow(string Id, TextPair Name, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int TimeLimitSeconds, int Deaths,
+        uint Npc, int? WaitMinutes, uint? SharedStone, int Floors, IReadOnlyList<DungeonStep> Steps);
+
+    internal sealed record DungeonStep(int Floor, DungeonGoal Goal, int? LimitSeconds, int RestSeconds, IReadOnlyList<DungeonMonster> Monsters);
+
+    internal sealed record DungeonGoal(string Kind, IReadOnlyList<uint>? Monsters = null, IReadOnlyList<int>? Kills = null, uint? Item = null);
+
+    /// <param name="Count">On average, at once; for a wave, in each wave; null for one that only gets up, or an NPC the step names</param>
+    internal sealed record DungeonMonster(uint Monster, double? Count, string From);
+
+    /// <summary>
+    /// The dungeons that are on; the monsters and people of each, with the floors they are on; and those that can leave something there. No coordinates go out.
+    /// A floor is a run of steps that begin at the same place.
+    /// </summary>
+    private static (List<DungeonRow> Rows, Dictionary<uint, List<InDungeon>> Where, HashSet<uint> Dropping) Dungeons(WikiSource source)
+    {
+        var rows = new List<DungeonRow>();
+        var rising = source.Monsters.ToDictionary(m => m.Id, m => m.ResurrectionId);
+        var where = new Dictionary<uint, List<InDungeon>>();
+        var dropping = new HashSet<uint>();
+        foreach (var file in (source.Dungeons ?? []).OrderBy(d => d.Id, StringComparer.Ordinal))
+        {
+            var noDrops = (file.NoDrops ?? []).ToHashSet();
+            var rises = file.RisesByVnum();
+            var steps = new List<DungeonStep>();
+            var (floor, at) = (0, (DungeonPoint?)null);
+            var stone = file.SharedFloor is { Stone: not 0 } shared ? shared.Stone : (uint?)null;
+            if (file.SharedFloor is { Npc: not 0 } keeper) Meet(keeper.Npc, file.Id, 0);
+            if (stone is { } first) // on the open map, with the map's own rules
+            {
+                Meet(first, file.Id, 0);
+                dropping.Add(first);
+            }
+
+            foreach (var phase in file.PhaseList)
+            {
+                if (phase.At != at) (floor, at) = (floor + 1, phase.At);
+                var found = new List<(uint Monster, double? Count, string From, bool Drops)>();
+                foreach (var line in phase.Spawn ?? []) found.AddRange(Line(line, "start", true));
+                if (phase.TrueOne is { } hidden) found.Add((hidden.Monster, 1, "start", true));
+                foreach (var line in phase.Waves?.Spawn ?? []) found.AddRange(Line(line, "wave", phase.Waves!.Drops));
+                // the help of a boss carries nothing
+                foreach (var t in phase.Thresholds ?? []) found.AddRange(Line(new PhaseSpawn(t.Monster, 0, 0, t.Count, t.Group), "threshold", false));
+                // one that falls gets up as another, which leaves what the fallen one would have
+                for (var i = 0; i < found.Count && found.Count < 500; i++)
+                {
+                    var up = RisesInto(found[i].Monster);
+                    if (up != 0 && !found.Exists(f => f.Monster == up && f.From == "rise")) found.Add((up, null, "rise", found[i].Drops));
+                }
+
+                found.AddRange((phase.Objects ?? []).Select(o => (o.Npc, (double?)1, "object", false)));
+                if (phase.GoOn is { Npc: not 0 } goOn) found.Add((goOn.Npc, null, "npc", false));
+                found.AddRange((phase.Smiths?.DrawnFrom ?? []).Select(s => (s.Npc, (double?)null, "npc", false)));
+
+                foreach (var f in found)
+                {
+                    Meet(f.Monster, file.Id, floor);
+                    if (f.Drops && !noDrops.Contains(f.Monster) && RisesInto(f.Monster) == 0) dropping.Add(f.Monster);
+                }
+
+                steps.Add(new(floor, Goal(phase), phase.LimitSeconds, phase.RestSeconds, [.. found.GroupBy(f => (f.Monster, f.From))
+                    .OrderBy(g => g.Key.Monster).ThenBy(g => g.Key.From, StringComparer.Ordinal)
+                    .Select(g => new DungeonMonster(g.Key.Monster, g.Any(f => f.Count is not null) ? Math.Round(g.Sum(f => f.Count ?? 0), 2) : null, g.Key.From))]));
+            }
+
+            var entry = file.Entry;
+            rows.Add(new(file.Id, new TextPair(file.NameIn(API.Language.Pt), file.NameIn(API.Language.En)), entry.MinLevel, entry.MaxLevel, entry.MinPlayers, entry.MaxPlayers,
+                file.TimeLimitSeconds, file.Deaths, entry.Npc, entry.Wait, stone, floor, steps));
+
+            uint RisesInto(uint monster) => rises.GetValueOrDefault(monster, rising.GetValueOrDefault(monster)) is var up && rising.ContainsKey(up) ? up : 0;
+        }
+
+        return (rows, where, dropping);
+
+        void Meet(uint monster, string dungeon, int floor)
+        {
+            if (!where.TryGetValue(monster, out var list)) where[monster] = list = [];
+            if (!list.Contains(new(dungeon, floor))) list.Add(new(dungeon, floor));
+        }
+
+        IEnumerable<(uint Monster, double? Count, string From, bool Drops)> Line(PhaseSpawn line, string from, bool drops) =>
+            line.Group != 0
+                ? Members(source, line.Group).Select(m => (m, (double?)line.Count, from, drops))
+                : line.Kinds.Select(m => (m, (double?)((double)line.Count / line.Kinds.Count), from, drops));
+    }
+
+    private static DungeonGoal Goal(DungeonPhase phase) =>
+        phase.GoOn is not null ? new("goOn")
+        : phase.Until.Kind switch
+        {
+            PhaseEnd.EndKind.All => new("killAll"),
+            PhaseEnd.EndKind.Vnum => new("kill", [phase.Until.Vnum]),
+            PhaseEnd.EndKind.Vnums => new("kill", [.. phase.Until.Listed()]),
+            PhaseEnd.EndKind.True => new("findTheTrueOne", [phase.TrueOne!.Monster]),
+            PhaseEnd.EndKind.Kills => new("kills", Kills: phase.Until.Kills),
+            _ => new("use", phase.Until.Used!.On == 0 ? null : [phase.Until.Used.On], Item: phase.Until.Used.Item)
+        };
+
+    /// <param name="Percent">As the script writes it, for each kill by the one who is in the step; no rate or bonus changes it</param>
+    /// <param name="Max">He gets no more once he holds this many</param>
+    internal sealed record QuestDropRow(string Quest, TextPair Name, string Rule, uint Item, int Percent, int Max, IReadOnlyList<uint> Monsters, string? During, bool Tradeable);
+
+    /// <summary>The <c>drop</c> lines of the quests that run, for the monsters that are exported (and those that count as the same: <c>Game:Quests:SameMonster</c>)</summary>
+    private static List<QuestDropRow> QuestDrops(WikiSource source, HashSet<uint> dropping) =>
+        [.. (source.Quests ?? []).SelectMany(q => q.Script.Steps.SelectMany(s => s.Drops).Select(d => (Quest: q, Drop: d)))
+            .Where(x => source.ItemManager.GetItem(x.Drop.Item) is not null)
+            .GroupBy(x => (x.Quest.Id, x.Drop.Item, x.Drop.Percent, x.Drop.Max, x.Drop.During, x.Drop.Tradeable))
+            .Select(g => new QuestDropRow(g.Key.Id, g.First().Quest.Script.Title, "quest", g.Key.Item, g.Key.Percent, g.Key.Max,
+                [.. dropping.Where(m => g.Any(x => x.Drop.Monsters.Contains(source.Options.Quests.KindOf(m)))).Order()], g.Key.During, g.Key.Tradeable))
+            .Where(r => r.Monsters.Count > 0)
+            .OrderBy(r => r.Quest, StringComparer.Ordinal).ThenBy(r => r.Item).ThenBy(r => r.Percent).ThenBy(r => r.Max).ThenBy(r => r.During, StringComparer.Ordinal)];
 
     /// <summary>The names of the flags; one the server has no name for is left out: it does nothing with it.</summary>
     private static IEnumerable<string> Words<T>(T flags) where T : struct, Enum =>
