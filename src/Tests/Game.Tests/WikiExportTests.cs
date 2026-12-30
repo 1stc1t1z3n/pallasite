@@ -308,7 +308,10 @@ public sealed class WikiExportTests : IDisposable
                 { "at": { "x": 721, "y": 722 }, "spawn": [ { "monster": {{monster}}, "x": 731, "y": 732, "count": 3 }, { "monster": 602, "x": 733, "y": 734 }, { "monster": 605, "x": 735, "y": 736 } ],
                   "until": { "killed": "all" } },
                 { "at": { "x": 741, "y": 742 }, "spawn": [ { "monster": 601, "x": 743, "y": 744 } ], "waves": { "spawn": [ { "monster": 603, "x": 745, "y": 746, "count": 4 } ], "everySeconds": 20, "maxAlive": 8 },
-                  "thresholds": [ { "belowPercent": 50, "monster": 604, "count": 2 } ], "until": { "killed": 601 }, "limitSeconds": 600 } ] }
+                  "thresholds": [ { "belowPercent": 50, "monster": 604, "count": 2 } ], "until": { "killed": 601 }, "limitSeconds": 600 },
+                { "at": { "x": 751, "y": 752 }, "trueOne": { "monster": 601, "places": [ { "x": 1, "y": 1 }, { "x": 2, "y": 2 }, { "x": 3, "y": 3 } ] }, "until": { "killed": "true" } },
+                { "at": { "x": 761, "y": 762 }, "spawn": [ { "monster": 601, "x": 1, "y": 1 } ], "objects": [ { "npc": 9001, "x": 2, "y": 2 } ],
+                  "keys": [ { "item": 13, "from": [601], "everyKills": [1, 1] }, { "item": 14, "from": [601], "everyKills": [1, 1], "false": true } ], "until": { "used": { "item": 13, "on": 9001 } } } ] }
             """, new DungeonLimits(), new ContentReport())!;
 
         (uint Monster, uint Item)[] table = [(601, 13), (602, 99), (603, 99), (604, 99), (605, 99), (606, 28030), (607, 99)];
@@ -319,9 +322,14 @@ public sealed class WikiExportTests : IDisposable
 
         var dungeon = files["dungeons"].Single();
         dungeon.GetProperty("name").ToString().Should().Be("""{"pt":"A Gruta","en":"The Grotto"}""");
-        foreach (var (field, value) in new[] { ("minLevel", 40), ("maxLevel", 90), ("minPlayers", 2), ("maxPlayers", 8), ("timeLimitSeconds", 1800), ("floors", 2) })
+        foreach (var (field, value) in new[] { ("minLevel", 40), ("maxLevel", 90), ("minPlayers", 2), ("maxPlayers", 8), ("timeLimitSeconds", 1800), ("floors", 4) })
             dungeon.GetProperty(field).GetInt32().Should().Be(value, field);
-        var last = dungeon.GetProperty("steps").EnumerateArray().Last();
+        var steps = dungeon.GetProperty("steps").EnumerateArray().ToList();
+        // the true one among three is not told apart, nor is the true key
+        steps[2].GetProperty("goal").ToString().Should().Be("""{"kind":"findTheTrueOne","monsters":[601]}""");
+        steps[2].GetProperty("monsters").ToString().Should().Be("""[{"monster":601,"count":3,"from":"start"}]""");
+        steps[3].GetProperty("goal").ToString().Should().Be("""{"kind":"use","monsters":[9001]}""");
+        var last = steps[1];
         (last.GetProperty("floor").GetInt32(), last.GetProperty("limitSeconds").GetInt32()).Should().Be((2, 600));
         last.GetProperty("goal").ToString().Should().Be("""{"kind":"kill","monsters":[601]}""");
         last.GetProperty("monsters").EnumerateArray().Select(m => (m.GetProperty("monster").GetUInt32(), m.GetProperty("from").GetString()))
@@ -329,7 +337,7 @@ public sealed class WikiExportTests : IDisposable
 
         var monsters = files["monsters"].ToDictionary(m => m.GetProperty("id").GetUInt32());
         monsters.Keys.Should().Contain([601u, 602u, 603u, 604u, 605u, 606u]).And.NotContain(607);
-        monsters[601].GetProperty("dungeons").ToString().Should().Be("""[{"dungeon":"cave","floor":1},{"dungeon":"cave","floor":2}]""");
+        monsters[601].GetProperty("dungeons").ToString().Should().Be("""[{"dungeon":"cave","floor":1},{"dungeon":"cave","floor":2},{"dungeon":"cave","floor":3},{"dungeon":"cave","floor":4}]""");
         monsters[101].TryGetProperty("dungeons", out _).Should().BeFalse();
         var dropping = files["drops"].Where(d => d.TryGetProperty("monster", out _)).Select(d => d.GetProperty("monster").GetUInt32()).Distinct();
         dropping.Where(m => m is > 600 and < 700).Should().BeEquivalentTo([601u, 606u]);
@@ -375,6 +383,45 @@ public sealed class WikiExportTests : IDisposable
 
         files["questDrops"].Single().ToString().Should().Be("""{"quest":"flowers","name":{"pt":"Flores","en":"Flowers"},"rule":"quest","item":13,"percent":20,"max":5,"monsters":[101],"tradeable":false}""");
         files["items"].Select(i => i.GetProperty("id").GetUInt32()).Should().Contain(13);
+    }
+
+    [Fact]
+    public async Task ADropOfASeasonSaysNoNameOfThePeriodAsync()
+    {
+        Fill();
+        var faults = new ContentReport();
+        var quest = QuestDefinition.Read("eggs.quest", """
+            // Eggs for the seller.
+            quest eggs "Ovos" | "Eggs"
+            npc seller = 9001
+            monster wolf = 101
+            item egg = 13
+            period feast = "secret_feast"
+            counter "Ovos" | "Eggs"
+            start {
+                from seller
+                level 4
+                offer {
+                    seller: "Traz ovos." | "Bring eggs."
+                }
+            }
+            step gather {
+                goal n: bring 5 egg to seller "Ovos" | "Eggs"
+                drop egg from wolf 20% up to 5 during feast
+                letter "Leva ovos." | "Bring eggs."
+                on talk seller {
+                    finish {
+                        experience 1
+                    }
+                }
+            }
+            """u8.ToArray(), faults);
+        quest.Should().NotBeNull(faults.ToText());
+
+        var row = (await BuildAsync(quests: [quest!]))["questDrops"].Single();
+
+        row.GetProperty("seasonal").GetBoolean().Should().BeTrue();
+        row.ToString().Should().NotContain("feast");
     }
 
     /// <summary>A boss has one point: the map and the time are enough. The seller, who also has one, is easy to find on purpose.</summary>
@@ -514,8 +561,8 @@ public sealed class WikiExportTests : IDisposable
         Write("maps/index", "7 secret_folder\n");
         Directory.CreateDirectory(Path.Combine(Data, "dungeons"));
         Write("dungeons/cave.json", """
-            { "id": "cave", "map": "secret_folder", "entry": { "npc": 9001, "minLevel": 40, "maxLevel": 90, "minPlayers": 1, "maxPlayers": 8, "x": 500, "y": 500 },
-              "exit": { "map": "secret_folder", "x": 600, "y": 600 }, "timeLimitSeconds": 1800 }
+            { "id": "cave", "map": "secret_folder", "entry": { "npc": 9001, "minLevel": 40, "maxLevel": 90, "minPlayers": 1, "maxPlayers": 8, "x": 7321, "y": 7322 },
+              "exit": { "map": "secret_folder", "x": 7323, "y": 7324 }, "timeLimitSeconds": 1800 }
             """);
         Directory.CreateDirectory(Path.Combine(Data, "quests"));
         Write("quests/hello.quest", """
@@ -543,10 +590,15 @@ public sealed class WikiExportTests : IDisposable
                 }
             }
             """);
+        // a dungeon that is off, and places with numbers that nothing else has
+        Write("dungeons/hidden_cellar.json", """
+            { "id": "hidden_cellar", "enabled": false, "map": "secret_folder", "entry": { "npc": 101, "minLevel": 1, "maxLevel": 2, "minPlayers": 1, "maxPlayers": 1, "x": 7311, "y": 7312 },
+              "exit": { "map": "secret_folder", "x": 7313, "y": 7314 }, "timeLimitSeconds": 60 }
+            """);
         // a chance below one unit of the server's draw
         Write("common_drop_item.txt", "PAWN\n1\t15\t0.000001\t10\t1000\n");
         await File.WriteAllTextAsync(Path.Combine(_server, "appsettings.json"),
-            """{"maps":["secret_folder","other_folder"],"Database":{"ConnectionString":"Pwd=hidden"},"Game":{"Rates":{"Exp":[{"From":1,"Rate":250}]}}}""", TestContext.Current.CancellationToken);
+            """{"maps":["secret_folder","other_folder"],"Database":{"ConnectionString":"Pwd=hidden"},"Auth":{"StaffGroup":"Operator"},"Game":{"Rates":{"Exp":[{"From":1,"Rate":250}]}}}""", TestContext.Current.CancellationToken);
         var target = Directory.CreateDirectory(_output).FullName;
         // from an older run and from somebody else: ours goes, the other stays
         await File.WriteAllTextAsync(Path.Combine(target, "shops.json"), "old", TestContext.Current.CancellationToken);
@@ -571,7 +623,7 @@ public sealed class WikiExportTests : IDisposable
         first["export"].Should().Contain("\"zeroChanceDrops\":1");
         said.ToString().Should().Contain("1 drops have a chance of 0");
         first["export"].Should().Contain("\"format\":1").And.Contain("\"monsters\":1").And.Contain("\"includesUnobtainable\":false");
-        string.Concat(first.Values).Should().NotContainAny("secret_folder", "other_folder", "hidden", Environment.UserName, "wiki-export-");
+        string.Concat(first.Values).Should().NotContainAny("secret_folder", "other_folder", "hidden", "Operator", "7311", "7312", "7313", "7314", "7321", "7322", "7323", "7324", Environment.UserName, "wiki-export-");
 
         (await Program.RunAsync([], TextWriter.Null, TextWriter.Null)).Should().Be(2);
 

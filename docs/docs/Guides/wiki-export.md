@@ -37,7 +37,7 @@ exports shows what changed.
 | `places` | `map`, `monster`, `count` (at the same time, on average), `respawnMin`, `respawnMax` (seconds), `areas` (up to three of nine parts of the map, the fullest first; empty for a monster with a single place on the map) |
 | `spots` | Only with `--include-spots`. Whole cells of a grid of 50 by 50 over a map: `map`, `left`, `top`, `width`, `height` (game units, from the north-west corner of the map; a square of `maps` is 25600), `respawnMin`, `respawnMax` (seconds) and `monsters`, each with its `count` on average |
 | `drops` | `monster` or, for any monster of it, `rank`; `item`, `count`, `chance` (**% for each kill**, with the player at the level of the monster and without bonuses; `Game:Rates:Item` is in it), `rule`, `minLevel`, `maxLevel` |
-| `questDrops` | The `drop` lines of the quests: `quest` (its id), `name` (`pt`, `en`), `rule` (`quest`), `item`, `percent` (as written, for each kill by a player who is in the step; no rate or bonus changes it), `max` (none drops once he holds this many), `monsters`, `during` (only during this period of `Game:Periods`), `tradeable` |
+| `questDrops` | The `drop` lines of the quests: `quest` (its id), `name` (`pt`, `en`), `rule` (`quest`), `item`, `percent` (as written, for each kill by a player who is in the step; no rate or bonus changes it), `max` (none drops once he holds this many), `monsters`, `seasonal` (`true` when it falls only in a period of `Game:Periods`; the data has no public date of a period, so its name does not go out), `tradeable` |
 | `dungeons` | `id`, `name` (`pt`, `en`), `minLevel`, `maxLevel`, `minPlayers`, `maxPlayers`, `timeLimitSeconds` (of the whole run), `deaths`, `npc` (who lets the players in), `waitMinutes`, `sharedStone`, `floors` and `steps` |
 | `shops` | `npc`, `items` with the price of the whole stack |
 | `upgrades`, `scrolls` | The sets of the blacksmith, with chance and materials; what each scroll does |
@@ -56,7 +56,8 @@ The dungeons of `data/dungeons` that are on. Each of the `steps` has a `floor` (
 `restSeconds` and `monsters`: `monster`, `count` (at once, on average; of each wave for a wave; none for one that only gets up, or for an NPC) and `from`:
 `start`, `wave`, `threshold` (help a boss calls), `rise` (gets up when another falls), `object` or `npc`. The `kind` of a goal is `killAll`, `kill` (all of
 `monsters`), `kills` (any, between the two numbers of `kills`), `findTheTrueOne`, `use` (the `item`, on the first of `monsters` if there is one) or `goOn` (rest, then
-ask to go on). Floor 0 in `monsters` is the stone or NPC on the floor that everybody shares before the run. No positions go out.
+ask to go on). What the players have to find out stays in: all the candidates of `findTheTrueOne` are one `monster` with their `count`, a `use` with false
+keys says no `item`, and with different objects no target. Floor 0 in `monsters` is the stone or NPC on the floor that everybody shares before the run. No positions go out.
 
 A monster that is only in a dungeon has no row in `places`; its `dungeons` say where it is. It has rows in `drops` only if it can leave something there:
 not one in `noDrops`, of a wave without drops, the help of a boss, or one that gets up as another.

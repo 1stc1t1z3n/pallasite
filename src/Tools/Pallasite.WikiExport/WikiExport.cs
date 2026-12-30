@@ -349,7 +349,7 @@ internal static class WikiExport
                 if (phase.At != at) (floor, at) = (floor + 1, phase.At);
                 var found = new List<(uint Monster, double? Count, string From, bool Drops)>();
                 foreach (var line in phase.Spawn ?? []) found.AddRange(Line(line, "start", true));
-                if (phase.TrueOne is { } hidden) found.Add((hidden.Monster, 1, "start", true));
+                if (phase.TrueOne is { } hidden) found.Add((hidden.Monster, hidden.Places?.Count ?? 1, "start", true)); // one stands at every place, all alike
                 foreach (var line in phase.Waves?.Spawn ?? []) found.AddRange(Line(line, "wave", phase.Waves!.Drops));
                 // the help of a boss carries nothing
                 foreach (var t in phase.Thresholds ?? []) found.AddRange(Line(new PhaseSpawn(t.Monster, 0, 0, t.Count, t.Group), "threshold", false));
@@ -405,22 +405,28 @@ internal static class WikiExport
             PhaseEnd.EndKind.Vnums => new("kill", [.. phase.Until.Listed()]),
             PhaseEnd.EndKind.True => new("findTheTrueOne", [phase.TrueOne!.Monster]),
             PhaseEnd.EndKind.Kills => new("kills", Kills: phase.Until.Kills),
-            _ => new("use", phase.Until.Used!.On == 0 ? null : [phase.Until.Used.On], Item: phase.Until.Used.Item)
+            _ => Use(phase, phase.Until.Used!)
         };
+
+    /// <summary>What the player has to find out stays in: which key is the true one, and which of different objects takes it</summary>
+    private static DungeonGoal Use(DungeonPhase phase, PhaseUsed used) => new("use",
+        used.On == 0 || phase.Objects?.Select(o => o.Npc).Distinct().Count() > 1 ? null : [used.On],
+        Item: phase.Keys?.Any(k => k.False) == true ? null : used.Item);
 
     /// <param name="Percent">As the script writes it, for each kill by the one who is in the step; no rate or bonus changes it</param>
     /// <param name="Max">He gets no more once he holds this many</param>
-    internal sealed record QuestDropRow(string Quest, TextPair Name, string Rule, uint Item, int Percent, int Max, IReadOnlyList<uint> Monsters, string? During, bool Tradeable);
+    internal sealed record QuestDropRow(string Quest, TextPair Name, string Rule, uint Item, int Percent, int Max, IReadOnlyList<uint> Monsters, bool? Seasonal, bool Tradeable);
 
     /// <summary>The <c>drop</c> lines of the quests that run, for the monsters that are exported (and those that count as the same: <c>Game:Quests:SameMonster</c>)</summary>
     private static List<QuestDropRow> QuestDrops(WikiSource source, HashSet<uint> dropping) =>
         [.. (source.Quests ?? []).SelectMany(q => q.Script.Steps.SelectMany(s => s.Drops).Select(d => (Quest: q, Drop: d)))
             .Where(x => source.ItemManager.GetItem(x.Drop.Item) is not null)
-            .GroupBy(x => (x.Quest.Id, x.Drop.Item, x.Drop.Percent, x.Drop.Max, x.Drop.During, x.Drop.Tradeable))
+            // the data has no public date of a period, so its name (an event still to come, maybe) stays in
+            .GroupBy(x => (x.Quest.Id, x.Drop.Item, x.Drop.Percent, x.Drop.Max, Seasonal: (x.Drop.During ?? x.Quest.Script.During) is null ? (bool?)null : true, x.Drop.Tradeable))
             .Select(g => new QuestDropRow(g.Key.Id, g.First().Quest.Script.Title, "quest", g.Key.Item, g.Key.Percent, g.Key.Max,
-                [.. dropping.Where(m => g.Any(x => x.Drop.Monsters.Contains(source.Options.Quests.KindOf(m)))).Order()], g.Key.During, g.Key.Tradeable))
+                [.. dropping.Where(m => g.Any(x => x.Drop.Monsters.Contains(source.Options.Quests.KindOf(m)))).Order()], g.Key.Seasonal, g.Key.Tradeable))
             .Where(r => r.Monsters.Count > 0)
-            .OrderBy(r => r.Quest, StringComparer.Ordinal).ThenBy(r => r.Item).ThenBy(r => r.Percent).ThenBy(r => r.Max).ThenBy(r => r.During, StringComparer.Ordinal)];
+            .OrderBy(r => r.Quest, StringComparer.Ordinal).ThenBy(r => r.Item).ThenBy(r => r.Percent).ThenBy(r => r.Max).ThenBy(r => r.Seasonal).ThenBy(r => r.Tradeable)];
 
     /// <summary>The names of the flags; one the server has no name for is left out: it does nothing with it.</summary>
     private static IEnumerable<string> Words<T>(T flags) where T : struct, Enum =>
