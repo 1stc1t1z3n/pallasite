@@ -18,7 +18,7 @@ public sealed class SixthSkillTests
     private const int Cost = 20;
 
     private static string Row(ESkill skill, int type, string flags) =>
-        $"{(int)skill}\t{skill}\t{type}\t1\t1\t0\tHP\t-300\t{Cost}\t0\t0\t60\t-300\t0\t{flags}\t\tNONE\t0\t0\t\t0\t0\tMELEE\t5\t1\t800\t0";
+        $"{(int)skill}\t{skill}\t{type}\t1\t1\t0\tHP\t-30\t{Cost}\t0\t0\t60\t-30\t0\t{flags}\t\tNONE\t0\t0\t\t0\t0\tMELEE\t5\t1\t800\t0";
 
     [Theory]
     [InlineData(EPlayerClassGendered.WARRIOR_MALE, ESkillGroup.BRANCH_A, ESkill.LIFE, 1, "ATTACK,USE_MELEE_DAMAGE")]
@@ -54,6 +54,7 @@ public sealed class SixthSkillTests
         await server.OnTheTickAsync(() =>
         {
             health = dog.Health;
+            dog.Dead.Should().BeFalse("it survives the hit, so a second one would show");
             health.Should().BeLessThan(dog.Proto.Hp);
             ((long)player.Mana).Should().Be(mana - Cost);
         });
@@ -65,7 +66,7 @@ public sealed class SixthSkillTests
         await server.OnTheTickAsync(() =>
         {
             ((long)player.Mana).Should().Be(mana - Cost, "still waiting: nothing is paid");
-            ((long)dog.Health).Should().BeGreaterThanOrEqualTo(health - 1, "and nothing hits");
+            ((long)dog.Health).Should().BeGreaterThanOrEqualTo(health, "and nothing hits"); // no poison: the row has no chance of it
         });
 
         await bot.DisposeAsync();
