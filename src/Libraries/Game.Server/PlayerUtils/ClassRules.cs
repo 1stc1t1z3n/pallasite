@@ -35,14 +35,13 @@ internal readonly record struct ClassRules(
 
     /// <summary>
     /// Whether the class may wear an item (the sex is another question). A classic class: the item does not have its flag. The
-    /// Lycan (our choice): an item closed to one, two or three of the four classes is closed to him, one closed to all four
-    /// is his, one closed to none is everybody's; costumes are closed to him until they have a look for him.
+    /// Lycan (our choice): only an item closed to none of the four classes, since one closed to all four may mean that nobody
+    /// wears it, and his own equipment does not exist yet; costumes are closed to him until they have a look for him.
     /// </summary>
     public bool CanUse(uint antiFlags, byte itemType)
     {
         if (AntiFlag != 0) return (antiFlags & (uint)AntiFlag) == 0;
-        var closed = (EAntiFlags)antiFlags & Classic;
-        return itemType != (byte)EItemType.COSTUME && (closed == 0 || closed == Classic);
+        return itemType != (byte)EItemType.COSTUME && ((EAntiFlags)antiFlags & Classic) == 0;
     }
 
     /// <summary>The motions the server times a character by: the Lycan has none, and stands in with the male ninja's (our choice)</summary>

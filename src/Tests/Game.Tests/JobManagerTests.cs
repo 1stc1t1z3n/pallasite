@@ -44,8 +44,8 @@ public class JobManagerTests
 
         var four = new ConfigurationBuilder().AddInMemoryCollection(Enumerable.Range(0, 4)
             .Select(i => new KeyValuePair<string, string?>($"job:{i}:StartHp", "600"))).Build();
-        var create = () => new JobManager(NullLogger<JobManager>.Instance, four);
-        create.Should().NotThrow();
+        // the fifth is filled in from the defaults
+        new JobManager(NullLogger<JobManager>.Instance, four).Get(EPlayerClassGendered.LYCAN_MALE).Should().BeEquivalentTo(lycan);
     }
 
     [Theory]

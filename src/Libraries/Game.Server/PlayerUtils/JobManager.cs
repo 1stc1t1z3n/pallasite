@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.PlayerUtils;
 
@@ -31,6 +32,12 @@ public class JobManager : IJobManager
         }
 
         _jobs.AddRange(jobs);
+        // a list of the four classes only: the Lycan's entry is the built-in one, so that a character of his that exists (made
+        // while the option was on) never finds no job
+        if (_jobs.Count == (int)EPlayerClass.LYCAN)
+        {
+            _jobs.Add(new ConfigurationBuilder().AddPallasiteDefaults().Build().GetSection($"job:{(int)EPlayerClass.LYCAN}").Get<Job>()!);
+        }
     }
 
     public Job Get(EPlayerClassGendered playerClass)

@@ -26,6 +26,14 @@ against an old version can fail to load or throw `MissingMethodException` at run
 The core now has the handler of `ChangeNameRequest` (the new name of a marked character). A plugin or feature that
 registers its own handler for it fails at start, as for any packet with two handlers; remove it.
 
+## A fifth class, the Lycan
+
+Breaking once a realm sets `Game:Lycan:Enabled` (off by default), and for characters made while it was on. `EPlayerClass.LYCAN` (4) is a fifth value and `EPlayerClassGendered.LYCAN_MALE` (8) a ninth look. `IPlayerEntity.AntiFlagClass` is 0 for him: he has no item flag of his own, so what he may wear is a rule of the server. Before the option is turned on, look in every plugin for:
+
+- arrays or tables indexed by class (four places) or by look (eight);
+- a switch over the four classes, which now meets a fifth value;
+- `(anti & AntiFlagClass) == AntiFlagClass` as "this class cannot use it": with 0 it is true for every item.
+
 ## Poison and fire with no giver
 
 `IEntity.Damage` and both `IBehaviour.TookDamage` take `IEntity?` as the attacker: it is null for a tick of poison or

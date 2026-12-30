@@ -24,12 +24,27 @@ public sealed class LycanRulesTests
     public void AttackGrade(uint level, uint ht, uint dx, uint iq, int bonus, uint horse, uint expected) =>
         PlayerEntity.LycanAttackGrade(level, ht, dx, iq, bonus, horse).Should().Be(expected);
 
+    /// <summary>
+    /// The horse's level adds to the Lycan's attack as to a warrior's, a ninja's or a shaman's: a thirtieth of it a level
+    /// (a sura of skill group 1 gets a sixtieth). Each has 226 on foot at level 50.
+    /// </summary>
     [Theory]
-    [InlineData((EAntiFlags)0, EItemType.ARMOR, true)] // open to everybody
+    [InlineData(0u, 226u, 226u)]
+    [InlineData(1u, 233u, 229u)]
+    [InlineData(11u, 308u, 267u)]
+    [InlineData(30u, 452u, 339u)]
+    public void AttackGrade_Mounted_TakesTheHorseAsTheFourClassesDo(uint horse, uint others, uint suraGroup1)
+    {
+        PlayerEntity.LycanAttackGrade(50, 42, 42, 42, 0, horse).Should().Be(others);
+        PlayerEntity.AttackGrade(50, 63, 63, 0, mounted: horse > 0, horse).Should().Be(others);
+        PlayerEntity.AttackGrade(50, 63, 63, 0, mounted: horse > 0, horse, suraGroup1: true).Should().Be(suraGroup1);
+    }
+
+    [Theory]
+    [InlineData((EAntiFlags)0, EItemType.ARMOR, true)] // open to all
     [InlineData(EAntiFlags.SHAMAN, EItemType.WEAPON, false)] // closed to one of the four
-    [InlineData(EAntiFlags.WARRIOR | EAntiFlags.SURA, EItemType.WEAPON, false)]
-    [InlineData(All & ~EAntiFlags.ASSASSIN, EItemType.ARMOR, false)]
-    [InlineData(All, EItemType.WEAPON, true)] // closed to all four: his
+    [InlineData(All & ~EAntiFlags.ASSASSIN, EItemType.ARMOR, false)] // closed to three
+    [InlineData(All, EItemType.WEAPON, false)] // closed to all four: it may mean that nobody wears it
     [InlineData((EAntiFlags)0, EItemType.COSTUME, false)] // no costume has a look for him
     public void WhatHeMayWear(EAntiFlags anti, EItemType type, bool may) =>
         ClassRules.Of(EPlayerClass.LYCAN).CanUse((uint)anti, (byte)type).Should().Be(may);

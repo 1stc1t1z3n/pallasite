@@ -819,11 +819,11 @@ Starting stats and HP/SP growth per job. The list has one entry per job in this 
 
 ## Lycan (`Game:Lycan`)
 
-A fifth class, which the classic game does not have (male only, look 8). **Off by default.** The original client has no screens for it.
+A fifth class, which the classic game does not have (look 8). **He is male only.** **Off by default.** The original client has no screens for it.
 
 |Key|Type|Default|Notes|
 |---|---|---|---|
-|`Game:Lycan:Enabled`|`bool`|`false`|Off, creating one is refused like any failed creation and nothing else changes. A character made while it was on still enters when it is off|
+|`Game:Lycan:Enabled`|`bool`|`false`|Off, creating one is refused like any failed creation and nothing else changes. A character made while it was on still enters when it is off (our choice)|
 
 On, it is made from level 1 in all three kingdoms (our choice: no public source gives a condition). So far it has no skill path, no claws and no armour of its own.
 
@@ -833,11 +833,11 @@ On, it is made from level 1 in all three kingdoms (our choice: no public source 
 |HP|600, 40 a VIT, 36 to 44 a level|[HP page](https://de-wiki.metin2.gameforge.com/index.php/Trefferpunkte)|
 |SP|200, 20 an INT, 18 to 22 a level|the growth: [SP page](https://de-wiki.metin2.gameforge.com/index.php/Magiepunkte); the base has no public source (the other classes' 200)|
 |Attack|twice the level + VIT + DEX + INT; STR gives none|VIT's 1 and STR's none: the status page; DEX and INT: our choice|
-|Equipment|an item closed to one, two or three of the four classes is closed to him, one closed to none or to all four is open; no costumes|our choice|
+|Equipment|only what is closed to none of the four classes; no costumes|our choice, until his own equipment exists|
 |Movement and attack pace|timed by the male ninja's motions|our choice, until it has its own|
 |Quests|`by class` may have a `lycan` line; without one he has the warrior's|our choice|
 
-The points are the entry `job:4`.
+The points are the entry `job:4`. A `job` list of four is completed with the built-in one, whether the option is on or off.
 
 ## Movements
 
