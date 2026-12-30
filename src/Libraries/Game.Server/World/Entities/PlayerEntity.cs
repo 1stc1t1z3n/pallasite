@@ -1262,7 +1262,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     /// <summary>His speed as the movement check takes it: that of the horse in the saddle, and for a moment after he got off (the step under way)</summary>
-    internal double FootSpeed => Spent ? WalkSpeed(MovementSpeed) : GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+    internal double FootSpeed => AtWalkersPace ? WalkSpeed(MovementSpeed) : GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
 
     private double WalkSpeed(byte movement) => GetSpeedPerMs(AnimationType.WALK, movement) ?? RunSpeedPerMs(FALLBACK_WALK_ANIMATION_SPEED, movement);
 
@@ -2161,7 +2161,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // in the saddle (and for the step under way after) the bonus of speed of potions and skills does not count: the horse's own pace, 2.6 times that on foot without bonus
         var factor = SpeedFactor;
         var movement = factor > 1.0 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
-        var animationSpeed = Spent && MountVnum == 0 ? WalkSpeed(movement) : GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement); // spent: a walker's pace; a walk of his own choice is not policed
+        var animationSpeed = AtWalkersPace ? WalkSpeed(movement) : GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement);
         var speed = animationSpeed * factor;
         if (HitClock < _formStepUntil) speed = Math.Max(speed, _formStepSpeed); // the step under way when the form began or ended is at the old speed
         // the step under way after getting off refills at the speed of the saddle but never above what a walker may have

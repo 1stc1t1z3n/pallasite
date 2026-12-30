@@ -10,6 +10,7 @@ says "no public source" and the number is a setting (`Game:Stamina`).
 | Maximum | 800 + 5 for each point of vitality, the same for every class; worn bonuses of maximum stamina add to it | public wiki |
 | Falls | 25 a second (`FallPerSecond`), only while running on foot within 20 seconds (`AfterAttackSeconds`) of an own attack | public wiki for the fall in a fight; the numbers no public source |
 | Does not fall | standing, walking, on a mount, or running without having attacked | public wiki for the mount; else no public source |
+| On a mount | it neither falls nor comes back | public wiki |
 | At 0 | the character only walks; it can still hit | public wiki |
 | Comes back | in one go to the maximum, after 3 seconds standing (`StandSeconds`) or 5 walking (`WalkSeconds`); the wiki says 4 | no public source |
 | Level gained, Fruit Cake (50022, `FruitCakeItem`) | fills it | no public source; the cake is kept when there is nothing to fill |
@@ -34,8 +35,10 @@ The client sends `/set_walk_mode` and `/set_run_mode` (its own key); the server 
 
 ## The server decides the pace
 
-At 0 the movement check allows a walker's pace. There is the usual room for delay (the step under way, and the budget of the check); a client that goes on running
-is put back like any other excess of speed, and nothing else happens to it. A walk the player chose himself is not policed.
+A walking character, spent or by its own choice, is held to a walker's pace by the movement check. When the walk begins there is the usual room for delay (the step
+under way, and the budget of the check); a client that goes on running is put back like any other excess of speed.
+
+The fall goes by the ground covered, counted as the time it takes to run it, so reports that arrive late or far apart cost the same as frequent ones.
 
 ## Cost
 

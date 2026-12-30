@@ -1,4 +1,10 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using NSubstitute;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.Game;
@@ -21,18 +27,31 @@ public class StaminaTests
         return (world, player, connection);
     }
 
-    private static void Run(TickWorld world, PlayerEntity player, double seconds)
+    /// <summary>A client that runs, or walks: a report of the ground covered every <paramref name="every"/> tenths of a second</summary>
+    private static int Run(TickWorld world, PlayerEntity player, double seconds, int every = 3)
     {
-        for (var i = 0; i < seconds * 10; i++)
+        var refused = 0;
+        var back = player.PositionX > 50_000 ? -1 : 1;
+        for (var i = 1; i <= (int)Math.Round(seconds * 10); i++)
         {
-            player.NoteStep(true);
             world.Tick(100);
+            if (i % every != 0) continue;
+            var x = player.PositionX + back * (int)(player.FootSpeed * every * 100);
+            if (!player.AcceptClientPosition(x, player.PositionY))
+            {
+                refused++;
+                continue;
+            }
+
+            player.NoteStep();
+            player.Goto(x, player.PositionY, world.Now);
         }
+
+        return refused;
     }
 
     private static void Stand(TickWorld world, PlayerEntity player, double seconds)
     {
-        player.NoteStep(false);
         for (var i = 0; i < seconds * 10; i++) world.Tick(100);
     }
 
@@ -133,6 +152,96 @@ public class StaminaTests
         Run(off, other, 40);
         other.Walking.Should().BeFalse();
         other.GetPoint(EPoint.MAX_STAMINA).Should().Be(0);
+    }
+
+    [Fact]
+    public void AChosenWalk_IsHeldToAWalkersPace()
+    {
+        var (world, player, _) = World();
+        using var __ = world;
+        var run = player.FootSpeed;
+        player.ChooseWalk(true);
+        world.Tick(100);
+        player.FootSpeed.Should().BeLessThan(run);
+        Run(world, player, 6).Should().Be(0, "an honest walker");
+
+        var refused = 0;
+        var x = player.PositionX;
+        for (var i = 1; i <= 30; i++)
+        {
+            for (var t = 0; t < 3; t++) world.Tick(100);
+            x -= (int)(run * 300);
+            if (!player.AcceptClientPosition(x, player.PositionY)) refused++;
+        }
+
+        refused.Should().BePositive("it says walk and runs");
+    }
+
+    [Fact]
+    public void ReportsFarApart_CostTheSame_AndEndNoFall()
+    {
+        var (world, player, connection) = World();
+        using var _ = world;
+        var max = player.MaxStamina;
+        player.NoteAttack();
+
+        Run(world, player, 6, every: 15).Should().Be(0);
+
+        player.Player.Stamina.Should().BeInRange(max - 155, max - 145, "25 for each second of ground covered");
+        Commands(connection).Should().ContainSingle().Which.Should().StartWith("StartStaminaConsume ");
+    }
+
+    [Fact]
+    public void Death_EndsTheFall_AndTheSaddleGivesNothingBack()
+    {
+        var (world, player, connection) = World();
+        using var _ = world;
+        player.NoteAttack();
+        Run(world, player, 2);
+        player.Die();
+        world.Tick(100);
+        Commands(connection).Last().Should().StartWith("StopStaminaConsume ");
+
+        var (other, rider, _) = World();
+        using var __ = other;
+        var run = rider.FootSpeed;
+        rider.Player.HorseLevel = 11;
+        rider.Player.HorseHealth = 1000;
+        rider.Player.HorseStamina = 1000;
+        rider.NoteAttack();
+        rider.Player.Stamina = 1;
+        Run(other, rider, 1);
+        rider.Walking.Should().BeTrue();
+        rider.GetOnHorse(anywhere: true).Should().BeNull();
+        Stand(other, rider, 10);
+        rider.Player.Stamina.Should().Be(0, "no return in the saddle");
+        rider.Walking.Should().BeFalse("the horse runs");
+        rider.FootSpeed.Should().Be(run, "the pace of his mount is not a walker's");
+        rider.GetOffHorse();
+        other.Tick(100);
+        rider.Walking.Should().BeTrue();
+    }
+
+    [Fact]
+    public void SpentInAFormWithoutAWalk_HeStandsAndCannotHit_AndAFastPotionWalksFaster()
+    {
+        var animations = Substitute.For<IAnimationManager>();
+        animations.GetAnimation(Arg.Any<uint>(), Arg.Any<AnimationType>(), Arg.Any<AnimationSubType>())
+            .Returns(c => c.ArgAt<uint>(0) == 42 && c.ArgAt<AnimationType>(1) == AnimationType.WALK ? null : new Animation(1, 0, -500, 0));
+        using var world = new TickWorld(0, 1, firstPlayerId: 10, configure: s => s.Replace(ServiceDescriptor.Singleton(animations)));
+        var player = world.Players[0];
+        player.NoteAttack();
+        player.Player.Stamina = 1;
+        Run(world, player, 1);
+        var walk = player.FootSpeed;
+        player.AddAffect(300, EApplyType.MOV_SPEED, 50, 0, 0, 60);
+        player.FootSpeed.Should().BeGreaterThan(walk, "a dash or a potion is on the walk");
+
+        player.StaffForm(42).Should().BeNull();
+        world.Tick(100);
+
+        player.IsRooted.Should().BeTrue();
+        player.AcceptClientPosition(player.PositionX + 50, player.PositionY).Should().BeFalse();
     }
 
     [Fact]
