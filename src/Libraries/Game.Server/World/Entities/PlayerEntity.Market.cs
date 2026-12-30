@@ -39,7 +39,7 @@ public partial class PlayerEntity
     /// </summary>
     internal void EndYang(bool unknown = false)
     {
-        if (unknown) _yangUnknown = true;
+        if (unknown) EndUnsettled();
         if (--_yangFlight > 0) return;
         var idle = _yangIdle;
         _yangIdle = null;
@@ -86,7 +86,7 @@ public partial class PlayerEntity
 
     /// <summary>
     /// Completes when no yang unit of the player is in flight. With a database that does not answer it does not wait for ever: after the time
-    /// it logs, treats the outcome as unknown (nothing of the player is written again) and goes on.
+    /// it logs, treats the outcome as unknown (nothing of the player is written again, and the session ends) and goes on.
     /// </summary>
     internal async Task YangSettledAsync()
     {
@@ -99,9 +99,19 @@ public partial class PlayerEntity
         }
         catch (TimeoutException)
         {
-            _logger.LogError("A yang unit of {Name} did not finish in {Seconds} s: its outcome is treated as unknown", Name, seconds);
-            _yangUnknown = true;
+            _logger.LogError("A yang unit of {Name} did not finish in {Seconds} s: its outcome is treated as unknown and the session ends", Name, seconds);
+            EndUnsettled();
         }
+    }
+
+    /// <summary>
+    /// The one place an outcome becomes unknown: nothing of the player is written again, so the session does not go on. A connection that
+    /// is closing already is left as it is (closing is done once), so a logout that gets here runs its steps to the end
+    /// </summary>
+    private void EndUnsettled()
+    {
+        _yangUnknown = true;
+        if (!_closeAsked) CloseConnection(); // the failed write may have asked already
     }
 
     /// <summary>Queues the row of the player as it will be with <paramref name="add"/> more yang, and leaves memory as it is (inside the unit that writes it)</summary>
