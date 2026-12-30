@@ -493,7 +493,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     internal bool IsDone(string quest) => QuestDone(quest);
 
-    internal int ClassIndex => Player.Player.PlayerClass.GetClass() switch { EPlayerClass.NINJA => 1, EPlayerClass.SURA => 2, EPlayerClass.SHAMAN => 3, _ => 0 };
+    /// <summary>The class as the place it has in the lists of a script (<see cref="ScriptCompiler.ClassNames"/>, in the order of the classes)</summary>
+    internal int ClassIndex => (int)Player.Player.PlayerClass.GetClass();
+
+    /// <summary>The first skill of his class in the path of <paramref name="group"/></summary>
+    internal int FirstSkill(ESkillGroup group) =>
+        ClassRules.Of(Player.Player.PlayerClass.GetClass()).FirstSkill + (group == ESkillGroup.BRANCH_A ? 0 : 15);
 
     /// <summary>Of an item that is another one for each class and path, the player's (<see cref="ScriptArg.Item"/>)</summary>
     internal uint Mine(uint[] each) => each.Length == 1 ? each[0]
@@ -536,7 +541,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         var group = (byte)Player.Player.SkillGroup;
         if (group is not (1 or 2)) return false;
-        var first = ClassIndex * 30 + (group == 1 ? 1 : 16);
+        var first = FirstSkill(Player.Player.SkillGroup);
         for (var id = first; id < first + 6; id++) if (Player.Skills[(ESkill)id] is { Level: > 0 }) return true;
         return false;
     }

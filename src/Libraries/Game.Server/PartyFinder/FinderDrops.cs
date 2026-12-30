@@ -1,6 +1,9 @@
+using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.Game.Services;
 using Pallasite.API.Game.Types.Monsters;
+using Pallasite.Game.PlayerUtils;
 
 
 namespace Pallasite.Game.PartyFinding;
@@ -50,8 +53,8 @@ internal static class FinderDropList
     /// <summary>The anti flags that keep an item from this class: the other three classes, and the other sex</summary>
     internal static uint ClassFlags(byte playerClass)
     {
-        var job = (playerClass % 4) switch { 0 => EAntiFlags.WARRIOR, 1 => EAntiFlags.ASSASSIN, 2 => EAntiFlags.SURA, _ => EAntiFlags.SHAMAN };
-        var female = playerClass is 1 or 3 or 4 or 6;
-        return (uint)(job | (female ? EAntiFlags.FEMALE : EAntiFlags.MALE));
+        var look = (EPlayerClassGendered)playerClass;
+        var female = look.GetGender() == EPlayerGender.FEMALE;
+        return (uint)(ClassRules.Of(look.GetClass()).AntiFlag | (female ? EAntiFlags.FEMALE : EAntiFlags.MALE));
     }
 }
