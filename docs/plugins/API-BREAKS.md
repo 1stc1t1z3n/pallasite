@@ -36,6 +36,8 @@ Breaking once a realm sets `Game:Lycan:Enabled` (off by default), and for charac
 
 His skills add `ESkillCategoryType.LYCAN_SKILLS` (6) and six values of `ESkill` (170 to 175): a switch over either meets them.
 
+His equipment adds `EAntiFlags.LYCAN` (64), `EApplyType` 103 to 107 and `EPoint` 150 to 152. The server's own apply types are no longer everything from `ApplyTypes.FirstOwn` up: a plugin that tests `>= FirstOwn` uses `ApplyTypes.OfTheTables`.
+
 ## Poison and fire with no giver
 
 `IEntity.Damage` and both `IBehaviour.TookDamage` take `IEntity?` as the attacker: it is null for a tick of poison or
