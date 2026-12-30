@@ -1210,6 +1210,13 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
     }
 
+    /// <summary>What goes in the unit of a payment besides the prize: the numbers of the server, and the bonuses for a time (as a potion's, which a new one of the same kind replaces)</summary>
+    private void Alongside(PayAct pay)
+    {
+        Add(pay);
+        foreach (var (bonus, seconds) in pay.Boosts) (Player as PlayerEntity)?.AddAffect(PlayerEntity.QuestBoostAffect, bonus.Type, bonus.Value, 0, seconds, 0);
+    }
+
     /// <summary>Adds what this quest gave him for good to the sums of the equipment. Nothing of it is saved but the marks of the payments</summary>
     internal void AddBonuses(int[] sums)
     {
@@ -1241,7 +1248,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var noHorse = !paidBefore && pay.NextHorse && had is 0 or >= HorseRules.MaxLevel;
         var result = !hasAll || noHorse ? QuestRewardResult.Unavailable
             : YangLimit.Refuses(0, keeps) ? QuestRewardResult.TooMuchGold
-            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back, draw: true), pay.Adds.Length == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost, horse);
+            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back, draw: true), pay.Adds.Length == 0 && pay.Boosts.Length == 0 || paidBefore ? null : () => Alongside(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost, horse);
         if (result == QuestRewardResult.Granted)
         {
             run.Pending.Clear();

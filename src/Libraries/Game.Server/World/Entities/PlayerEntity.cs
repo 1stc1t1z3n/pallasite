@@ -5910,6 +5910,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private const uint ReviveInvisibleAffect = 215, WarFlagAffect = 222; // the original's affect numbers, named in our words
     private const uint PremiumAffectFirst = 500, PremiumAffectLast = 509;
+    internal const uint QuestBoostAffect = 590; // ours
     internal const uint StunAffect = 210, PolymorphAffect = 220, ChatBlockAffect = 223;
     private const uint PoisonAffect = 209, SlowAffect = 211, BurningAffect = 216;
 

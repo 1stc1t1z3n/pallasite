@@ -164,6 +164,13 @@ internal static class QuestDefinitionChecks
             if (reward.Experience > limits.MaxExperience) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
             if (reward.PercentOfMissing > limits.MaxExperiencePercent) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.PercentOfMissing} % of the missing experience; Game:Quests:Limits:MaxExperiencePercent is {limits.MaxExperiencePercent}.");
             if (reward.PercentOfLevel > limits.MaxExperiencePercent) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.PercentOfLevel} % of the experience of a level; Game:Quests:Limits:MaxExperiencePercent is {limits.MaxExperiencePercent}.");
+            foreach (var (bonus, _) in pay.Boosts)
+            {
+                if (!limits.TimedBonuses.TryGetValue(bonus.Name, out var mostBoost))
+                    Fault($"{at}/boost", "over_limit", $"This gives '{bonus.Name}' for a time, and this realm allows no script to. Game:Quests:Limits:TimedBonuses:{bonus.Name} is the most one prize may give.");
+                else if (bonus.Value > mostBoost) Fault($"{at}/boost", "over_limit", $"This gives {bonus.Value} of '{bonus.Name}' for a time; Game:Quests:Limits:TimedBonuses:{bonus.Name} is {mostBoost}.");
+            }
+
             for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"{at}/items/{i}");
         }
 

@@ -109,6 +109,31 @@ public sealed class QuestDefinitionChecksTests
         else (await start.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain(option);
     }
 
+    [Theory]
+    [InlineData("boost attack 50 for 30 minutes", 50, null)]
+    [InlineData("boost attack 51 for 30 minutes", 50, "51 of 'attack' for a time; Game:Quests:Limits:TimedBonuses:attack is 50.")]
+    [InlineData("boost attack 50 for 30 minutes", null, "this realm allows no script to")]
+    public void ABonusForATime_IsGivenOnlyAsFarAsTheRealmAllows(string prize, int? most, string? fault)
+    {
+        var limits = new QuestLimits { TimedBonuses = most is { } value ? new() { ["attack"] = value } : [] };
+        var faults = Check(Definition(prize), new Items(), limits).Faults;
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
+    }
+
+    [Theory]
+    [InlineData("boost speed 5 for 1 minute", "there is no bonus 'speed'")]
+    [InlineData("boost attack 5 for 25 hours", "a 'boost' lasts 24 hours at most.")]
+    [InlineData("boost attack 5 for 1 minute\nboost attack 6 for 1 minute", "'boost attack' is there twice.")]
+    public void ABonusForATime_ThatIsWrittenWrong_IsAFault(string prize, string fault)
+    {
+        var report = new ContentReport();
+        Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(Definition(prize)), report);
+
+        report.Faults.Should().ContainSingle().Which.Message.Should().Contain(fault);
+    }
+
     [Fact]
     public void ThePartOfTheExperience_IsHeldToItsOption() =>
         Check(Definition("experience 31% of missing"), new Items(), new QuestLimits { MaxExperiencePercent = 30 }).Faults.Should().ContainSingle().Which.Message.Should().Contain("MaxExperiencePercent is 30");

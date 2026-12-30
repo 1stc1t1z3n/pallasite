@@ -126,7 +126,7 @@ internal sealed partial class ScriptCompiler
                 var why = pay.Mark is not null ? "'pay' pays once ever, and this quest 'repeats'. Pay in 'finish', or take 'repeats' out of 'start'."
                     : s.BeginsByUse ? null // the item is what each round costs; where it may come from is for the check of the realm
                     : pay.Reward.Yang > 0 || pay.Reward.Experience > 0 || pay.Reward.PercentOfMissing > 0 || pay.Reward.PercentOfLevel > 0 ? "a quest that 'repeats' gives no yang and no experience: he could do it all day long. Make it 'daily', or take the prize out."
-                    : (pay.Reward.Items.Length > 0 || pay.Horse > 0 || pay.NextHorse || pay.Adds.Length > 0) && pay.Takes.Length == 0 && pay.Cost == 0 ? "a quest that 'repeats' gives something only for something: write what he hands over, 'take 1 ...', in the same 'finish'."
+                    : (pay.Reward.Items.Length > 0 || pay.Horse > 0 || pay.NextHorse || pay.Adds.Length > 0 || pay.Boosts.Length > 0) && pay.Takes.Length == 0 && pay.Cost == 0 ? "a quest that 'repeats' gives something only for something: write what he hands over, 'take 1 ...', in the same 'finish'."
                     : null;
                 if (why is not null) Fault(pay.Line, 1, "repeats_prize", why);
             }
