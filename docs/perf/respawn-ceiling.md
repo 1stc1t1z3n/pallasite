@@ -11,13 +11,16 @@ With the classic respawn, a place keeps at most 10 of its largest groups without
 | Date | 2026-12-30 |
 | Code | commit `d4825cdf9` (branch `test/respawn-ceiling-load`) |
 | Machine | AMD Ryzen AI 9 365 (10 cores / 20 threads), 31 GB of RAM visible, Windows 11 |
-| Build | .NET SDK 11.0.101, Release, server GC, `GCNoAffinitize` |
+| Build | .NET SDK 11.0.101, Release, `GCNoAffinitize` |
+| Collector | Real server: **server, with DATAS** (the runtime's default; no `DOTNET_GC*` variable changed it but `DOTNET_GCNoAffinitize=1`, which the projects set anyway). Benchmark: **workstation, concurrent** |
 | Load before the runs | about 8 % of the processor (desktop programs), no build, test or other server running |
 
 The world is the one of the ceiling benchmark: a map of 6 x 6 units with 1,000 places, each a group of 4 (a leader and three). Only the leaders are killed, until no place fills any more. Then every place holds 42 monsters at ceiling 10 and 21 at ceiling 5.
 
 - **Real server** (`Pallasite.LoadTest ceiling --ceiling 10|5`): 100 bots over the loopback stand on a grid over the ground and walk 1,000 units to and fro, 2 s each way. The tick is timed for 120 s (about 12,000 ticks of 10 ms). Three runs of each ceiling, in turns: 10, 5, 10, 5, 10, 5.
 - **Benchmark** (`Game.Benchmarks ceiling 10000 1000 10|5`): the same ground in one thread, no sockets, 10,000 ticks one after the other. Two runs of each, in turns.
+
+The load test sets `ServerGarbageCollection`, so its server collects as `Executables/Single` does. `Executables/Game` sets nothing and runs the workstation collector ([collector settings](../docs/Guides/market-before-turning-on.md#the-garbage-collector-on-a-small-machine)): the pauses, the longest ticks and the memory below are not those of `Game`.
 
 The ceiling of 5 was set with `Game:Respawn:MaxLeaderlessGroups`; the build is the same for both.
 
