@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -14,16 +15,16 @@ public sealed class PooledMarketRepositoryTests
     [Fact]
     public async Task EveryCall_RunsOffTheCallersThread_AndItsAnswerAndItsErrorComeBack()
     {
-        var ranOn = new List<int>();
+        var ranOn = new ConcurrentQueue<int>();
         var inner = Substitute.For<IMarketRepository>();
         inner.NowAsync().Returns(_ =>
         {
-            ranOn.Add(Environment.CurrentManagedThreadId);
+            ranOn.Enqueue(Environment.CurrentManagedThreadId);
             return Task.FromResult(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc));
         });
         inner.BalanceAsync(Arg.Any<Guid>()).Returns(_ =>
         {
-            ranOn.Add(Environment.CurrentManagedThreadId);
+            ranOn.Enqueue(Environment.CurrentManagedThreadId);
             return Task.FromException<long>(new InvalidOperationException("the database said no"));
         });
         var pooled = new PooledMarketRepository(inner);
