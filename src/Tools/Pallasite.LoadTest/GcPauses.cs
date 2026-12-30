@@ -19,8 +19,21 @@ internal sealed class GcPauses : EventListener
     private long _peakPrivate, _peakCommitted;
     private Timer? _memory;
 
+    /// <summary>PALLASITE_ALLOC_MBPS: garbage made during the "steady" window, for a world that hardly allocates to collect often enough</summary>
+    private readonly int _ballastMbps = int.TryParse(Environment.GetEnvironmentVariable("PALLASITE_ALLOC_MBPS"), CultureInfo.InvariantCulture, out var v) ? v : 0;
+
+    private volatile bool _allocate;
+    private Thread? _ballast;
+
     public void Mark(string name)
     {
+        _allocate = name == "steady" && _ballastMbps > 0;
+        if (_allocate)
+        {
+            _ballast = new Thread(Allocate) { IsBackground = true, Name = "ballast" };
+            _ballast.Start();
+        }
+
         _marks.Enqueue((name, DateTime.UtcNow));
         _memory ??= new Timer(_ => Sample(), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
     }
@@ -30,6 +43,25 @@ internal sealed class GcPauses : EventListener
         using var process = Process.GetCurrentProcess();
         _peakPrivate = Math.Max(_peakPrivate, process.PrivateMemorySize64);
         _peakCommitted = Math.Max(_peakCommitted, GC.GetGCMemoryInfo().TotalCommittedBytes);
+    }
+
+    // 256-byte objects; one in 20 lives for some seconds (25 MB of them), so that some are promoted as a server's are
+    private void Allocate()
+    {
+        var kept = new byte[100_000][];
+        var clock = Stopwatch.StartNew();
+        long made = 0, count = 0;
+        while (_allocate)
+        {
+            while (made < clock.Elapsed.TotalSeconds * _ballastMbps * 1048576)
+            {
+                var one = new byte[256];
+                if (++count % 20 == 0) kept[count / 20 % kept.Length] = one;
+                made += 280;
+            }
+
+            Thread.Sleep(10);
+        }
     }
 
     protected override void OnEventSourceCreated(EventSource eventSource)
