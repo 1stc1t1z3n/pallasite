@@ -2044,6 +2044,14 @@ public class QuestLimits
     /// </summary>
     public Dictionary<string, int> LastingBonuses { get; set; } = [];
 
+    /// <summary>The bonuses for a time that a prize may give (<c>boost attack 50 for 30 minutes</c>), each with the most of it in one prize. Empty, as it comes: a script that gives one is a fault</summary>
+    public Dictionary<string, int> TimedBonuses { get; set; } = [];
+
+    public static string TimedBonusesError =>
+        $"Game:Quests:Limits:TimedBonuses: a name and its highest value, 1 to 100000. The names are {string.Join(", ", Quest.Scripts.ScriptBonus.Names.Keys)}";
+
+    public bool TimedBonusesAreValid => TimedBonuses.All(b => Quest.Scripts.ScriptBonus.Names.ContainsKey(b.Key) && b.Value is >= 1 and <= 100_000);
+
     public static string LastingBonusesError =>
         $"Game:Quests:Limits:LastingBonuses: a name and its highest value, 1 to 100000. The names are {string.Join(", ", Quest.Scripts.ScriptBonus.Names.Keys)}";
 

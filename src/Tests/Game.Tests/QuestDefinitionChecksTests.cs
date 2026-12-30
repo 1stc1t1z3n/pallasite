@@ -109,6 +109,19 @@ public sealed class QuestDefinitionChecksTests
         else (await start.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain(option);
     }
 
+    [Theory]
+    [InlineData("boost attack 50 for 30 minutes", 50, null)]
+    [InlineData("boost attack 51 for 30 minutes", 50, "51 of 'attack' for a time; Game:Quests:Limits:TimedBonuses:attack is 50.")]
+    [InlineData("boost attack 50 for 30 minutes", null, "this realm allows no script to")]
+    public void ABonusForATime_IsGivenOnlyAsFarAsTheRealmAllows(string prize, int? most, string? fault)
+    {
+        var limits = new QuestLimits { TimedBonuses = most is { } value ? new() { ["attack"] = value } : [] };
+        var faults = Check(Definition(prize), new Items(), limits).Faults;
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
+    }
+
     /// <summary>A quest that comes again has its own limit of one reward when the realm sets one, and the fault names the option that was broken</summary>
     [Theory]
     [InlineData("yang 500", false, null, null)]
@@ -125,10 +138,34 @@ public sealed class QuestDefinitionChecksTests
     }
 
     [Theory]
+    [InlineData("boost speed 5 for 1 minute", "there is no bonus 'speed'")]
+    [InlineData("boost attack 5 for 25 hours", "a 'boost' lasts 24 hours at most.")]
+    [InlineData("boost attack 5 for 1 minute\nboost attack 6 for 1 minute", "'boost attack' is there twice.")]
+    public void ABonusForATime_ThatIsWrittenWrong_IsAFault(string prize, string fault)
+    {
+        var report = new ContentReport();
+        Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(Definition(prize)), report);
+
+        report.Faults.Should().ContainSingle().Which.Message.Should().Contain(fault);
+    }
+
+    [Theory]
     [InlineData("yang 100001", "100001 yang; Game:Quests:Limits:MaxYang is 100000")]
     [InlineData("experience 1000001", "1000001 experience; Game:Quests:Limits:MaxExperience is 1000000")]
     public void WithoutItsOwnLimit_ADailyQuestHasTheOneOfEveryReward(string reward, string fault) =>
         Check(Definition(reward, daily: true), new Items(), new QuestLimits { MaxYangDaily = 200_000 }).Faults.Should().ContainSingle().Which.Message.Should().Contain(fault);
+
+    [Fact]
+    public void EveryBonus_HasAName() => Pallasite.Game.Texts.Quests.BonusNames.Keys.Should().BeEquivalentTo(Pallasite.Game.Quest.Scripts.ScriptBonus.Names.Keys);
+
+    /// <summary>A goal asks no more than MaxItemCount, and the fault says so</summary>
+    [Fact]
+    public void AGoalThatAsksForMoreThanMaxItemCount_IsRefused()
+    {
+        var script = Definition("yang 10").Replace("kill 5 wolf", "bring 201 claw to boss", StringComparison.Ordinal);
+
+        Check(script, new Items()).Faults.Should().Contain(f => f.Severity == ContentFault.Error && f.Message == "201 of an item asked; Game:Quests:Limits:MaxItemCount is 200.");
+    }
 
     [Fact]
     public void ThePartOfTheExperience_IsHeldToItsOption() =>

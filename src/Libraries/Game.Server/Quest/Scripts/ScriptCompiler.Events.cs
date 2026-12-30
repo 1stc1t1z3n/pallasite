@@ -688,13 +688,15 @@ internal sealed partial class ScriptCompiler
 
     // ---- what is paid
 
-    internal static readonly string[] PayWords = ["experience", "yang", "item", "horse", "give", "bonus", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
+    internal static readonly string[] PayWords = ["experience", "yang", "item", "horse", "give", "bonus", "boost", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
 
     /// <summary>The most of one item that one payment takes</summary>
     private const int MaxTaken = 255;
 
     /// <summary>The most one payment adds to a number of the server</summary>
     private const int MaxServerAdd = 10;
+
+    private const int MaxBoostSeconds = 24 * 3600;
 
     private PayAct Paid(Token first, string? mark, Node node, Context c)
     {
@@ -706,6 +708,7 @@ internal sealed partial class ScriptCompiler
         var sets = new List<SetAct>();
         var takes = new List<(uint[] Items, int Count)>();
         var bonuses = new List<ScriptBonus>();
+        var boosts = new List<ScriptBoost>();
         var (go, cost) = (-1, 0u);
         var together = first.Is("together");
         var (horse, next1, talks) = ((byte)0, false, false);
@@ -761,6 +764,16 @@ internal sealed partial class ScriptCompiler
                         if (mark is null) throw new ScriptFault(word, ContentCodes.MissingField, "a bonus lasts, so the server remembers what gave it: give this 'finish' a name, such as 'finish last_prize {'.");
                         if (!seen.Add($"bonus {kind.Text}")) throw new ScriptFault(kind, ContentCodes.DuplicateName, $"'bonus {kind.Text}' is there twice.");
                         bonuses.Add(new ScriptBonus(kind.Text, w.Number("the bonus", 1, 100_000)));
+                        break;
+                    case "boost":
+                        var boosted = w.Of(TokenKind.Word, "the name of the bonus");
+                        if (!ScriptBonus.Names.ContainsKey(boosted.Text)) throw Unknown(boosted, ScriptBonus.Names.Keys, $"there is no bonus '{boosted.Text}'. There are {string.Join(", ", ScriptBonus.Names.Keys)}.");
+                        if (!seen.Add($"boost {boosted.Text}")) throw new ScriptFault(boosted, ContentCodes.DuplicateName, $"'boost {boosted.Text}' is there twice.");
+                        var points = w.Number("the bonus", 1, 100_000);
+                        w.Need("for");
+                        var lasts = Duration(w);
+                        if (lasts > MaxBoostSeconds) throw new ScriptFault(w.Last, ContentCodes.OverLimit, "a 'boost' lasts 24 hours at most.");
+                        boosts.Add(new ScriptBoost(new ScriptBonus(boosted.Text, points), lasts));
                         break;
                     case "experience" or "yang":
                         if (!seen.Add(word.Text)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"'{word.Text}' is there twice.");
@@ -846,7 +859,7 @@ internal sealed partial class ScriptCompiler
 
         if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], percent) { YangFrom = yangFrom, ExperienceFrom = experienceFrom, PercentOfLevel = ofLevel, OfLevel = level }, [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks, Pick = pick };
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], percent) { YangFrom = yangFrom, ExperienceFrom = experienceFrom, PercentOfLevel = ofLevel, OfLevel = level }, [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks, Pick = pick, Boosts = [.. boosts] };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
         if (!together && _paidAs.Add($"{pay.Line} {mark} {yangFrom} {yang} {experienceFrom} {experience} {percent} {ofLevel} {level} {horse} {next1} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{string.Join('/', t.Items)}:{t.Count}"))} {string.Join(',', bonuses)}"))
         {

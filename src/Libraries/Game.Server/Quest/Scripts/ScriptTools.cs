@@ -179,6 +179,7 @@ internal static class ScriptTools
             if (p.NextHorse) parts.Add(pt ? "mais um nível para o cavalo" : "one level more for his horse");
             if (p.GivesBack is { } back) parts.Add(pt ? $"o yang de '{back}', de volta" : $"the yang of '{back}', back");
             parts.AddRange(p.Bonuses.Select(b => $"{b.Name} +{b.Value} {(pt ? "para sempre" : "for good")}"));
+            parts.AddRange(p.Boosts.Select(b => $"{b.Bonus.Name} +{b.Bonus.Value} {(pt ? "durante" : "for")} {b.Length}"));
             parts.AddRange(p.Reward.Items.Select(i => $"{i.Count} {Called(i.Item, MarkKind.Item)}{Whose(i)}"));
             return (parts.Count == 0 ? pt ? "nada" : "nothing" : string.Join(", ", parts)) + (Taken(p, pt, n => Called(n, MarkKind.Item)) is { } taken ? $" ({taken})" : "");
         }

@@ -1032,12 +1032,21 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     }
 
     /// <summary>What an offer shows that the quest pays: only when there is one answer to that, and never what a <c>pick</c> drew</summary>
-    internal QuestReward? PrizeTold => Hunt is { } hunt ? RewardOf(hunt.Pay) : script.Pays.Where(p => p.Finishes && p.GivesBack is null).ToArray() is [{ Pick: null } one] ? RewardOf(one) : null;
+    internal QuestReward? PrizeTold => PayTold is { } pay ? RewardOf(pay) : null;
+
+    private PayAct? PayTold => Hunt is { } hunt ? hunt.Pay : script.Pays.Where(p => p.Finishes && p.GivesBack is null).ToArray() is [{ Pick: null } one] ? one : null;
+
+    /// <summary>The window's prizes have no place for a bonus for a time, so each is a line of the text, and one in the chat when it is paid</summary>
+    private IEnumerable<string> BoostLines(PayAct pay) => pay.Boosts.Select(BoostLine);
+
+    private string BoostLine(ScriptBoost b) => Texts.Quests.Boost.Format(Player.Language, Texts.Quests.BonusNames[b.Bonus.Name].Format(Player.Language), b.Bonus.Value, b.Length);
 
     /// <summary>The lines written so far go to the page that is about to be sent, and to the window of a client that has one</summary>
     private void Show(ScriptRun run, bool more)
     {
         if (run.Page.Count == 0) return;
+        if (!more && run.Shows == QuestPageState.Offered && PayTold is { } told)
+            run.Page.AddRange(BoostLines(told).SelectMany(line => QuestMarks.Wrap([new MarkPiece(PieceKind.Text, line)], new QuestNames(this, Files?.Names), QuestTexts.LineMax)));
         run.Pages++;
         ShowPage(run.Shows, run.Pages, run.Pages + (more ? 1 : 0), [.. run.Page], run.Shows == QuestPageState.Running ? null : PrizeTold, MinLevel);
         foreach (var line in run.Page) Text(Plain(line));
@@ -1215,6 +1224,29 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
     }
 
+    /// <summary>What goes in the unit of a payment besides the prize: the numbers of the server, and the rows of the bonuses for a time, as a potion's</summary>
+    private void Alongside(PayAct pay)
+    {
+        Add(pay);
+        if (Player is PlayerEntity p && pay.Boosts.Length > 0)
+            p.QueueAffectsWith([.. Better(p, pay).Select(b => new AffectData(PlayerEntity.QuestBoostAffect, (byte)b.Bonus.Type, b.Bonus.Value, 0, b.Seconds, 0))]);
+    }
+
+    /// <summary>The bonuses of the prize that are worth more than what is on him: a smaller or shorter one does not cut a bigger one that runs</summary>
+    private static IEnumerable<ScriptBoost> Better(PlayerEntity p, PayAct pay) =>
+        pay.Boosts.Where(b => !p.Outdoes(PlayerEntity.QuestBoostAffect, b.Bonus.Type, b.Bonus.Value, b.Seconds));
+
+    /// <summary>After the write: the bonuses go on him</summary>
+    private void Boost(PayAct pay)
+    {
+        if (Player is not PlayerEntity { LeftTheGame: false } p) return;
+        foreach (var boost in Better(p, pay))
+        {
+            p.AddAffect(PlayerEntity.QuestBoostAffect, boost.Bonus.Type, boost.Bonus.Value, 0, boost.Seconds, 0);
+            p.SendChatInfo(BoostLine(boost));
+        }
+    }
+
     /// <summary>Adds what this quest gave him for good to the sums of the equipment. Nothing of it is saved but the marks of the payments</summary>
     internal void AddBonuses(int[] sums)
     {
@@ -1246,9 +1278,10 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var noHorse = !paidBefore && pay.NextHorse && had is 0 or >= HorseRules.MaxLevel;
         var result = !hasAll || noHorse ? QuestRewardResult.Unavailable
             : YangLimit.Refuses(0, keeps) ? QuestRewardResult.TooMuchGold
-            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back, draw: true), pay.Adds.Length == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost, horse);
+            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back, draw: true), pay.Adds.Length == 0 && pay.Boosts.Length == 0 || paidBefore ? null : () => Alongside(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost, horse);
         if (result == QuestRewardResult.Granted)
         {
+            if (!paidBefore) Boost(pay);
             run.Pending.Clear();
             run.At = to;
             if (pay.GivesBack is { } name) run.GivenBack = (name, back);

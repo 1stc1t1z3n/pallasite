@@ -156,6 +156,17 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
 
     /// <summary>The prize is drawn: <see cref="Reward"/> holds the most of each part, and every item it may give</summary>
     public ScriptPick? Pick { get; init; }
+
+    /// <summary><c>boost</c>: bonuses for a time, one affect each</summary>
+    public ScriptBoost[] Boosts { get; init; } = [];
+}
+
+/// <summary><c>boost attack 50 for 30 minutes</c>: a bonus of <see cref="ScriptBonus.Names"/> for a time. A realm allows it by name (<see cref="Extensions.QuestLimits.TimedBonuses"/>)</summary>
+internal sealed record ScriptBoost(ScriptBonus Bonus, int Seconds)
+{
+    /// <summary>How long, as it is read: "2 h", "1 h 30 min", "30 min", "45 s"</summary>
+    public string Length => string.Join(' ', new[] { (Seconds / 3600, "h"), (Seconds / 60 % 60, "min"), (Seconds % 60, "s") }
+        .Where(x => x.Item1 > 0).Select(x => $"{x.Item1} {x.Item2}"));
 }
 
 /// <summary><c>pick 2, or all 10% { }</c>: some of the parts of a prize, and of each part one of what stands between its <c>or</c></summary>

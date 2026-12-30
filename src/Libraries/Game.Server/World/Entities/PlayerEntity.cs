@@ -5619,6 +5619,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal int? AffectSecondsLeft(uint type, EApplyType applyOn) =>
         _activeAffects.Find(a => a.Type == type && a.ApplyOn == applyOn) is { } existing ? SecondsLeftOf(existing) : null;
 
+    /// <summary>Whether the affect of this kind that is on is better than one of this value and length: more, or as much for as long or longer</summary>
+    internal bool Outdoes(uint type, EApplyType applyOn, int value, int seconds) =>
+        _activeAffects.Find(a => a.Type == type && a.ApplyOn == applyOn) is { } on && (on.Value > value || (on.Value == value && SecondsLeftOf(on) >= seconds));
+
+    /// <summary>
+    /// For a write unit that gives affects: the rows as they will be with them, in the unit. They go on the player only once the write is made, so a
+    /// refused one leaves neither
+    /// </summary>
+    internal void QueueAffectsWith(AffectData[] added) =>
+        QueueAffects([.. AffectsToSave().Where(a => !Array.Exists(added, b => b.Type == a.Type && b.ApplyOn == a.ApplyOn)), .. added]);
+
     /// <summary>Add or replace an affect. Duration &lt;= 0 means infinite (no EventSystem event).
     /// For passive skill bonuses use isPassive=true so they are batch-cleared on re-apply.</summary>
     /// <param name="evenIfZero">add it with a value of 0 too: a marker such as the book affects (USE_AFFECT)</param>
@@ -5933,6 +5944,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return rows;
     }
 
+    internal const uint QuestBoostAffect = 600; // ours; outside what death leaves (KeptOnDeath): as a potion's
     private const uint ReviveInvisibleAffect = 215, WarFlagAffect = 222; // the original's affect numbers, named in our words
     private const uint PremiumAffectFirst = 500, PremiumAffectLast = 509;
     internal const uint StunAffect = 210, PolymorphAffect = 220, ChatBlockAffect = 223;

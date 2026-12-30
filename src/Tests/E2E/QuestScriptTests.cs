@@ -1927,6 +1927,51 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.QuestClaw));
     }
 
+    /// <summary><c>boost</c>: the prize is a bonus for a time, on him at once and still on him, with no more time than before, after a new login</summary>
+    [Fact]
+    public async Task ABonusForATime_IsAPrize_AndIsKeptOverARelogAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["first_hunt.quest"] = Example("first_hunt"),
+                ["two_gates.quest"] = Gates.Replace("yang 700", "boost attack 50 for 30 minutes", StringComparison.Ordinal),
+            },
+            GameSettings = o => (o.Quests.RefuseBadTexts, o.Quests.Limits.TimedBonuses) = (true, new() { ["attack"] = 50 }),
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await server.OnTheTickAsync(() => s.Of(Id).State.SetName("gather"));
+        var before = await server.ReadAsync(() => s.Player.GetBonus(EApplyType.ATT_GRADE_BONUS));
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
+
+        await s.TalkAsync(s.Guard);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Está pago.");
+        await s.WaitAsync(Id, "done");
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message == "Bónus: Ataque +50, 30 min", Timeout, ct);
+        var given = await s.Bot.WaitForAsync<AffectAdd>(a => a.Type == PlayerEntity.QuestBoostAffect, Timeout, ct);
+        (given.ApplyValue, given.Duration).Should().Be((50, 1800));
+        (await server.ReadAsync(() => s.Player.GetBonus(EApplyType.ATT_GRADE_BONUS))).Should().Be(before + 50);
+
+        await s.Bot.DisposeAsync();
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Guioes") is null, "he is out", ct);
+        s = await EnterAsync(server, ct);
+        await using var _ = s.Bot;
+        (await server.ReadAsync(() => s.Player.AffectSecondsLeft(PlayerEntity.QuestBoostAffect, EApplyType.ATT_GRADE_BONUS))).Should().BeInRange(1, 1800);
+        (await server.ReadAsync(() => s.Player.GetBonus(EApplyType.ATT_GRADE_BONUS))).Should().Be(before + 50);
+
+        // as a potion's: death takes it off
+        await server.OnTheTickAsync(() => s.Player.Damage(s.Guard, EDamageType.NORMAL, int.MaxValue));
+        await server.WaitOnTheTickAsync(() => s.Player.AffectSecondsLeft(PlayerEntity.QuestBoostAffect, EApplyType.ATT_GRADE_BONUS) is null, "death takes it off", ct);
+        (await server.ReadAsync(() => s.Player.GetBonus(EApplyType.ATT_GRADE_BONUS))).Should().Be(before);
+    }
+
     /// <summary>A goal above one stack is handed over in several goes: the count is kept over a new login and the panel says it (the realm raises MaxItemCount)</summary>
     [Fact]
     public async Task AGoalOfFiveThousand_IsHandedOverInSeveralGoes_AndKeptOverARelogAsync()

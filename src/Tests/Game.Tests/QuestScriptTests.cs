@@ -726,6 +726,8 @@ public sealed class QuestScriptTests
     [InlineData("repeats", "horse level next", "gives something only for something")]
     [InlineData("repeats", "horse level 3", "gives something only for something")]
     [InlineData("repeats", "add 1 to bells", "gives something only for something")]
+    [InlineData("repeats", "boost attack 5 for 1 minute", "gives something only for something")]
+    [InlineData("repeats", "take 1 bone\nboost attack 5 for 1 minute", null)]
     [InlineData("daily \"Amanhã.\" | \"Tomorrow.\"\n    repeats", "yang 5", "only one of them")]
     [InlineData("once\n    repeats", "yang 5", "only one of them")]
     public void AQuestThatRepeats_GivesOnlyForSomething(string start, string prize, string? fault)
