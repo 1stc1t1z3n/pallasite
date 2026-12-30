@@ -114,6 +114,12 @@ public class PlayerManager : IPlayerManager
     public async Task<PlayerData?> CreateAsync(Guid accountId, byte slot, string playerName, EPlayerClassGendered @class,
         byte appearance)
     {
+        if (@class.GetClass() == EPlayerClass.LYCAN && !_gameOptions.Lycan.Enabled)
+        {
+            _logger.LogInformation("Account {AccountId} asked to create a Lycan, which is off", accountId);
+            return null;
+        }
+
         var job = _jobManager.Get(@class);
 
         if (job is null)

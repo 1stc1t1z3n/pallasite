@@ -29,10 +29,11 @@ internal static class FinderDropList
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(item);
-        var mine = ClassFlags(playerClass);
+        var mine = ClassFlags(playerClass); // the flags of the items that are not for this class or this sex
+        var rules = ClassRules.Of(((EPlayerClassGendered)playerClass).GetClass());
         var list = rows.Select(r => (Row: r, Item: item(r.Item)))
             .OrderBy(r => r.Row.Monster ?? 0)
-            .ThenBy(r => r.Item is { } i && (i.AntiFlags & mine) != 0 ? 1 : 0) // what the class can use first
+            .ThenBy(r => r.Item is { } i && ((i.AntiFlags & mine) != 0 || !rules.CanUse(i.AntiFlags, i.Type)) ? 1 : 0) // what the class can use first
             .ThenBy(r => r.Item?.Type ?? byte.MaxValue)
             .ThenByDescending(r => r.Row.Chance)
             .ThenBy(r => r.Row.Item)

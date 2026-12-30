@@ -86,6 +86,7 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
             EPlayerClass.NINJA => NinjaItems,
             EPlayerClass.SURA => SuraItems,
             EPlayerClass.SHAMAN => ShamanItems,
+            EPlayerClass.LYCAN => [], // no claws nor armour of his in the item table: the shared pieces only
             _ => throw new ArgumentOutOfRangeException(nameof(context),
                 $"No default items for player job {target.Player.PlayerClass}")
         };

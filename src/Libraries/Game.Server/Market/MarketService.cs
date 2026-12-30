@@ -1307,7 +1307,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
 
         // the copy is immutable and the search reads no world state: it runs on the pool, a few at once, and only the answer comes back to the tick
-        var filter = new MarketFilter(s.Job, s.ItemType, s.ItemSubtype, s.MinLevel, s.MaxLevel, s.MinPrice, s.MaxPrice, s.ItemName);
+        var filter = new MarketFilter(s.Job, s.ItemType, s.ItemSubtype, s.MinLevel, s.MaxLevel, s.MinPrice, s.MaxPrice, s.ItemName, options.Value.Lycan.Enabled);
         // a place only around the search itself (a few milliseconds): nothing that waits on the cache, the sanctions or the database holds one
         if (!await _searching.WaitAsync(TimeSpan.FromMilliseconds(250)))
         {

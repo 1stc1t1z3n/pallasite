@@ -1321,7 +1321,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         (horse.Map ?? horse.Asked)?.DespawnEntity(horse); // not taken in yet: the map takes in its spawns before its removals, so it enters and leaves in one update
     }
 
-    protected override uint StepRace => PolymorphVnum != 0 ? PolymorphVnum : base.StepRace;
+    protected override uint StepRace => PolymorphVnum != 0 ? PolymorphVnum : (uint)ClassRules.MotionLook(Player.PlayerClass);
 
     // in the saddle the bonus of speed does not count (see the movement check) and the step takes the horse's time: what is
     // told to the others, and where the server puts him between steps, is what the client does. Not the grace after getting off: that step is on foot
@@ -3354,6 +3354,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return (uint)Math.Clamp(attack + bonus, 0, uint.MaxValue);
     }
 
+    /// <summary>
+    /// The Lycan's attack grade: twice the level plus one for each point of vitality, dexterity and intelligence; strength gives
+    /// none. A public wiki page gives the vitality's one and the strength's none; the dexterity's and the intelligence's are our
+    /// choice, which gives the attack behind the wiki's skill tables (270 at 90 in each of the three). Mounted, the horse level
+    /// adds a thirtieth of it a level, as for the others.
+    /// </summary>
+    internal static uint LycanAttackGrade(uint level, uint ht, uint dx, uint iq, int bonus, uint horseLevel = 0)
+    {
+        var attack = 2L * level + ht + dx + iq;
+        attack += attack * horseLevel / 30; // no horse level on foot
+        return (uint)Math.Clamp(attack + bonus, 0, uint.MaxValue);
+    }
+
     /// <summary>What a write left for the next tick: the tick reads this one field, and reaches for nothing when it is empty</summary>
     [Flags]
     private enum Due : byte
@@ -4114,6 +4127,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             case EPoint.MAX_ATTACK_DAMAGE:
                 return ShownAttack(GetMaxDamage());
             case EPoint.ATTACK_GRADE:
+                if (Player.PlayerClass.GetClass() == EPlayerClass.LYCAN)
+                {
+                    return LycanAttackGrade(GetPoint(EPoint.LEVEL), GetPoint(EPoint.HT), GetPoint(EPoint.DX), GetPoint(EPoint.IQ),
+                        GetBonus(EApplyType.ATT_GRADE_BONUS), RidingLevel);
+                }
+
                 return AttackGrade(GetPoint(EPoint.LEVEL), GetPoint(EPoint.ST),
                     _jobManager.Get(Player.PlayerClass)?.AttackStatus is EPoint stat and (EPoint.ST or EPoint.DX or
                         EPoint.IQ or EPoint.HT)

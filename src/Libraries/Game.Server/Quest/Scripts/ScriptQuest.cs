@@ -497,7 +497,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     internal int ClassIndex => (int)Player.Player.PlayerClass.GetClass();
 
     /// <summary>The first skill of his class in the path of <paramref name="group"/></summary>
-    internal int FirstSkill(ESkillGroup group) =>
+    internal int? FirstSkill(ESkillGroup group) =>
         ClassRules.Of(Player.Player.PlayerClass.GetClass()).FirstSkill + (group == ESkillGroup.BRANCH_A ? 0 : 15);
 
     /// <summary>Of an item that is another one for each class and path, the player's (<see cref="ScriptArg.Item"/>)</summary>
@@ -541,7 +541,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         var group = (byte)Player.Player.SkillGroup;
         if (group is not (1 or 2)) return false;
-        var first = FirstSkill(Player.Player.SkillGroup);
+        if (FirstSkill(Player.Player.SkillGroup) is not { } first) return false;
         for (var id = first; id < first + 6; id++) if (Player.Skills[(ESkill)id] is { Level: > 0 }) return true;
         return false;
     }

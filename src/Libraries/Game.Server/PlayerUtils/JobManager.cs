@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.PlayerUtils;
 
@@ -23,14 +24,20 @@ public class JobManager : IJobManager
 
         // One entry per job without gender, indexed by EPlayerClass
         var jobCount = Enum.GetValues<EPlayerClass>().Length;
-        if (jobs.Length != jobCount)
+        if (jobs.Length != (int)EPlayerClass.LYCAN && jobs.Length != jobCount)
         {
             throw new InvalidOperationException(
-                $"Configuration section 'job' has {jobs.Length} entries, expected {jobCount} " +
-                "(warrior, ninja, sura, shaman; both genders share one entry)");
+                $"Configuration section 'job' has {jobs.Length} entries, expected {(int)EPlayerClass.LYCAN} or {jobCount} " +
+                "(warrior, ninja, sura, shaman and, last, lycan; both genders share one entry)");
         }
 
         _jobs.AddRange(jobs);
+        // a list of the four classes only: the Lycan's entry is the built-in one, so that a character of his that exists (made
+        // while the option was on) never finds no job
+        if (_jobs.Count == (int)EPlayerClass.LYCAN)
+        {
+            _jobs.Add(new ConfigurationBuilder().AddPallasiteDefaults().Build().GetSection($"job:{(int)EPlayerClass.LYCAN}").Get<Job>()!);
+        }
     }
 
     public Job Get(EPlayerClassGendered playerClass)

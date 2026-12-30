@@ -92,7 +92,7 @@ public sealed class ClassOfALookTests
 
         Found((byte)@class).Should().Equal([1u], $"{look} (female: {female})");
         Found(255).Should().Equal(1u, 2u);
-        Found(4).Should().Equal([1u, 2u], "a number that is no class filters nothing");
+        Found(9).Should().Equal([1u, 2u], "a number that is no class filters nothing");
 
         new ArenaWho([(@class, (byte)10)]).Describe(Language.En).Should().Be(Of(@class).Arena);
     }

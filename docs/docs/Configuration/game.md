@@ -822,7 +822,7 @@ The queue for matches of one against one and two against two (see `docs/design/a
 
 Section: `job` (array, defaults built in)
 
-Starting stats and HP/SP growth per job. The list must have exactly 4 entries, one per job in this order: warrior, ninja, sura, shaman; both genders of a job share its entry. Any other number of entries fails at startup.
+Starting stats and HP/SP growth per job. The list has one entry per job in this order: warrior, ninja, sura, shaman and lycan (see [the Lycan](#lycan-gamelycan)); both genders of a job share its entry. A list of 4 (without the Lycan) or 5 entries starts; any other number fails at startup.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -831,6 +831,28 @@ Starting stats and HP/SP growth per job. The list must have exactly 4 entries, o
 |`job:N:HpPerHt`, `SpPerIq`|`uint`|`40`, `20`|`false`|`40`|Max HP per HT, max SP per IQ|
 |`job:N:HpPerLevelMin`, `HpPerLevelMax`|`uint`|`36`, `44`|`false`|`36`|HP gained per level: drawn once at each level-up (inclusive range) and saved on the character|
 |`job:N:SpPerLevelMin`, `SpPerLevelMax`|`uint`|`18`, `22`|`false`|`18`|SP gained per level, drawn and saved like the HP|
+
+## Lycan (`Game:Lycan`)
+
+A fifth class, which the classic game does not have (look 8). **He is male only.** **Off by default.** The original client has no screens for it.
+
+|Key|Type|Default|Notes|
+|---|---|---|---|
+|`Game:Lycan:Enabled`|`bool`|`false`|Off, creating one is refused like any failed creation and nothing else changes. A character made while it was on still enters when it is off (our choice)|
+
+On, it is made from level 1 in all three kingdoms (our choice: no public source gives a condition). So far it has no skill path, no claws and no armour of its own.
+
+|What|Value|Source|
+|---|---|---|
+|VIT, INT, STR, DEX at the start|6, 2, 2, 6|[status page](https://ro-wiki.metin2.gameforge.com/index.php/Status)|
+|HP|600, 40 a VIT, 36 to 44 a level|[HP page](https://de-wiki.metin2.gameforge.com/index.php/Trefferpunkte)|
+|SP|200, 20 an INT, 18 to 22 a level|the growth: [SP page](https://de-wiki.metin2.gameforge.com/index.php/Magiepunkte); the base has no public source (the other classes' 200)|
+|Attack|twice the level + VIT + DEX + INT; STR gives none|VIT's 1 and STR's none: the status page; DEX and INT: our choice|
+|Equipment|only what is closed to none of the four classes; no costumes|our choice, until his own equipment exists|
+|Movement and attack pace|timed by the male ninja's motions|our choice, until it has its own|
+|Quests|`by class` may have a `lycan` line; without one he has the warrior's|our choice|
+
+The points are the entry `job:4`. A `job` list of four is completed with the built-in one, whether the option is on or off.
 
 ## Movements
 

@@ -917,7 +917,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(dungeon.WonSeconds ?? options.Value.Dungeons.WonSeconds),
-            options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null)
+            options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null, classes: options.Value.Lycan.Enabled ? 5 : 4)
         {
             OnWon = Won,
             OnLeft = Left,

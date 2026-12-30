@@ -116,7 +116,7 @@ public sealed class QuestScriptTests
     [InlineData("    back to captain", "    drop potion from wulf 20% up to 5\n    back to captain", "hunt.quest, line 24, column 22: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
     [InlineData("    back to captain", "    drop potion from wolf 0% up to 5\n    back to captain", "hunt.quest, line 24, column 27: the chance goes from 1 to 100.")]
     [InlineData("    back to captain", "    drop potion from wolf 20%\n    back to captain", "hunt.quest, line 24, column 29: the line ends too early: 'up' is missing.")]
-    [InlineData("item 2 potion", "item 2 potion for druid", "hunt.quest, line 36, column 39: there is no class 'druid'. There are warrior, ninja, sura, shaman.")]
+    [InlineData("item 2 potion", "item 2 potion for druid", "hunt.quest, line 36, column 39: there is no class 'druid'. There are warrior, ninja, sura, shaman, lycan.")]
     [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102\n    to 12: 103\n    above: 101\n}", "hunt.quest, line 8, column 8: the levels must rise: 'to 12' comes after 'to 12'.")]
     [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102\n}", "hunt.quest, line 6, column 9: 'wolf' has nothing for the highest levels. End it with 'above: 107', so that no level is left out.")]
     [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    above: 102\n    to 12: 103\n}", "hunt.quest, line 8, column 5: nothing comes after 'above': it takes every level that is left.")]
@@ -946,7 +946,7 @@ public sealed class QuestScriptTests
         quest.Npcs.Values.Should().Equal([11000u, 11002u, 11004u, 20016u], "the checks of the realm look at every number");
         quest.Script.Texts.Values.Should().Contain(t => t.Pt == "Abate lobos, diz o {npc:11000}.", "with no word of its own a person has the game's name");
         quest.Script.Pays.Single().Reward.Items.Select(i => (i.Item, i.Count, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should().Equal(
-            (20u, 1, "warrior", ""), (1003u, 1, "ninja", "none,a"), (2003u, 1, "ninja", "b"), (20u, 1, "sura", "none"), (21u, 1, "sura", "a"), (22u, 1, "sura", "b"), (7010u, 1, "shaman", ""));
+            (20u, 1, "warrior", ""), (1003u, 1, "ninja", "none,a"), (2003u, 1, "ninja", "b"), (20u, 1, "sura", "none"), (21u, 1, "sura", "a"), (22u, 1, "sura", "b"), (7010u, 1, "shaman", ""), (20u, 1, "lycan", "")); // no lycan line: the warrior's
     }
 
     [Fact]
@@ -1387,7 +1387,7 @@ public sealed class QuestScriptTests
         step.Drops.Should().ContainSingle().Which.Should().BeEquivalentTo(new DropDef([102, 103], 30028, 20, 5));
         quest.Script.Steps[0].Drops.Should().HaveCount(1, "the server binds what a quest drops, and checks it");
         quest.Script.Pays.Single().Reward.Items.Select(i => (i.Item, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should()
-            .Equal((27001u, "ninja,sura", "b"), (10u, "warrior", ""), (11u, "ninja", ""), (12u, "sura", ""), (13u, "shaman", ""));
+            .Equal((27001u, "ninja,sura", "b"), (10u, "warrior", ""), (11u, "ninja", ""), (12u, "sura", ""), (13u, "shaman", ""), (10u, "lycan", ""));
         ScriptTools.Describe(quest.Script, pt: false, new GameMarkNames(null, null)).Should().Contain("field: bring 5 claw (30028) to captain (20355)").And.Contain("claw (30028): 20% from wolf (102) or wolf (103)");
         Compile(script.Replace("    sura 12\n", "", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'weapon' has nothing for sura. Every class must be there.", StringComparison.Ordinal));
     }

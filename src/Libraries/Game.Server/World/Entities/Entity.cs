@@ -709,12 +709,12 @@ public abstract partial class Entity : IEntity
         else if (target?.Job is { } victimJob)
         {
             value += value * GetPoint(EPoint.ATTACK_BONUS_HUMAN) / 100;
-            value += value * GetPoint(ClassRules.Of(victimJob).StrongAgainst) / 100;
+            if (ClassRules.Of(victimJob).StrongAgainst is { } strong) value += value * GetPoint(strong) / 100;
         }
 
-        if (Job is { } job)
+        if (Job is { } job && ClassRules.Of(job).ResistanceAgainst is { } against)
         {
-            value -= value * Resist(victim, ClassRules.Of(job).ResistanceAgainst) / 100;
+            value -= value * Resist(victim, against) / 100;
         }
 
         if (MonsterRace is { } attackerRace && target?.Job is not null)

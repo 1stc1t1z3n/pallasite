@@ -90,6 +90,7 @@ internal static class ArenaTexts
     public static readonly Text Ninja = new("arena.class.ninja", "Ninja", "Ninja");
     public static readonly Text Sura = new("arena.class.sura", "Sura", "Sura");
     public static readonly Text Shaman = new("arena.class.shaman", "Xamã", "Shaman");
+    public static readonly Text Lycan = new("arena.class.lycan", "Lycan", "Lycan");
     public static readonly Text Fighter = new("arena.fighter", "{0} nível {1}", "level {1} {0}");
 
     public static readonly Text NoPoints = new("arena.no-points",

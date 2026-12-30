@@ -46,6 +46,7 @@ public static class PlayerExtensions
             EPlayerClassGendered.NINJA_MALE => EPlayerClass.NINJA,
             EPlayerClassGendered.SURA_FEMALE => EPlayerClass.SURA,
             EPlayerClassGendered.SHAMAN_MALE => EPlayerClass.SHAMAN,
+            EPlayerClassGendered.LYCAN_MALE => EPlayerClass.LYCAN,
             _ => throw new ArgumentOutOfRangeException(nameof(playerClass), playerClass, null)
         };
     }
@@ -62,6 +63,7 @@ public static class PlayerExtensions
             EPlayerClassGendered.NINJA_MALE => EPlayerGender.MALE,
             EPlayerClassGendered.SURA_FEMALE => EPlayerGender.FEMALE,
             EPlayerClassGendered.SHAMAN_MALE => EPlayerGender.MALE,
+            EPlayerClassGendered.LYCAN_MALE => EPlayerGender.MALE,
             _ => throw new ArgumentOutOfRangeException(nameof(playerClass), playerClass, null)
         };
     }

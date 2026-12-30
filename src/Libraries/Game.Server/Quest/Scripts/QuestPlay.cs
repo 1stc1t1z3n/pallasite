@@ -396,7 +396,7 @@ internal sealed class QuestPlay : IDisposable
     public string? RaiseSkill(int grade)
     {
         if (_player.Player.SkillGroup == 0) return "he has no path yet: 'path a' or 'path b'";
-        var first = (ESkill)Quest.FirstSkill(_player.Player.SkillGroup);
+        var first = (ESkill)(Quest.FirstSkill(_player.Player.SkillGroup) ?? 0);
         if (_player.Skills[first] is not API.Game.Skills.Skill skill) return "his class has no such skill";
         skill.Level = grade > 0 ? (ESkillLevel)((int)ESkillLevel.GRAND_MASTER_G1 + grade - 1) : (ESkillLevel)1;
         _player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.SkillUp, (uint)first, 1));
