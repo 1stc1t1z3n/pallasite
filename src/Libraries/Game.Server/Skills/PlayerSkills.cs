@@ -655,7 +655,7 @@ public partial class PlayerSkills : IPlayerSkills
         }
 
         if (level == 0) return false;
-        if (LycanSkills.Ids.Contains(skillId) && !(_player.WornWeapon() is { } worn && worn.IsType(EItemType.WEAPON) && worn.Subtype == (byte)EWeaponType.CLAW))
+        if (LycanSkills.Ids.Contains(skillId) && !HoldsClaw())
         {
             _player.SendText(Texts.Skills.NeedClaws);
             return false;

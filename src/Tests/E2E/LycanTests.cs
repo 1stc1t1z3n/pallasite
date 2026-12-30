@@ -350,6 +350,45 @@ public sealed class LycanTests
         await server.WaitOnTheTickAsync(() => dog.IsBleeding, "a plain blow makes it bleed", ct);
     }
 
+    /// <summary>The claw is asked of every hit, not only of the cast: taken off after it, the rest of the skill does not land</summary>
+    [Fact]
+    public async Task TheClawTakenOff_AfterTheCast_TheHitsDoNotLandAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("lobo9", "Lobo9", ct, EPlayerClassGendered.LYCAN_MALE);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Lobo9");
+        await WearAsync(server, bot, player, TestServer.LycanClaw);
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.SHRED, ESkillLevel.PERFECT_MASTER_P);
+            (player.Mana, player.NoSkillWaits) = (10_000, true);
+        });
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() => dog.Health = 1_000_000);
+
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SHRED, TargetVid = (int)dog.Vid }, ct);
+        await bot.SyncAsync(ct);
+        var (window, position) = (default(Pallasite.API.Game.Types.Items.WindowType), (ushort)0);
+        await server.OnTheTickAsync(() =>
+        {
+            var claw = player.Inventory.EquipmentWindow.Weapon!;
+            (window, position) = (claw.Window, (ushort)claw.Position);
+        });
+        await bot.SendAsync(new ItemUse { Window = window, Position = position }, ct);
+        await bot.SyncAsync(ct);
+        await server.OnTheTickAsync(() => player.Inventory.EquipmentWindow.Weapon.Should().BeNull());
+
+        await bot.SendAsync(new Attack { Vid = dog.Vid, SkillMotion = ESkill.SHRED }, ct);
+        await bot.SyncAsync(ct);
+        await server.OnTheTickAsync(() => dog.Health.Should().Be(1_000_000));
+    }
+
     private static async Task WearAsync(TestServer server, HeadlessClient bot, PlayerEntity player, uint id)
     {
         var item = await server.GiveItemAsync(player, id);

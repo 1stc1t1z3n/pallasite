@@ -96,6 +96,9 @@ internal sealed record PartyView(uint Number, byte Offline, IReadOnlyList<Member
 /// <summary>What the finder needs from the rest of the server: plain delegates, so that it runs the same with a false clock and no world</summary>
 internal sealed class FinderHost
 {
+    /// <summary>Game:Lycan:Enabled, for what a class can use of a target's drops</summary>
+    public bool Lycan { get; init; }
+
     /// <summary>The player now, or null if he is not in the world (a change of map is that too)</summary>
     public required Func<uint, FinderPlayer?> Find { get; init; }
 

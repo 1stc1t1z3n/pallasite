@@ -475,6 +475,7 @@ public partial class PlayerSkills
         var proto = cast.Proto;
         var program = SkillProgram.For(proto);
         var flags = proto.Flags;
+        if (proto.Type == ESkillCategoryType.LYCAN_SKILLS && !HoldsClaw()) return false; // taken off since the cast: nothing lands
         var player = _player;
         var random = player.Random;
         if (victim.Dead || program.Point is null || player.Dead) return false; // a user killed in the middle of his skill (a reflection) neither hits nor kills any more
@@ -584,6 +585,9 @@ public partial class PlayerSkills
         if (proto.Id == ESkill.LIGHTNING_CLAW && cast.Chain < cast.ChainMax) ChainFrom(cast, victim);
         return true;
     }
+
+    private bool HoldsClaw() =>
+        _player.WornWeapon() is { } worn && worn.IsType(EItemType.WEAPON) && worn.Subtype == (byte)EWeaponType.CLAW;
 
     /// <summary>Whether a melee skill's attack has anything to hit with: bare hands or a weapon that fights close</summary>
     private static bool CanHitInMelee(ItemData? weapon) =>

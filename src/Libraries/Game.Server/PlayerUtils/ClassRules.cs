@@ -34,20 +34,24 @@ internal readonly record struct ClassRules(
     };
 
     /// <summary>
-    /// Whether the class may wear an item (the sex is another question). A classic class: the item has neither its flag nor the
-    /// Lycan's mark, and is not a claw. The Lycan (our choice): a claw, or an item with his mark; of the rest only what is closed to
-    /// none of the four classes, since one closed to all four may mean that nobody wears it, and no weapon of theirs (but the
-    /// wedding's) nor a costume, which have no look for him.
+    /// Whether the class may wear an item (the sex is another question). A classic class: the item does not have its flag. The Lycan
+    /// (our choice): of the items only what is closed to none of the four classes, since one closed to all four may mean that nobody
+    /// wears it, and no weapon of theirs (but the wedding's) nor a costume, which have no look for him. A claw is his. With the class
+    /// on (<paramref name="lycan"/>) no classic class wears a claw, and an armour or helmet with his mark is his alone.
     /// </summary>
-    public bool CanUse(uint antiFlags, byte itemType, byte subtype)
+    public bool CanUse(uint antiFlags, byte itemType, byte subtype, bool lycan)
     {
         var flags = (EAntiFlags)antiFlags;
         var weapon = itemType == (byte)EItemType.WEAPON;
         var claw = weapon && subtype == (byte)EWeaponType.CLAW;
-        if (AntiFlag != 0) return !claw && (flags & (AntiFlag | EAntiFlags.LYCAN)) == 0;
-        if (claw || (flags & EAntiFlags.LYCAN) != 0) return true;
+        var his = lycan && (flags & EAntiFlags.LYCAN) != 0 && IsArmourOrHelmet(itemType, subtype);
+        if (AntiFlag != 0) return !(lycan && claw) && !his && (flags & AntiFlag) == 0;
+        if (claw || his) return true;
         return itemType != (byte)EItemType.COSTUME && (!weapon || subtype == (byte)EWeaponType.WEDDING) && (flags & Classic) == 0;
     }
+
+    /// <summary>The kinds of item his mark counts on: body armour (subtype 0) and helmets (1)</summary>
+    public static bool IsArmourOrHelmet(byte itemType, byte subtype) => itemType == (byte)EItemType.ARMOR && subtype <= 1;
 
     /// <summary>The motions the server times a character by: the Lycan has none, and stands in with the male ninja's (our choice)</summary>
     public static EPlayerClassGendered MotionLook(EPlayerClassGendered look) =>

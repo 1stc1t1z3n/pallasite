@@ -138,6 +138,10 @@ public static class ApplyTypes
 
     public const byte OwnCount = (byte)EApplyType.ATTACK_BONUS_LYCAN - FirstOwn;
 
-    /// <summary>Whether the item and bonus tables may define the type: not the server's own, nor a number without a type; data that does is left out at load</summary>
-    public static bool OfTheTables(uint type) => type < FirstOwn || type is >= (byte)EApplyType.ATTACK_BONUS_LYCAN and <= (byte)EApplyType.BLEEDING_REDUCE;
+    /// <summary>
+    /// Whether the item and bonus tables may define the type: not the server's own, nor a number without a type, and the ones for and against
+    /// Lycans only with the class on (<paramref name="lycan"/>); data that does is left out at load
+    /// </summary>
+    public static bool OfTheTables(uint type, bool lycan) =>
+        type < FirstOwn || lycan && type is >= (byte)EApplyType.ATTACK_BONUS_LYCAN and <= (byte)EApplyType.BLEEDING_REDUCE;
 }

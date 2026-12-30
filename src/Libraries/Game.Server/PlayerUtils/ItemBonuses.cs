@@ -1,3 +1,5 @@
+using Pallasite.Game.Extensions;
+using Microsoft.Extensions.Options;
 using System.Globalization;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
@@ -21,7 +23,8 @@ internal sealed record ItemAttributeRow(byte Apply, int Probability, int[] Value
 /// <see cref="EApplyType"/> name; <c>#</c> starts a comment and a first line starting with <c>apply</c> is a header.
 /// A missing file leaves its table empty: no bonus can be added.
 /// </summary>
-internal sealed class ItemAttributeTables(ILogger<ItemAttributeTables> logger, IFileProvider files) : ILoadable
+internal sealed class ItemAttributeTables(ILogger<ItemAttributeTables> logger, IFileProvider files, IOptions<GameOptions>? options = null)
+    : ILoadable
 {
     public IReadOnlyList<ItemAttributeRow> Normal { get; internal set; } = [];
     public IReadOnlyList<ItemAttributeRow> Rare { get; internal set; } = [];
@@ -44,14 +47,14 @@ internal sealed class ItemAttributeTables(ILogger<ItemAttributeTables> logger, I
         await using var stream = file.CreateReadStream();
         using var reader = new StreamReader(stream);
         return Parse(await reader.ReadToEndAsync(token), (line, text) =>
-            logger.LogWarning("{File} line {Line} skipped, not a bonus row: {Text}", name, line, text));
+            logger.LogWarning("{File} line {Line} skipped, not a bonus row: {Text}", name, line, text), options?.Value.Lycan.Enabled ?? false);
     }
 
     /// <summary>
     /// The rows of one table, by apply as the original (<c>ORDER BY apply</c>); bad lines are skipped, values must fit
     /// a bonus (16 bits), and of an apply given twice the last line counts (the original keeps one row per apply)
     /// </summary>
-    internal static List<ItemAttributeRow> Parse(string text, Action<int, string>? skipped = null)
+    internal static List<ItemAttributeRow> Parse(string text, Action<int, string>? skipped = null, bool lycan = false)
     {
         var rows = new List<ItemAttributeRow>();
         var lines = text.Split('\n');
@@ -65,7 +68,7 @@ internal sealed class ItemAttributeTables(ILogger<ItemAttributeTables> logger, I
 
             var cells = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (cells.Length != 15 || !Enum.TryParse<EApplyType>(cells[0], true, out var apply) ||
-                apply == EApplyType.NONE || !ApplyTypes.OfTheTables((byte)apply) || !int.TryParse(cells[1], out var probability) || probability < 0 ||
+                apply == EApplyType.NONE || !ApplyTypes.OfTheTables((byte)apply, lycan) || !int.TryParse(cells[1], out var probability) || probability < 0 ||
                 !TryParseAll(cells[2..7], out short[] values) || !TryParseAll(cells[7..], out byte[] levels) ||
                 levels.Any(x => x > ItemBonuses.MAX_LEVEL))
             {

@@ -3,6 +3,8 @@ using AwesomeAssertions;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Core.Models;
+using Pallasite.Game;
 using Pallasite.Game.Market;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.PlayerUtils;
@@ -48,7 +50,7 @@ public sealed class LycanRulesTests
     [InlineData((EAntiFlags)0, EItemType.COSTUME, false)] // no costume has a look for him
     [InlineData(All | EAntiFlags.LYCAN, EItemType.ARMOR, true)] // his own, by the mark
     public void WhatHeMayWear(EAntiFlags anti, EItemType type, bool may) =>
-        ClassRules.Of(EPlayerClass.LYCAN).CanUse((uint)anti, (byte)type, 0).Should().Be(may);
+        ClassRules.Of(EPlayerClass.LYCAN).CanUse((uint)anti, (byte)type, 0, lycan: true).Should().Be(may);
 
     [Theory]
     [InlineData(EWeaponType.CLAW, (EAntiFlags)0, true)]
@@ -57,7 +59,7 @@ public sealed class LycanRulesTests
     [InlineData(EWeaponType.ARROW, (EAntiFlags)0, false)]
     [InlineData(EWeaponType.WEDDING, (EAntiFlags)0, true)]
     public void HisWeapons(EWeaponType weapon, EAntiFlags anti, bool may) =>
-        ClassRules.Of(EPlayerClass.LYCAN).CanUse((uint)anti, (byte)EItemType.WEAPON, (byte)weapon).Should().Be(may);
+        ClassRules.Of(EPlayerClass.LYCAN).CanUse((uint)anti, (byte)EItemType.WEAPON, (byte)weapon, lycan: true).Should().Be(may);
 
     [Theory]
     [InlineData(EPlayerClass.WARRIOR)]
@@ -67,20 +69,79 @@ public sealed class LycanRulesTests
     public void NoClassicClass_WearsAClawOrWhatIsMarkedHis(EPlayerClass @class)
     {
         var rules = ClassRules.Of(@class);
-        rules.CanUse(0, (byte)EItemType.WEAPON, (byte)EWeaponType.CLAW).Should().BeFalse();
-        rules.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.ARMOR, 0).Should().BeFalse();
-        rules.CanUse(0, (byte)EItemType.WEAPON, (byte)EWeaponType.SWORD).Should().BeTrue();
+        rules.CanUse(0, (byte)EItemType.WEAPON, (byte)EWeaponType.CLAW, lycan: true).Should().BeFalse();
+        rules.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.ARMOR, 0, lycan: true).Should().BeFalse();
+        rules.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.ARMOR, 1, lycan: true).Should().BeFalse();
+        rules.CanUse(0, (byte)EItemType.WEAPON, (byte)EWeaponType.SWORD, lycan: true).Should().BeTrue();
+
+        // the mark closes armour and helmets only: an ordinary item with the flag is worn as before
+        rules.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.ARMOR, 2, lycan: true).Should().BeTrue(); // a shield
+        rules.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.WEAPON, (byte)EWeaponType.SWORD, lycan: true).Should().BeTrue();
+        rules.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.COSTUME, 0, lycan: true).Should().BeTrue();
+
+        // with the class off neither the flag nor the claw's kind says anything
+        rules.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.ARMOR, 0, lycan: false).Should().BeTrue();
+        rules.CanUse(0, (byte)EItemType.WEAPON, (byte)EWeaponType.CLAW, lycan: false).Should().BeTrue();
+    }
+
+    /// <summary>A costume has no look for him, marked or not; with the class off his mark is nobody's and opens nothing</summary>
+    [Fact]
+    public void TheMark_OpensNoCostume_AndNothingWithTheClassOff()
+    {
+        var his = ClassRules.Of(EPlayerClass.LYCAN);
+        var marked = (uint)(All | EAntiFlags.LYCAN);
+        his.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.COSTUME, 0, lycan: true).Should().BeFalse();
+        his.CanUse(marked, (byte)EItemType.COSTUME, 0, lycan: true).Should().BeFalse();
+        his.CanUse(marked, (byte)EItemType.ARMOR, 1, lycan: true).Should().BeTrue();
+        his.CanUse(marked, (byte)EItemType.ARMOR, 0, lycan: false).Should().BeFalse();
+        his.CanUse((uint)EAntiFlags.LYCAN, (byte)EItemType.ARMOR, 0, lycan: false).Should().BeTrue(); // closed to none of the four
+    }
+
+    [Fact]
+    public void TheMarkOnOtherKinds_IsSaidOnce_WithTheFirstNumbers()
+    {
+        static ItemData Item(uint id, EItemType type, byte subtype, EAntiFlags anti) =>
+            new() { Id = id, Type = (byte)type, Subtype = subtype, AntiFlags = (uint)anti };
+        var logger = new ListLogger<ItemManager>();
+        ItemManager.WarnLycanMarkElsewhere(logger,
+        [
+            Item(10, EItemType.WEAPON, (byte)EWeaponType.SWORD, EAntiFlags.LYCAN), Item(11, EItemType.ARMOR, 0, EAntiFlags.LYCAN),
+            Item(12, EItemType.ARMOR, 2, EAntiFlags.LYCAN), Item(13, EItemType.WEAPON, (byte)EWeaponType.CLAW, EAntiFlags.LYCAN),
+            Item(14, EItemType.USE, 0, 0)
+        ]);
+        logger.Messages.Should().ContainSingle().Which.Should().StartWith("2 item(s)").And.Contain("10, 12");
     }
 
     /// <summary>The item data may define the types of the classic table and the ones for and against Lycans, not the server's own</summary>
     [Theory]
-    [InlineData(EApplyType.ATTACK_BONUS_DARK, true)]
-    [InlineData(EApplyType.MANASHIELD, false)]
-    [InlineData(EApplyType.SKILL_HIT_SP, false)]
-    [InlineData(EApplyType.ATTACK_BONUS_LYCAN, true)]
-    [InlineData(EApplyType.BLEEDING_REDUCE, true)]
-    [InlineData((EApplyType)108, false)]
-    public void TheTypesOfTheTables(EApplyType type, bool may) => ApplyTypes.OfTheTables((byte)type).Should().Be(may);
+    [InlineData(EApplyType.ATTACK_BONUS_DARK, true, true)]
+    [InlineData(EApplyType.MANASHIELD, false, false)]
+    [InlineData(EApplyType.SKILL_HIT_SP, false, false)]
+    [InlineData(EApplyType.ATTACK_BONUS_LYCAN, true, false)]
+    [InlineData(EApplyType.BLEEDING_REDUCE, true, false)]
+    [InlineData((EApplyType)108, false, false)]
+    public void TheTypesOfTheTables(EApplyType type, bool on, bool off)
+    {
+        ApplyTypes.OfTheTables((byte)type, lycan: true).Should().Be(on);
+        ApplyTypes.OfTheTables((byte)type, lycan: false).Should().Be(off);
+    }
+
+    /// <summary>With the class off the item and bonus tables leave out the five types with the warnings they had</summary>
+    [Fact]
+    public void WithTheClassOff_TheTablesLeaveTheFiveTypesOut()
+    {
+        var logger = new ListLogger<ItemManager>();
+        var applies = new ItemApplyData[] { new() { Type = (byte)EApplyType.BLEEDING_PCT, Value = 5 } };
+        ItemManager.TableApplies(logger, 7, applies).Should().BeEmpty();
+        logger.Messages.Should().ContainSingle().Which.Should().Contain("does not define: left out");
+        ItemManager.TableApplies(logger, 7, applies, lycan: true).Should().HaveCount(1);
+
+        const string row = "BLEEDING_PCT 10 1 2 3 4 5 1 1 1 1 1 1 1 1";
+        var skipped = 0;
+        ItemAttributeTables.Parse(row, (_, _) => skipped++).Should().BeEmpty();
+        skipped.Should().Be(1);
+        ItemAttributeTables.Parse(row, lycan: true).Should().HaveCount(1);
+    }
 
     [Fact]
     public void TheMarketFilter_WithAByteThatIsNoClassInPlay_FiltersNothing()

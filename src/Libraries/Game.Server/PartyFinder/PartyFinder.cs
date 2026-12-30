@@ -509,7 +509,7 @@ internal sealed class PartyFinder
         if (_readyDrops.TryGetValue((target, me.Level, me.Class), out var ready)) return (FinderCode.Ok, ready);
         var found = targets[target];
         var rows = found.Kind == TargetKind.Dungeon ? _host.DungeonDrops(found.Id, me.Level) : _host.Drops(found.Monster, me.Level);
-        var drops = FinderDropList.Build(target, me.Level, me.Class, rows, _host.Item);
+        var drops = FinderDropList.Build(target, me.Level, me.Class, rows, _host.Item, _host.Lycan);
         DropsWorkedOut++;
         if (_readyDrops.Count >= MaxReadyDrops) _readyDrops.Clear();
         _readyDrops[(target, me.Level, me.Class)] = drops;

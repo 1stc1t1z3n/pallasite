@@ -46,6 +46,7 @@ internal static class PartyFinderHost
                     monsters.GetMonster(monster) is { } data ? DropChances.Rows(dropProvider, gameOptions, data, level) : [])
                 : [],
             Item = items.GetItem,
+            Lycan = gameOptions.Lycan.Enabled,
             Targets = () => fixedTargets ?? FinderCatalogue.Join(
                 FinderCatalogue.Dungeons(services.GetService<Dungeons.DungeonManager>()?.EnabledById() ?? []), BossesOf(world.Value, services, log)),
             Mine = (pid, mine) =>

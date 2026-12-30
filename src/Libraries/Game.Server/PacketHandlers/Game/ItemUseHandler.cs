@@ -60,6 +60,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly IItemManager _itemManager;
     private readonly ILogger<ItemUseHandler> _logger;
     private readonly SkillsOptions _skillsOptions;
+    private readonly bool _lycanOn;
     private readonly Marriages.MarriageOptions _marriage;
     private readonly PrivateShopOptions _shops;
     private readonly uint _manualItem;
@@ -82,6 +83,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         _itemManager = itemManager;
         _logger = logger;
         _skillsOptions = gameOptions.Value.Skills;
+        _lycanOn = gameOptions.Value.Lycan.Enabled;
         _marriage = gameOptions.Value.Marriage;
         _shops = gameOptions.Value.PrivateShops;
         _manualItem = gameOptions.Value.Horse.ManualItem;
@@ -459,7 +461,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // apply; one of the stack and the affect written first, in one unit: if the database refuses (dead
             // letter) the item stays and nothing is added, and a crash keeps both or neither.
             var type = (uint)itemProto.Values[0];
-            if (!ApplyTypes.OfTheTables((uint)itemProto.Values[1])) return; // the server's own apply: the item is refused, not used up
+            if (!ApplyTypes.OfTheTables((uint)itemProto.Values[1], _lycanOn)) return; // the server's own apply: the item is refused, not used up
             var applyOn = (EApplyType)itemProto.Values[1];
             if (user.HasAffect(type, applyOn))
             {

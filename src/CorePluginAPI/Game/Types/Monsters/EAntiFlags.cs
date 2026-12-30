@@ -11,8 +11,8 @@ public enum EAntiFlags
     SHAMAN = (1 << 5),
 
     /// <summary>
-    /// The Lycan's own item (our choice: the bit after the Shaman's, which the item table does not use): no classic class wears it, he does,
-    /// also when it is closed to all four of them
+    /// Unlike the class flags above, which close an item to a class, this one opens it: the Lycan's own armour or helmet (our choice). No
+    /// classic class wears it and he does, also when it is closed to all four of them. Only with <c>Game:Lycan:Enabled</c>
     /// </summary>
     LYCAN = (1 << 6),
     DROP = (1 << 7),
