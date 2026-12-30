@@ -104,7 +104,16 @@ collection a minute can be long.
 | server, DATAS on | 4.3 ms (p99.9 33 ms) | 26 ms | 34, 0.3 s | 481 MB |
 | server, DATAS off | 1.8 ms | 15.6 ms | 10, 84 ms | 672 MB |
 
-For a machine of 4 cores and 8 GB that also runs the database: `DOTNET_gcServer=1`, `DOTNET_GCDynamicAdaptationMode=0` (DATAS off) and
-`DOTNET_GCHeapCount=2` (hexadecimal; two heaps leave cores to the database; the table above ran with one heap per core, 4, so this value is a recommendation that was not measured). It costs memory (the process holds more) and gains a tick that does not
-stall on the collector. Without a busy market the choice makes no difference: a world of players and monsters allocates almost nothing and the collector
-runs once a minute (a [later comparison](../../perf/collector-settings.md) found the default has the shortest longest pause there: keep it). Do not raise the size of the youngest generation (`GCgen0size`) or the memory pressure setting: both were worse.
+**Keep the default for every realm, the market included**, also on a machine of 4 cores and 8 GB that runs the database. The server rows above come from one run each at the market's ceiling, a load far above any realm.
+The server collector with DATAS off and 2 heaps (`DOTNET_gcServer=1`, `DOTNET_GCDynamicAdaptationMode=0`, `DOTNET_GCHeapCount=2`, hexadecimal) has since been [measured](../../perf/collector-settings.md), without the market,
+two rounds, against the default:
+
+| | Default | Server, DATAS off, 2 heaps |
+|---|---|---|
+| Ceiling world with a made-up 100 MB/s: longest pause of the run | 18 to 20 ms | 60 ms |
+| Ceiling world: tick p99 | 2.3 to 2.8 ms | 1.8 to 1.9 ms |
+| Ceiling world: peak working set | 441 to 451 MB | 865 to 866 MB |
+| Guild war: longest pause of the run | 18 to 19 ms | 22 to 29 ms |
+| Guild war: peak working set | 278 to 280 MB | 416 MB |
+
+A realm with a very busy market runs `gcprobe market` on its own machine before switching. Without a busy market a world of players and monsters allocates almost nothing and the collector runs about once a minute. Do not raise the size of the youngest generation (`GCgen0size`) or the memory pressure setting: both were worse.
