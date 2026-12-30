@@ -43,7 +43,7 @@ Bot capabilities that each scenario asks for (for S0-04):
    `PermUser` seed (`src/Data/Game.Persistence/Entities/PermUser.cs`) gives the `Operator` group to `PlayerId = 1`.
    Since S1-19 (PR #18), startup outside Development removes that group from it
    (`GameDbContext.RevokeSeedOperatorOutsideDevelopmentAsync`, also in `SingleHost.MigrateAsync`), and since
-   S1-30 (PR #29) it also locks the `admin` account (`LockSeedAccountOutsideDevelopmentAsync`). The
+   S1-30 (PR #29) it also locks the `admin` account (`LockSeedAccountOutsideDevelopmentAsync`). Both happen only while that account has the seeded or the locked password. The
    `TestServer` of `Tests/E2E` starts in Development, so there `Admin` is still a GM. On a new SQLite DB,
    the characters the bots create start at PID 2 and have no groups (checked in `Tests/E2E`, S0-05). To
    have a control GM (useful for giving items and gold), a bot logs in with the `admin` account and selects `Admin`; the

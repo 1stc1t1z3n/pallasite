@@ -113,14 +113,23 @@ public abstract class GameDbContext : DbContext
 
     /// <summary>
     /// Outside Development, removes the seeded character "Admin" (PID 1, account admin/admin) from the Operator
-    /// group: the migrations seed it in every environment and it is a GM with a known password. Runs on every
-    /// start, so granting Operator to PID 1 again outside Development does not last.
-    /// Returns the number of rows removed (0 in Development or if it was already gone).
+    /// group while its account has nobody's password (<paramref name="nobodysPassword"/>: the seeded public one, or
+    /// locked): the migrations seed it in every environment and it is a GM with a known password. Runs on every start.
+    /// Once the owner set a password of his own the grant stays.
+    /// Returns the number of rows removed (0 in Development, with his own password or if it was already gone).
     /// </summary>
-    public async Task<int> RevokeSeedOperatorOutsideDevelopmentAsync(CancellationToken token = default)
+    public async Task<int> RevokeSeedOperatorOutsideDevelopmentAsync(bool nobodysPassword, CancellationToken token = default)
     {
         if (_hostEnvironment.IsDevelopment())
         {
+            return 0;
+        }
+
+        if (!nobodysPassword)
+        {
+            _loggerFactory.CreateLogger<GameDbContext>().LogInformation(
+                "Left the Operator group of the seeded character Admin (PID {PlayerId}) as it is: its account's password is not the seeded one",
+                PermUser.SeedOperatorPlayerId);
             return 0;
         }
 

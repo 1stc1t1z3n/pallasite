@@ -658,9 +658,10 @@ public class MigrateTests(TestDatabases databases)
     }
 
     [Theory]
-    [InlineData("Production", 1)]
-    [InlineData("Development", 0)]
-    public async Task RevokeSeedOperatorOutsideDevelopmentAsync(string environment, int removed)
+    [InlineData("Production", true, 1)]
+    [InlineData("Production", false, 0)] // the owner set a password of his own: he stays a GM
+    [InlineData("Development", true, 0)]
+    public async Task RevokeSeedOperatorOutsideDevelopmentAsync(string environment, bool nobodysPassword, int removed)
     {
         var fileName = $"{Guid.NewGuid()}.testdb";
         var hostEnvironment = Substitute.For<IHostEnvironment>();
@@ -674,9 +675,9 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(1, await seedGrant.CountAsync(TestContext.Current.CancellationToken));
 
         var ct = TestContext.Current.CancellationToken;
-        Assert.Equal(removed, await db.RevokeSeedOperatorOutsideDevelopmentAsync(ct));
+        Assert.Equal(removed, await db.RevokeSeedOperatorOutsideDevelopmentAsync(nobodysPassword, ct));
         Assert.Equal(1 - removed, await seedGrant.CountAsync(ct));
-        Assert.Equal(0, await db.RevokeSeedOperatorOutsideDevelopmentAsync(ct)); // idempotent
+        Assert.Equal(0, await db.RevokeSeedOperatorOutsideDevelopmentAsync(nobodysPassword, ct)); // the next start
     }
 
     /// <summary>

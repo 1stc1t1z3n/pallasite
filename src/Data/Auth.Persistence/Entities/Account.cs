@@ -14,7 +14,7 @@ public class Account
     public static readonly Guid SeedAccountId = Guid.Parse("E34FD5AB-FB3B-428E-935B-7DB5BD08A3E5");
 
     /// <summary>Seeded bcrypt hash of the public password "admin"</summary>
-    internal const string SeedPasswordHash = "$2y$10$5e9nP50E64iy8vaSMwrRWO7vCfnA7.p5XpIDHC3hPdi6BCtTF7rBS";
+    private const string SeedPasswordHash = "$2y$10$5e9nP50E64iy8vaSMwrRWO7vCfnA7.p5XpIDHC3hPdi6BCtTF7rBS";
 
     public Guid Id { get; init; }
     [StringLength(30)] public required string Username { get; init; } = "";

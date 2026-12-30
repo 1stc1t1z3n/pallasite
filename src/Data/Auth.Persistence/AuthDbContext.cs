@@ -24,33 +24,84 @@ public abstract class AuthDbContext : DbContext
     }
 
     /// <summary>
+    /// The salt of the unusable password the lock writes: it tells a password the server took away from one the owner set.
+    /// The hashed secret is random and kept nowhere, so a known salt gives nothing away
+    /// </summary>
+    public const string LockedSalt = "$2a$11$PallasiteSeedIsLocked.";
+
+    /// <summary>
+    /// Whether the seeded account admin has no password of anybody's: the public one of the seed, checked like a login,
+    /// or the unusable one the lock put over it. Also true without the row or before this database has accounts (the
+    /// migrations are about to seed it)
+    /// </summary>
+    public async Task<bool> HasNobodysPasswordAsync(CancellationToken token = default)
+    {
+        if (!(await Database.GetAppliedMigrationsAsync(token)).Intersect(Database.GetMigrations()).Any())
+        {
+            return true;
+        }
+
+        var hash = await SeedAccountPasswordAsync(token);
+        return IsNobodys(hash);
+    }
+
+    /// <summary>
     /// Outside Development, replaces the public password of the seeded account admin (the migrations create it in
     /// every environment) by the hash of a random secret nobody knows, so nobody can log in with admin/admin.
-    /// Only touches the row while it still has the seeded hash: a password the operator changed is kept, and the
-    /// second call changes nothing. Development is left alone (dotnet run, Aspire and the E2E tests log in with it).
-    /// Returns the number of rows changed.
+    /// Only while the password is still the seed's: one the owner set is kept and nothing is written. Development is left
+    /// alone (dotnet run, Aspire and the E2E tests log in with it).
+    /// Returns whether the account is left without anybody's password (locked now or before).
     /// </summary>
-    public async Task<int> LockSeedAccountOutsideDevelopmentAsync(IHostEnvironment hostEnvironment,
+    public async Task<bool> LockSeedAccountOutsideDevelopmentAsync(IHostEnvironment hostEnvironment,
         CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(hostEnvironment);
         if (hostEnvironment.IsDevelopment())
         {
-            return 0;
+            return false;
         }
 
-        var seedHash = Account.SeedPasswordHash; // a variable, not the constant: EF sends it as a parameter, not logged
-        var unusable = BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), PasswordHasher.Cost);
-        var changed = await Accounts
-            .Where(x => x.Id == Account.SeedAccountId && x.Password == seedHash)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Password, unusable), token);
-        if (changed > 0)
+        var logger = _loggerFactory.CreateLogger<AuthDbContext>();
+        var hash = await SeedAccountPasswordAsync(token);
+        if (!IsNobodys(hash))
         {
-            _loggerFactory.CreateLogger<AuthDbContext>().LogWarning(
-                "Locked the seeded account admin: its password is public and the environment is not Development");
+            logger.LogInformation("Left the seeded account admin as it is: its password is not the seeded one");
+            return false;
         }
 
-        return changed;
+        if (string.IsNullOrEmpty(hash) || hash.StartsWith(LockedSalt, StringComparison.Ordinal))
+        {
+            logger.LogInformation("The seeded account admin has no usable password: nothing to lock");
+            return true;
+        }
+
+        var unusable = BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), LockedSalt);
+        await Accounts
+            .Where(x => x.Id == Account.SeedAccountId && x.Password == hash) // not over a password set since the read
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Password, unusable), token);
+        logger.LogWarning("Locked the seeded account admin: its password is public and the environment is not Development");
+        return true;
+    }
+
+    private Task<string?> SeedAccountPasswordAsync(CancellationToken token) =>
+        Accounts.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == Account.SeedAccountId)
+            .Select(x => (string?)x.Password).SingleOrDefaultAsync(token);
+
+    private static bool IsNobodys(string? hash)
+    {
+        if (string.IsNullOrEmpty(hash) || hash.StartsWith(LockedSalt, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify("admin", hash);
+        }
+        catch (BCrypt.Net.SaltParseException)
+        {
+            return false; // not a hash of ours: somebody wrote it
+        }
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
