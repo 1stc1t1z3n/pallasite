@@ -109,6 +109,27 @@ public sealed class QuestDefinitionChecksTests
         else (await start.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain(option);
     }
 
+    /// <summary>A quest that comes again has its own limit of one reward when the realm sets one, and the fault names the option that was broken</summary>
+    [Theory]
+    [InlineData("yang 500", false, null, null)]
+    [InlineData("experience 500", false, null, null)]
+    [InlineData("yang 500", true, "yang", "500 yang; Game:Quests:Limits:MaxYangRepeating is 100")]
+    [InlineData("experience 500", true, "experience", "500 experience; Game:Quests:Limits:MaxExperienceRepeating is 100")]
+    public void ADailyQuest_HasItsOwnLimitOfOneReward(string reward, bool daily, string? what, string? fault)
+    {
+        var limits = new QuestLimits { MaxYangRepeating = 100, MaxExperienceRepeating = 100 };
+        var faults = Check(Definition(reward, daily: daily), new Items(), limits).Faults;
+
+        if (what is null) faults.Should().BeEmpty();
+        else faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
+    }
+
+    [Theory]
+    [InlineData("yang 100001", "100001 yang; Game:Quests:Limits:MaxYang is 100000")]
+    [InlineData("experience 1000001", "1000001 experience; Game:Quests:Limits:MaxExperience is 1000000")]
+    public void WithoutItsOwnLimit_ADailyQuestHasTheOneOfEveryReward(string reward, string fault) =>
+        Check(Definition(reward, daily: true), new Items(), new QuestLimits { MaxYangDaily = 200_000 }).Faults.Should().ContainSingle().Which.Message.Should().Contain(fault);
+
     [Fact]
     public void ThePartOfTheExperience_IsHeldToItsOption() =>
         Check(Definition("experience 31% of missing"), new Items(), new QuestLimits { MaxExperiencePercent = 30 }).Faults.Should().ContainSingle().Which.Message.Should().Contain("MaxExperiencePercent is 30");

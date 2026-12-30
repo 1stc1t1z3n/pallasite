@@ -1959,6 +1959,20 @@ public class QuestLimits
     /// <summary>Experience points of one reward: an amount above it is a fault, a part of what the player misses is paid up to it</summary>
     public uint MaxExperience { get; set; } = 1_000_000;
 
+    /// <summary><see cref="MaxYang"/> of one reward of a quest that comes again ('daily', 'repeats', 'each time'); null: the same</summary>
+    public uint? MaxYangRepeating { get; set; }
+
+    /// <summary><see cref="MaxExperience"/> of one reward of a quest that comes again; null: the same</summary>
+    public uint? MaxExperienceRepeating { get; set; }
+
+    /// <summary>The yang limit of one reward, and the option that sets it</summary>
+    internal (uint Most, string Option) YangLimit(bool comesAgain) =>
+        comesAgain && MaxYangRepeating is { } most ? (most, nameof(MaxYangRepeating)) : (MaxYang, nameof(MaxYang));
+
+    /// <summary>The experience limit of one reward, and the option that sets it</summary>
+    internal (uint Most, string Option) ExperienceLimit(bool comesAgain) =>
+        comesAgain && MaxExperienceRepeating is { } most ? (most, nameof(MaxExperienceRepeating)) : (MaxExperience, nameof(MaxExperience));
+
     /// <summary>The highest part, in percent, of the missing experience in one reward</summary>
     public int MaxExperiencePercent { get; set; } = 50;
 

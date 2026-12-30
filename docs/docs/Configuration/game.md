@@ -579,6 +579,8 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxDropPercentWithoutBring`|`int`|`25`|`false`|`10`|The same for a drop that no hand-over (`bring`, `hand`) of its step asks for|
 |`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
 |`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give. An amount above it is a fault; a part of what the player misses, or of what a level needs, is paid up to it|
+|`Game:Quests:Limits:MaxYangRepeating`|`uint?`|as `MaxYang`|`false`|`500000`|`MaxYang` for a reward of a quest that comes again (`daily`, `repeats`, `each time`). The limit of a day, `MaxYangDaily`, still holds|
+|`Game:Quests:Limits:MaxExperienceRepeating`|`uint?`|as `MaxExperience`|`false`|`200000`|`MaxExperience` for a reward of a quest that comes again (`daily`, `repeats`, `each time`)|
 |`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience, or of a level's, in one reward of a quest from a file (a file holds 1 to 50)|
 |`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, or of one that is once `each time`, all its payments together. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
 |`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file, or of one that is once `each time`, may give, all its payments together, with what a shop pays for their items. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
