@@ -81,7 +81,8 @@ for monsters, items or NPCs this realm does not have. Only the `drop` lines go o
   every time; in `places` it is a single point. It is the choice of who runs the server, and what is published cannot be taken back.
 - **Items and skills no player can get,** by the exported data: an item that no exported monster or quest drops, no shop sells, no quest or dungeon gives as a
   prize, and that cannot be made or got out of items that can be had (the blacksmith, brewing, chests, the bag of spirit stones, fishing, mining, the
-  Alchemist, the rings of an engagement). What the staff hands out (the prize of a quiz, a command) does not count. A skill that is
+  Alchemist, the rings of an engagement). An NPC who does it has to be on a map or in a dungeon, or come with a building of guild land (`lands.json` with a plot
+  on an exported map, `buildings.json`) whose materials can be had; he is then in `monsters`, without a row in `places`. What the staff hands out (the prize of a quiz, a command) does not count. A skill that is
   not of a class, takes no points and has no book that can be had; a ward or a boost whose manual cannot be had. The tool says how many. What refers to them goes too: an item whose upgrade stays in says it has none.
 - **Monsters that no exported map and no dungeon has,** with their drops, and shops whose keeper is nowhere: content still to come, or leftovers.
 - **Doors, portals and the marks of areas,** which are in the table of monsters.
