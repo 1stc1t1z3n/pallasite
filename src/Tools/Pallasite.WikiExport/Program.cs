@@ -142,7 +142,8 @@ public static class Program
     {
         var configuration = new ConfigurationBuilder().AddPallasiteDefaults()
             .AddJsonFile(Path.Combine(server, "appsettings.json"), optional: true)
-            .AddJsonFile(Path.Combine(server, "appsettings.Production.json"), optional: true).AddEnvironmentVariables().Build();
+            .AddJsonFile(Path.Combine(server, "appsettings.Production.json"), optional: true)
+            .AddJsonFile(Path.Combine(server, LocalSettings.FileName), optional: true).AddEnvironmentVariables().Build();
         using var files = new PhysicalFileProvider(Path.Combine(server, "data"));
         // the loaders of the data and nothing else: no database, no cache, no network
         var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration).AddSingleton<IFileProvider>(files)

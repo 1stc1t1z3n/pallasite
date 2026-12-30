@@ -110,7 +110,7 @@ internal sealed class QuestPlay : IDisposable
 
         var (clock, dice) = (new Clock(), new Dice(seed));
         var builder = new ConfigurationBuilder().AddPallasiteDefaults();
-        if (options.Config is { } settings) builder.AddJsonFile(Path.GetFullPath(settings), optional: false);
+        if (options.Config is { } settings) builder.AddJsonFile(Path.GetFullPath(settings), optional: false).AddJsonFile(LocalSettings.Beside(settings), optional: true);
         IConfiguration config;
         try
         {

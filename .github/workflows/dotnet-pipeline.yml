@@ -254,7 +254,7 @@ jobs:
           for server in Game Auth; do
             folder="src/Executables/$server"
             mkdir -p "$folder/data" "$folder/.vs"
-            planted+=("$folder/appsettings.Production.json" "$folder/.env" "$folder/data/planted.txt" "$folder/.vs/planted.suo" "$folder/planted.user")
+            planted+=("$folder/appsettings.Production.json" "$folder/appsettings.local.json" "$folder/.env" "$folder/data/planted.txt" "$folder/.vs/planted.suo" "$folder/planted.user")
           done
           planted+=(src/.env content/.env)
           for file in "${planted[@]}"; do echo '{}' > "$file"; done
@@ -271,7 +271,7 @@ jobs:
           docker build --quiet --target build --tag game-build --file src/Executables/Game/Dockerfile .
           docker build --quiet --target build --tag auth-build --file src/Executables/Auth/Dockerfile src
           for image in game auth game-build auth-build; do
-            found=$(docker run --rm --entrypoint sh "$image" -c 'for d in /app /src /content; do [ -d "$d" ] && find "$d" \( -name appsettings.Production.json -o -name .env -o -name "planted*" \); done; true')
+            found=$(docker run --rm --entrypoint sh "$image" -c 'for d in /app /src /content; do [ -d "$d" ] && find "$d" \( -name appsettings.Production.json -o -name appsettings.local.json -o -name .env -o -name "planted*" \); done; true')
             if [ -n "$found" ]; then
               echo "::error::The image $image holds files that must stay out of it: $found"
               exit 1

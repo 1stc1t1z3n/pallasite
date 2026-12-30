@@ -7,7 +7,7 @@ through the server's own loaders, so what it says is what the realm does. It nee
 dotnet run --project src/Tools/Pallasite.WikiExport -- <server-folder> <output-folder> [--include-unobtainable] [--include-spots]
 ```
 
-- `<server-folder>` has the `appsettings.json` of the game server and its `data` folder. An `appsettings.Production.json` and the environment
+- `<server-folder>` has the `appsettings.json` of the game server and its `data` folder. An `appsettings.Production.json`, an `appsettings.local.json` and the environment
   variables count too, as in the server.
 - `<output-folder>` is created. It cannot be the server's folder, inside it, or have it inside: publishing it would take the settings along.
 - `export.json` is deleted first and written last: without it the export is not whole, and an importer must refuse it. The files of an older run

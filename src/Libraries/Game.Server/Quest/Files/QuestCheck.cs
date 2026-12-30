@@ -116,7 +116,7 @@ public static class QuestCheck
         if (config is null) return (options, null, dungeons);
         try
         {
-            var read = new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(config), optional: false).Build();
+            var read = new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(config), optional: false).AddJsonFile(LocalSettings.Beside(config), optional: true).Build();
             read.GetSection("Game:Quests").Bind(options);
             var periods = new Periods.PeriodsOptions();
             read.GetSection("Game:Periods").Bind(periods);
