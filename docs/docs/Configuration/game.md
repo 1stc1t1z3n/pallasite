@@ -694,6 +694,12 @@ Quests may name a period too (see [A quest of a season](../Guides/writing-quests
 |`Game:Periods:Drops:N:Chance`|`decimal`||`true`|`0.5`, `100`|Percent, above 0 and up to 100, before the level difference, `Game:Rates:Item` and the bonuses, which count as for any common drop|
 |`Game:Periods:Drops:N:MinLevel`|`byte`|`1`|`false`|`10`|Lowest level **of the monster**|
 |`Game:Periods:Drops:N:MaxLevel`|`byte`|`255`|`false`|`60`|Highest level of the monster, included|
+|`Game:Periods:People:N:Period`|`string`||`true`|`"christmas"`|The name of a period above. The NPC stands in the world while it is on, also after a restart inside it|
+|`Game:Periods:People:N:Person`|`uint`||`true`|`20355`|The number of an NPC of `mob_proto`|
+|`Game:Periods:People:N:Map`|`string`||`true`|`"metin2_map_a1"`|The map. Every channel that runs it has its own person|
+|`Game:Periods:People:N:X`, `Y`|`int`||`true`|`600`, `500`|The place inside the map, as in its spawn files. When a spawn file already has this NPC within 10 of it, no second one is placed. Entries for one NPC within 10 of each other on one map (two periods that overlap) place him once, and he stays until the last of them ends|
+|`Game:Periods:People:N:Direction`|`int`|`0`|`false`|`1`|As in the spawn files: 1 south, on to 8 south west; 0: any|
+|`Game:Periods:People:N:DaysAfter`|`int`|`0`|`false`|`3`|Days he stays after the end of the period|
 
 ```json
 {
