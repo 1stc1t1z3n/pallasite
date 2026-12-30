@@ -264,6 +264,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         [EPoint.RESIST_ASSASSIN]          = EApplyType.RESIST_ASSASSIN,
         [EPoint.RESIST_SURA]              = EApplyType.RESIST_SURA,
         [EPoint.RESIST_SHAMAN]            = EApplyType.RESIST_SHAMAN,
+        [EPoint.ATTACK_BONUS_LYCAN]       = EApplyType.ATTACK_BONUS_LYCAN,
+        [EPoint.RESIST_LYCAN]             = EApplyType.RESIST_LYCAN,
+        [EPoint.RESIST_CLAW]              = EApplyType.RESIST_CLAW,
         [EPoint.MALL_ATT_BONUS]           = EApplyType.MALL_ATTACK_BONUS,
         [EPoint.MALL_DEF_BONUS]           = EApplyType.MALL_DEF_BONUS,
         [EPoint.MALL_EXP_BONUS]           = EApplyType.MALL_EXP_BONUS,
@@ -276,6 +279,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     // equipment window on every slot change (OnSlotChanged), never summed and subtracted: an undone move
     // (UndoMoves) undoes its bonuses too, and nothing is recalculated in the tick.
     private readonly int[] _equipmentBonus = new int[byte.MaxValue + 1];
+    private readonly bool _lycanOn; // Game:Lycan:Enabled: what he wears and what only he wears
 
     // Client slot model: 4 inventory pages (4 * 45 = 180), then equipment slots.
     private const ushort CLIENT_INVENTORY_PAGE_COUNT = 4;
@@ -475,6 +479,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _stamina = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Stamina ?? new StaminaOptions();
         _special = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Special ?? new SpecialItemsOptions();
         _polymorph = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Polymorph ?? new PolymorphOptions();
+        _lycanOn = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Lycan.Enabled ?? false;
         _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
         _dailyReset = serviceProvider.GetService<Quest.DailyReset>();
         SashWindow = new SashWindow(itemManager, _sashCap);
@@ -731,7 +736,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // EApplyType.SKILL packs a skill vnum and a value (not a sum), and EApplyType.NONE is nothing: neither is a bonus here
         _equipmentBonus[(byte)EApplyType.NONE] = 0;
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
-        Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
+        Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, ApplyTypes.OwnCount);
+        const int pastTheLast = (int)EApplyType.BLEEDING_REDUCE + 1; // between the two: the Lycan's, which are worn
+        Array.Clear(_equipmentBonus, pastTheLast, _equipmentBonus.Length - pastTheLast); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
         var hid = _specialGains.HideRank;
         _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
@@ -2674,8 +2681,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// Puts the character back at a position and shows it again there to itself and to the players around, like
     /// the original does (a client ignores move packets about its own character)
     /// </summary>
-    /// <summary>A skill of his that jumps to a victim was used and paid for: the movement check takes its reach (see <see cref="MovementValidator.Leap"/>)</summary>
-    internal void AllowLeap(IEntity to, int units) => _movement.Leap(to.PositionX, to.PositionY, units, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+    /// <summary>
+    /// A skill of his that jumps to a victim was used and paid for: the movement check takes the way to the victim as it is now (and rounding), no more
+    /// than the skill's reach (see <see cref="MovementValidator.Leap"/>)
+    /// </summary>
+    internal void AllowLeap(IEntity to, int reach) => _movement.Leap(to.PositionX, to.PositionY,
+        Math.Min(reach, DistanceTo(to) + MovementValidator.LeapRounding), Connection.Server.Clock.Elapsed.TotalMilliseconds);
 
     private void PutBack(int x, int y)
     {

@@ -98,6 +98,11 @@ public enum EPoint
     ATTACK_BONUS_WIND = 141,
     ATTACK_BONUS_EARTH = 142,
     ATTACK_BONUS_DARK = 143,
+
+    // ours, for the Lycan: points the original client does not show
+    ATTACK_BONUS_LYCAN = 150,
+    RESIST_LYCAN = 151,
+    RESIST_CLAW = 152,
     MIN_WEAPON_DAMAGE = 200,
     MAX_WEAPON_DAMAGE = 201
 }

@@ -110,12 +110,38 @@ public enum EApplyType : byte
     SKILL_HIT_HP = 101,
 
     /// <summary>The share of the victim's life a skill gives back as spirit on a plain hit (the table word HIT_SP_RECOVER)</summary>
-    SKILL_HIT_SP = 102
+    SKILL_HIT_SP = 102,
+
+    // the bonuses for and against Lycans (ours): items define them like any other type
+
+    /// <summary>Strong against Lycans, in percent</summary>
+    ATTACK_BONUS_LYCAN = 103,
+
+    /// <summary>Defence against Lycans, in percent</summary>
+    RESIST_LYCAN = 104,
+
+    /// <summary>Defence against claws, in percent</summary>
+    RESIST_CLAW = 105,
+
+    /// <summary>The chance, in percent, that a plain hit makes the victim bleed</summary>
+    BLEEDING_PCT = 106,
+
+    /// <summary>Taken off the per mille of each bite of a player's bleeding</summary>
+    BLEEDING_REDUCE = 107
 }
 
-/// <summary>Where the apply types of the item data end</summary>
+/// <summary>Which apply types the item data may define</summary>
 public static class ApplyTypes
 {
-    /// <summary>The types from here on are the server's own (what a skill gives): the item and bonus tables never define them, and data that does is left out at load</summary>
+    /// <summary>The first of the server's own types (what a skill gives), <see cref="OwnCount"/> of them</summary>
     public const byte FirstOwn = (byte)EApplyType.MANASHIELD;
+
+    public const byte OwnCount = (byte)EApplyType.ATTACK_BONUS_LYCAN - FirstOwn;
+
+    /// <summary>
+    /// Whether the item and bonus tables may define the type: not the server's own, nor a number without a type, and the ones for and against
+    /// Lycans only with the class on (<paramref name="lycan"/>); data that does is left out at load
+    /// </summary>
+    public static bool OfTheTables(uint type, bool lycan) =>
+        type < FirstOwn || lycan && type is >= (byte)EApplyType.ATTACK_BONUS_LYCAN and <= (byte)EApplyType.BLEEDING_REDUCE;
 }

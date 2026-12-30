@@ -25,7 +25,7 @@ internal static class FinderDropList
     /// class can use, then by the type of the item, then the likelier first. The items have no rarity in the data. More than
     /// <see cref="MaxRows"/> are cut from the end.
     /// </summary>
-    public static FinderDrops Build(ushort target, byte level, byte playerClass, IEnumerable<DropRow> rows, Func<uint, ItemData?> item)
+    public static FinderDrops Build(ushort target, byte level, byte playerClass, IEnumerable<DropRow> rows, Func<uint, ItemData?> item, bool lycan = false)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(item);
@@ -33,7 +33,7 @@ internal static class FinderDropList
         var rules = ClassRules.Of(((EPlayerClassGendered)playerClass).GetClass());
         var list = rows.Select(r => (Row: r, Item: item(r.Item)))
             .OrderBy(r => r.Row.Monster ?? 0)
-            .ThenBy(r => r.Item is { } i && ((i.AntiFlags & mine) != 0 || !rules.CanUse(i.AntiFlags, i.Type)) ? 1 : 0) // what the class can use first
+            .ThenBy(r => r.Item is { } i && ((i.AntiFlags & mine) != 0 || !rules.CanUse(i.AntiFlags, i.Type, i.Subtype, lycan)) ? 1 : 0) // what the class can use first
             .ThenBy(r => r.Item?.Type ?? byte.MaxValue)
             .ThenByDescending(r => r.Row.Chance)
             .ThenBy(r => r.Row.Item)

@@ -89,7 +89,7 @@ public partial class PlayerEntity
             var weapon = Inventory.EquipmentWindow.Weapon;
             var proto = weapon is null ? null : _itemManager.GetItem(weapon.ItemId);
             step = proto is not null && proto.IsType(EItemType.WEAPON)
-                ? _comboSpeeds?.HonestStep(ClassRules.MotionLook(Player.PlayerClass), (EWeaponType)proto.Subtype, MountVnum != 0,
+                ? _comboSpeeds?.HonestStep(ClassRules.MotionLook(Player.PlayerClass), ClassRules.MotionWeapon((EWeaponType)proto.Subtype), MountVnum != 0,
                     ComboOn && Skills is PlayerSkills skills ? (int)skills.GetSkillLevel(ESkill.COMBO) : 0) ?? ComboSpeeds.Unloaded
                 : 1000;
         }

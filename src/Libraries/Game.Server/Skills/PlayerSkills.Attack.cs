@@ -475,6 +475,7 @@ public partial class PlayerSkills
         var proto = cast.Proto;
         var program = SkillProgram.For(proto);
         var flags = proto.Flags;
+        if (proto.Type == ESkillCategoryType.LYCAN_SKILLS && !HoldsClaw()) return false; // taken off since the cast: nothing lands
         var player = _player;
         var random = player.Random;
         if (victim.Dead || program.Point is null || player.Dead) return false; // a user killed in the middle of his skill (a reflection) neither hits nor kills any more
@@ -585,11 +586,14 @@ public partial class PlayerSkills
         return true;
     }
 
+    private bool HoldsClaw() =>
+        _player.WornWeapon() is { } worn && worn.IsType(EItemType.WEAPON) && worn.Subtype == (byte)EWeaponType.CLAW;
+
     /// <summary>Whether a melee skill's attack has anything to hit with: bare hands or a weapon that fights close</summary>
     private static bool CanHitInMelee(ItemData? weapon) =>
         weapon is null || weapon.IsType(EItemType.WEAPON) && (EWeaponType)weapon.Subtype is EWeaponType.SWORD
             or EWeaponType.DAGGER or EWeaponType.TWO_HANDED or EWeaponType.BELL or EWeaponType.FAN
-            or EWeaponType.MOUNT_SPEAR;
+            or EWeaponType.MOUNT_SPEAR or EWeaponType.CLAW;
 
     private static int Between(Random random, int a, int b) => random.Next(Math.Min(a, b), Math.Max(a, b) + 1);
 
@@ -631,6 +635,7 @@ public partial class PlayerSkills
                         EWeaponType.DAGGER => EPoint.RESIST_DAGGER,
                         EWeaponType.BELL => EPoint.RESIST_BELL,
                         EWeaponType.FAN => EPoint.RESIST_FAN,
+                        EWeaponType.CLAW => EPoint.RESIST_CLAW,
                         _ => (EPoint?)null
                     }
                     : null;
@@ -747,11 +752,18 @@ public partial class PlayerSkills
             return;
         }
 
-        if (cast.Proto.Id != ESkill.SHRED || _player.Random.Next(1, 101) > LycanSkills.BleedChance(cast.K)) return;
+        if (cast.Proto.Id == ESkill.SHRED) Bleed(victim, LycanSkills.BleedChance(cast.K));
+    }
+
+    /// <summary>Makes the victim bleed with a chance in percent (no draw for a chance of 0): once for a monster, and not for one far above</summary>
+    private void Bleed(Entity victim, int chance)
+    {
+        if (chance <= 0 || victim.Dead || _player.Random.Next(1, 101) > chance) return;
         if (victim is MonsterEntity && (victim.BledBefore ||
                                         victim.GetPoint(EPoint.LEVEL) > _player.GetPoint(EPoint.LEVEL) + LycanSkills.BleedLevelsAbove)) return;
-        victim.StartBleeding(_player, LycanSkills.Bite(victim.GetPoint(EPoint.MAX_HP), (victim as MonsterEntity)?.Proto.Rank, _skillsOptions), LycanSkills.BleedTicks,
-            TimeSpan.FromSeconds(_skillsOptions.StatusIntervalSeconds));
+        var bite = LycanSkills.Bite(victim.GetPoint(EPoint.MAX_HP), (victim as MonsterEntity)?.Proto.Rank, _skillsOptions,
+            (victim as PlayerEntity)?.GetBonus(EApplyType.BLEEDING_REDUCE) ?? 0);
+        victim.StartBleeding(_player, bite, LycanSkills.BleedTicks, TimeSpan.FromSeconds(_skillsOptions.StatusIntervalSeconds));
     }
 
     /// <summary>
@@ -774,6 +786,7 @@ public partial class PlayerSkills
         var stun = _player.GetBonus(EApplyType.STUN_PCT);
         var slow = _player.GetBonus(EApplyType.SLOW_PCT);
         Afflict(_player, victim, poison, stun, slow, _skillsOptions);
+        Bleed(victim, _player.GetBonus(EApplyType.BLEEDING_PCT));
     }
 
     /// <summary>

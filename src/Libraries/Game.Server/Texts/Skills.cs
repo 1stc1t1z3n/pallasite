@@ -27,6 +27,10 @@ public static partial class Texts
             "Não podes aprender esta habilidade.",
             "You cannot learn this skill.");
 
+        public static readonly Text NeedClaws = new("skills.need-claws",
+            "Precisas de garras para usar esta habilidade.",
+            "You need claws to use this skill.");
+
         public static readonly Text WardWhich = new("skills.ward-which",
             "Contra que habilidade queres proteção? Só podes escolher uma.",
             "Which skill do you want protection against? You can choose only one.");

@@ -22,7 +22,7 @@ public class NewCharacterOptions
     public byte SkillPoints { get; set; }
 
     /// <summary>
-    /// The items of a class (Warrior, Assassin, Sura, Shaman). A class that is not here, or has an empty list, gets nothing.
+    /// The items of a class (Warrior, Assassin, Sura, Shaman, Lycan). A class that is not here, or has an empty list, gets nothing.
     /// An item with a <c>Slot</c> starts worn, the others start in the bag
     /// </summary>
     public Dictionary<string, List<StartItem>> Items { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -42,7 +42,7 @@ public class NewCharacterOptions
                                           c.Value.Count <= MaxItems && c.Value.All(i => i.IsValid) &&
                                           c.Value.Where(i => i.Slot is not null).Select(i => i.Slot).Distinct().Count() == c.Value.Count(i => i.Slot is not null));
 
-    public const string Error = "Game:NewCharacter: Gold is 0 to 2000000000, Items is by Warrior, Assassin, Sura or Shaman with at most 20 items each; an item needs a Vnum above 0, a Count from 1 to 200 (1 when worn) and, when it has a Slot, a slot that no other item of the class takes";
+    public const string Error = "Game:NewCharacter: Gold is 0 to 2000000000, Items is by Warrior, Assassin, Sura, Shaman or Lycan with at most 20 items each; an item needs a Vnum above 0, a Count from 1 to 200 (1 when worn) and, when it has a Slot, a slot that no other item of the class takes";
 }
 
 /// <summary>One item a new character starts with: in the bag, or worn when it has a <see cref="Slot"/></summary>

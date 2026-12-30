@@ -57,7 +57,7 @@ public partial class PlayerEntity
     internal Text? WhyNotWear(ItemData proto)
     {
         var antiFlags = (EAntiFlags)proto.AntiFlags;
-        if (!ClassRules.Of(Player.PlayerClass.GetClass()).CanUse(proto.AntiFlags, proto.Type)) return Texts.Items.OtherClass;
+        if (!ClassRules.Of(Player.PlayerClass.GetClass()).CanUse(proto.AntiFlags, proto.Type, proto.Subtype, _lycanOn)) return Texts.Items.OtherClass;
         if ((antiFlags & AntiFlagGender) == AntiFlagGender) return Texts.Items.OtherSex;
 
         // the proto's limits, as the original checks before wearing: level and the four stats

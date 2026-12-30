@@ -655,6 +655,12 @@ public partial class PlayerSkills : IPlayerSkills
         }
 
         if (level == 0) return false;
+        if (LycanSkills.Ids.Contains(skillId) && !HoldsClaw())
+        {
+            _player.SendText(Texts.Skills.NeedClaws);
+            return false;
+        }
+
         // no strength of their own is given: a riding skill whose table row has no numbers is learnt but not used
         if (IsRidingSkill(skillId) && (string.IsNullOrWhiteSpace(proto.CooldownPoly) || string.IsNullOrWhiteSpace(proto.SpCostPoly) || string.IsNullOrWhiteSpace(proto.PointPoly)))
         {

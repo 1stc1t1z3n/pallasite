@@ -1,3 +1,4 @@
+using Pallasite.API.Game.Types.Monsters;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -107,7 +108,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
         var names = DataNames.Of(_options.Value.Data.NameEncoding, _logger);
         _items = data.Select(proto => new ItemData
         {
-            Applies = TableApplies(_logger, proto.Id, proto.Applies),
+            Applies = TableApplies(_logger, proto.Id, proto.Applies, _options.Value.Lycan.Enabled),
             Flags = proto.Flags,
             Id = proto.Id,
             Limits = [.. proto.Limits.Select(x => new ItemLimitData { Type = x.Type, Value = x.Value })],
@@ -135,22 +136,35 @@ internal sealed class ItemManager : IItemManager, ILoadable
         WarnElementAppliesAboveCap(_logger, _items, _options.Value.Battle.ElementApplyCap);
         WarnShopItemMissing(_logger, _byId, _options.Value.PrivateShops.RequiredItem);
         WarnGuardNeverFalls(_logger, _byId, _options.Value.Death.Items.GuardItemsInUse(_options.Value.Special.ClassicItems));
+        if (_options.Value.Lycan.Enabled) WarnLycanMarkElsewhere(_logger, _items);
+    }
+
+    /// <summary>One warning for the items with the Lycan's mark (anti flag 64) on which it counts for nothing: neither armour, helmet nor claw</summary>
+    internal static void WarnLycanMarkElsewhere(ILogger logger, IEnumerable<ItemData> items)
+    {
+        var marked = items.Where(x => (x.AntiFlags & (uint)EAntiFlags.LYCAN) != 0 && !ClassRules.IsArmourOrHelmet(x.Type, x.Subtype) &&
+                                      !(x.Type == (byte)EItemType.WEAPON && x.Subtype == (byte)EWeaponType.CLAW)).Select(x => x.Id).ToList();
+        if (marked.Count > 0)
+        {
+            logger.LogWarning("{Count} item(s) have anti flag 64 and are neither armour nor helmet, the first ones {Items}: the flag counts for nothing on them",
+                marked.Count, string.Join(", ", marked.Take(10)));
+        }
     }
 
     /// <summary>The item table gives the belts no wear flag: the server marks them when they can be worn</summary>
     internal static uint WearFlagsOf(byte type, uint flags, bool belts) => belts && type == (byte)EItemType.BELT ? (uint)EWearFlags.BELT : flags;
 
     /// <summary>
-    /// The applies of one item as the item table defines them: a type from <see cref="ApplyTypes.FirstOwn"/> up is the server's own
-    /// (what a skill gives) and is left out, with one log line for the item; the rest loads as it is
+    /// The applies of one item as the item table defines them: a type the tables may not define
+    /// (<see cref="ApplyTypes.OfTheTables"/>) is left out, with one log line for the item; the rest loads as it is
     /// </summary>
-    internal static ItemApplyData[] TableApplies(ILogger logger, uint id, IEnumerable<ItemApplyData> applies)
+    internal static ItemApplyData[] TableApplies(ILogger logger, uint id, IEnumerable<ItemApplyData> applies, bool lycan = false)
     {
         var kept = new List<ItemApplyData>();
         var left = new List<byte>();
         foreach (var apply in applies)
         {
-            if (apply.Type >= ApplyTypes.FirstOwn) left.Add(apply.Type);
+            if (!ApplyTypes.OfTheTables(apply.Type, lycan)) left.Add(apply.Type);
             else kept.Add(new ItemApplyData { Type = apply.Type, Value = apply.Value });
         }
 
