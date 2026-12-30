@@ -112,11 +112,7 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
             var enemy = war.NameOf(war.Other(mine));
             var (own, theirs) = (war.ScoreOf(mine), war.ScoreOf(war.Other(mine)));
             if (end.Winner == 0) member.SendText(Texts.War.Draw, enemy, own, theirs);
-            else
-            {
-                member.SendText(end.Winner == mine ? Texts.War.Won : Texts.War.Lost, enemy, own, theirs);
-                member.SendText(Texts.War.Ladder, end.Winner == mine ? end.WinnerPoints : end.LoserPoints);
-            }
+            else member.SendText(end.Winner == mine ? Texts.War.Won : Texts.War.Lost, [enemy, own, theirs, end.Winner == mine ? end.WinnerPoints : end.LoserPoints]);
 
             GuildWarBook.Tell(member, war, GuildWarPhase.End);
         }

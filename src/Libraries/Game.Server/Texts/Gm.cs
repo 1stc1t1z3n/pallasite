@@ -80,8 +80,8 @@ public static partial class Texts
             "There is no monster with that id.");
 
         public static readonly Text MapNotFound = new("gm.map-not-found",
-            "O mapa não foi encontrado (não devia acontecer).",
-            "The map was not found (this should not happen).");
+            "Mapa não encontrado.",
+            "Map not found.");
 
         public static readonly Text MonsterSpawned = new("gm.monster-spawned",
             "Monstro criado em ({0}|{1}).",

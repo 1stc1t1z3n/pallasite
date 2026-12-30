@@ -89,8 +89,8 @@ public static partial class Texts
             "Recomeços restantes nesta dungeon: {0}.", "Restarts left in this dungeon: {0}.");
 
         public static readonly Text NoRestartHere = new("dungeon.no-restart-here",
-            "Já não tens recomeços nesta dungeon: não podes recomeçar aqui. Escolhe \"Recomeçar na cidade\".",
-            "You have no restarts left in this dungeon, so you cannot restart here. Choose \"Restart in the city\".");
+            "Já não tens recomeços aqui: escolhe \"Recomeçar na cidade\".",
+            "No restarts left here: choose \"Restart in the city\".");
 
         public static readonly Text PrizeNotEnough = new("dungeon.prize-not-enough",
             "Sem prémio nem experiência da vitória: só participaste em {0} das {1} fases, e eram precisas {2}.",
@@ -267,8 +267,8 @@ public static partial class Texts
             "{0} ainda não terminou a missão «{1}», necessária para entrar.", "{0} has not finished the quest \"{1}\", needed to go in.");
 
         public static readonly Text NeedsQuestNotTaken = new("dungeon.needs-quest-not-taken",
-            "{0} ainda não aceitou a missão «{1}», necessária para entrar: tem de a aceitar primeiro, pela carta dela ou com quem a dá.",
-            "{0} has not taken the quest \"{1}\", needed to go in: accept it first, from its letter or from who gives it.");
+            "{0} tem de aceitar primeiro a missão «{1}».",
+            "{0} has to take the quest \"{1}\" first.");
 
         public static readonly Text NotYet = new("dungeon.not-yet",
             "{0} só pode voltar a entrar daqui a {1} h e {2} min.", "{0} can only go in again in {1} h {2} min.");
@@ -292,8 +292,8 @@ public static partial class Texts
             "Já recebeste o prémio de hoje: esta vitória não dá experiência.", "You already got today's prize: this win gives no experience.");
 
         public static readonly Text IdleCloses = new("dungeon.idle-closes",
-            "Ninguém ataca nem ajuda há muito tempo: a cópia fecha em {0} segundos se ninguém combater.",
-            "Nobody has fought or helped for a long time: the copy closes in {0} seconds unless somebody does.");
+            "Sem combate, a dungeon fecha em {0} segundos.",
+            "With no fighting, the dungeon closes in {0} seconds.");
 
         public static readonly Text IdleClosed = new("dungeon.idle-closed",
             "A cópia fechou: ninguém combateu durante muito tempo.", "The copy closed: nobody fought for a long time.");

@@ -145,7 +145,7 @@ public sealed class NewcomerQuestTests
         // the Captain: two pages, and the quest begins
         var page = await TalkAsync(bot, captain, ct);
         page.HasNext.Should().BeTrue();
-        page.Text.Should().EndWith("Há 3 noites que o sino não toca.", "the second page begins with the stone");
+        page.Text.Should().EndWith("Há 3\nnoites que o sino não toca.", "the second page begins with the stone");
         await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);

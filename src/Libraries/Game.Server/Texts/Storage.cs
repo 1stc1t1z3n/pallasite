@@ -15,8 +15,8 @@ public static partial class Texts
             "Storage is not available yet.");
 
         public static readonly Text Conflict = new("storage.conflict",
-            "O armazém mudou noutro sítio: o movimento foi recusado. Abre-o outra vez.",
-            "The storage changed elsewhere: the move was refused. Open it again.");
+            "O armazém mudou: abre-o outra vez.",
+            "The storage changed: open it again.");
 
         public static readonly Text OpenElsewhere = new("storage.open-elsewhere",
             "O armazém já está aberto noutra personagem da tua conta.",

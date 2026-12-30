@@ -57,10 +57,10 @@ step hunt {
             add 1 to bells
             notice @notice "O sino {village} voltou a tocar." | "The bell of {village} rang again."
         }
-        captain: @captain.fits "É este. Pesa como deve pesar. Afasta-te, que o sino é velho e o som é forte." |
-            "This is it. It weighs as it should. Stand back: the bell is old and loud."
+        captain: @captain.fits "É este. Afasta-te, que o som é forte." |
+            "This is it. Stand back, the bell is loud."
         page
-        captain: @captain.heard "Ouviste? Os lobos também ouviram. A aldeia fica a dever-te. Eu também. Volta em qualquer dia, a qualquer hora: há sempre uma ronda para fazer." |
-            "Did you hear? The wolves heard it too. The village owes you. So do I. Come back any day, at any hour: there is always a round to make."
+        captain: @captain.heard "A aldeia fica a dever-te, e eu também. Volta quando quiseres, há rondas para fazer." |
+            "The village owes you, and so do I. Come back when you like, there are rounds to make."
     }
 }

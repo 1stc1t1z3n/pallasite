@@ -14,8 +14,8 @@ internal static class DailyEventTexts
         "The event has begun! Until {1}, the monsters of some maps drop {0}% more items.");
 
     public static readonly Text Ended = new("daily-event.ended",
-        "O evento acabou. Obrigado a todos!",
-        "The event is over. Thank you all!");
+        "O evento acabou.",
+        "The event is over.");
 
     public static readonly Text IsOn = new("daily-event.is-on",
         "Há um evento a decorrer até às {0}.",

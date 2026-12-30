@@ -135,7 +135,7 @@ public sealed class WellEquippedQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         var helmet = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Helmet, Timeout, ct);
         s.Quest.State.Name.Should().Be("equip");
-        (await TalkAsync(s, s.Armor, "inventário", ct)).Text.Should().Contain("inventário");
+        (await TalkAsync(s, s.Armor, "Põe o elmo", ct)).Text.Should().Contain("Põe o elmo");
         await s.Bot.ContinueQuestAsync(ct);
         await server.OnTheTickAsync(() => s.Player.Inventory.Items.Count(i => i.ItemId == Helmet).Should().Be(1, "given once"));
 
@@ -187,7 +187,7 @@ public sealed class WellEquippedQuestTests
     [InlineData("helmet", 0, false, "Test Helmet", "equip")]
     [InlineData("equip", 0, false, "Test Helmet", "equip")]
     [InlineData("equip", 1, false, "Compra um igual", "equip")]
-    [InlineData("equip", 0, true, "inventário", "equip")]
+    [InlineData("equip", 0, true, "Põe o elmo", "equip")]
     [InlineData("report", 0, false, "Assenta-te bem", "done")]
     public async Task ASavedState_PlaysOnFromWhereTheClassLeftItAsync(string saved, int again, bool holds, string said, string after)
     {

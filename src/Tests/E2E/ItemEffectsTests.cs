@@ -91,7 +91,7 @@ public sealed class ItemEffectsTests
 
         await bot.SendAsync(new ItemUse { Window = set.Window, Position = set.Position }, ct);
 
-        await bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Este item ainda não faz nada", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Este item não tem efeito aqui", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
         var kept = false;
         await server.OnTheTickAsync(() => kept = player.Inventory.Items.Any(i => i.ItemId == item) && !player.HasAffect(300 + (uint)EApplyType.CAST_SPEED));
         kept.Should().BeTrue("not used up, and no affect");

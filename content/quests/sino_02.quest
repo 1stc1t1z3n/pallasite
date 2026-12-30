@@ -58,7 +58,7 @@ step equip {
 
     on talk armor {
         if has helmet {
-            armor: @armor.wear "Põe o elmo: abre o inventário e clica nele com o botão direito." | "Put the helmet on: open the bag and right-click it."
+            armor: @armor.wear "Põe o elmo." | "Put the helmet on."
         } else if replaced {
             armor: @armor.buy "Já te dei 2 elmos. Compra um igual e põe-no." | "I gave you 2 already. Buy the same one and put it on."
         } else {
@@ -93,11 +93,11 @@ step report {
 }
 
 piece errand() {
-    store: @shop.hello "Vens da parte do Guarda? Ele manda-me toda a gente que ainda cheira a estrada. Compra-me pelo menos 1 {item:red_potion|Poção Vermelha}. Abre a loja, clica na poção e confirma. O teu yang está no fundo do inventário." |
-        "Sent by the Guard? He sends me everyone who still smells of the road. Buy at least 1 {item:red_potion|Red Potion} from me. Open the shop, click the potion and confirm. Your yang is at the bottom of the bag."
+    store: @shop.hello "Vens da parte do Guarda? Ele manda-me toda a gente que ainda cheira a estrada. Compra-me pelo menos 1 {item:red_potion|Poção Vermelha}." |
+        "Sent by the Guard? He sends me everyone who still smells of the road. Buy at least 1 {item:red_potion|Red Potion} from me."
 }
 
 piece wear_it() {
-    armor: @armor.hello "Um elmo não faz um guerreiro, mas ajuda-o a chegar a velho. Toma, é para ti: {item:helmet}. Abre o inventário e clica nele com o botão direito para o pores. Depois volta a falar comigo." |
-        "A helmet does not make a warrior, but it helps him grow old. Here, this {item:helmet|helmet} is for you. Open the bag and right-click it to put it on. Then come back and talk to me."
+    armor: @armor.hello "Toma, é para ti: {item:helmet}. Põe-no e volta a falar comigo." |
+        "Here, this {item:helmet|helmet} is for you. Put it on and come back to me."
 }

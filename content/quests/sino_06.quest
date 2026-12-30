@@ -13,11 +13,11 @@ start {
     level 12 otherwise @trial.green "Ainda és verde para isto. Volta no nível 12." | "Still too green for this. Come back at level 12."
     after sino_05
     offer {
-        captain: @trial.hello "Os lobos atacam sempre da mesma maneira. As pessoas não. Antes de tocares o sino, quero ver-te num duelo a sério. Clica no outro jogador e escolhe «Duelo». Ele aceita na janela que lhe aparece. Ganhar ou perder conta o mesmo: luta até ao fim." |
-            "Wolves always attack the same way. People do not. Before you ring the bell, I want to see you in a real duel. Click the other player and choose «Duel». They accept in the window that opens. Win or lose counts the same: fight to the end."
+        captain: @trial.hello "Antes de tocares o sino, quero ver-te num duelo a sério. Ganhar ou perder conta o mesmo: luta até ao fim." |
+            "Before you ring the bell, I want to see you in a real duel. Win or lose counts the same: fight to the end."
         page
-        captain: @trial.wolves "E já agora: os {monster:grey_wolf|Lobos Cinza} desceram ao vale. Abate *{count:wolves}*. Um duelo não enche a barriga a ninguém, e a ronda tem de se fazer." |
-            "And by the way: the {monster:grey_wolf|Grey Wolves} came down to the valley. Slay *{count:wolves}*. A duel fills nobody's belly, and the round must be made."
+        captain: @trial.wolves "E já agora: os {monster:grey_wolf|Lobos Cinza} desceram ao vale. Abate *{count:wolves}*." |
+            "And by the way: the {monster:grey_wolf|Grey Wolves} came down to the valley. Slay *{count:wolves}*."
     }
 }
 
@@ -45,7 +45,7 @@ step run {
             yang 12000
             item 5 cape
         }
-        captain: @trial.rewarded "Não caíste, ou caíste e levantaste-te. É o que eu queria ver. Vai ao Ferreiro: o badalo novo já deve estar a arrefecer." |
-            "You did not fall, or you fell and rose. That is what I wanted to see. Go to the Blacksmith: the new clapper must be cooling by now."
+        captain: @trial.rewarded "Lutaste até ao fim. Vai ao Ferreiro: o badalo novo já deve estar a arrefecer." |
+            "You fought to the end. Go to the Blacksmith: the new clapper must be cooling by now."
     }
 }

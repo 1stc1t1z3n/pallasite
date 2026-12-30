@@ -411,8 +411,8 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
             await Server.OnTheTickAsync(() => war.StartsAt = DateTime.UtcNow.AddSeconds(-31));
 
             await KillAsync(ana, "Limit1", "Limit2", ct);
-            await HearsAsync(ana, Texts.War.Won.Format(Language.Pt, "LimitB", 1, 0), ct);
-            await HearsAsync(cris, Texts.War.Lost.Format(Language.Pt, "LimitA", 0, 1), ct);
+            await HearsAsync(ana, Texts.War.Won.Format(Language.Pt, ["LimitB", 1, 0, 1050]), ct);
+            await HearsAsync(cris, Texts.War.Lost.Format(Language.Pt, ["LimitA", 0, 1, 930]), ct);
             await LadderAsync("LimitA", 1050, ct);
             await LadderAsync("LimitB", 930, ct);
         }
@@ -451,7 +451,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
 
         // the minute is up and nobody came
         await Server.OnTheTickAsync(() => war.NobodyB = DateTime.UtcNow);
-        await HearsAsync(ana, Texts.War.Won.Format(Language.Pt, "EmptyB", 0, 0), ct);
+        await HearsAsync(ana, Texts.War.Won.Format(Language.Pt, ["EmptyB", 0, 0, 1050]), ct);
         await Server.FollowWarpAsync("Empty1", ana, "Empty1", ct, TimeSpan.FromSeconds(30));
     }
 
@@ -1218,7 +1218,7 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
         await Server.OnTheTickAsync(() => war.StartsAt = DateTime.UtcNow.AddMinutes(-10));
         await HearsAsync(cris, Texts.War.NobodyThere.Format(Language.Pt), ct);
         await Server.OnTheTickAsync(() => war.NobodyB = DateTime.UtcNow);
-        var lost = Texts.War.Lost.Format(Language.Pt, "SideA", 0, 0).Split('0')[0]; // the score is the kill's
+        var lost = Texts.War.Lost.Format(Language.Pt, ["SideA", 0, 0, 1000]).Split('0')[0]; // the score is the kill's
         await cris.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith(lost, StringComparison.Ordinal), Timeout, ct);
         await Server.FollowWarpAsync("Side2", cris, "Side2", ct, TimeSpan.FromSeconds(30));
         await Server.FollowWarpAsync("Side1", ana, "Side1", ct, TimeSpan.FromSeconds(30));
