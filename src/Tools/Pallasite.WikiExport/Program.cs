@@ -11,7 +11,12 @@ using Pallasite.API;
 using Pallasite.API.Extensions;
 using Pallasite.Core.Utils;
 using Pallasite.Game;
+using Pallasite.Game.Alchemist;
+using Pallasite.Game.Brewing;
 using Pallasite.Game.Content;
+using Pallasite.Game.Drops;
+using Pallasite.Game.Fishing;
+using Pallasite.Game.Mining;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
@@ -75,7 +80,7 @@ public static class Program
             var last = Path.Combine(folder, "export.json");
             File.Delete(last);
             foreach (var (file, _) in files) File.Delete(Path.Combine(folder, file + ".json"));
-            File.Delete(Path.Combine(folder, WikiExport.SpotsFile + ".json")); // of an older run that had them
+            foreach (var file in (string[])[WikiExport.SpotsFile, WikiExport.WardsFile]) File.Delete(Path.Combine(folder, file + ".json")); // of an older run that had them
             foreach (var (file, rows) in files)
             {
                 // one row per line: comparing two exports shows what changed
@@ -161,11 +166,15 @@ public static class Program
         services.AddLoadable<ItemAttributeTables, ItemAttributeTables>();
         services.AddLoadable<INpcShopProvider, TsvShopProvider>();
         services.AddLoadable<IExperienceManager, ExperienceManager>();
+        services.AddLoadable<SpecialItemGroups, SpecialItemGroups>();
+        services.AddLoadable<BrewingService, BrewingService>();
         await using var provider = services.BuildServiceProvider();
         foreach (var loadable in provider.GetServices<ILoadable>()) await loadable.LoadAsync();
 
+        var game = provider.GetRequiredService<IOptions<GameOptions>>().Value;
         var numbers = MapNumbers(files);
-        var hosted = configuration.GetSection("maps").Get<string[]>() ?? [];
+        // a closed map is not one players can be in
+        var hosted = (configuration.GetSection("maps").Get<string[]>() ?? []).Where(m => !game.Maps.IsClosed(m)).ToArray();
         var sizes = await AtlasProvider.ReadAsync(files, provider.GetRequiredService<ILogger<AtlasProvider>>());
         var maps = new List<WikiMap>();
         foreach (var name in hosted.Where(numbers.ContainsKey))
@@ -181,11 +190,15 @@ public static class Program
             }
         }
 
-        var game = provider.GetRequiredService<IOptions<GameOptions>>().Value;
+        var fishing = game.Fishing.Enabled ? await ReadAsync<FishingFile>(files, "fishing.json", FishingFile.TryParse) : null;
+        fishing?.Places.RemoveAll(p => !p.Maps.Exists(hosted.Contains));
+        var mining = game.Mining.Enabled ? await ReadAsync<MiningFile>(files, "mining.json", MiningFile.TryParse) : null;
+        mining?.Places.RemoveAll(p => !hosted.Contains(p.Map));
+        var alchemist = await ReadAsync<AlchemistFile>(files, "alchemist.json", AlchemistFile.TryParse);
         var dungeons = await DungeonsAsync(files, game);
         var faults = new ContentReport();
         var quests = await QuestCheck.RunningAsync(Path.Combine(server, "data"), game, faults);
-        foreach (var fault in faults.Faults.Where(f => f.Severity == ContentFault.Error)) await error.WriteLineAsync($"Warning: quests/{fault.File} {fault.Pointer}: {fault.Message}");
+        foreach (var fault in faults.Faults.Where(f => f.Severity == ContentFault.Error)) await error.WriteLineAsync($"Error: quests/{fault.File} {fault.Pointer}: {fault.Message}");
 
         var groups = provider.GetRequiredService<ISpawnGroupProvider>();
         return (new WikiSource(
@@ -196,8 +209,19 @@ public static class Program
                 // of a repeated number the last one counts, as in World
                 (await groups.GetSpawnGroupsAsync()).GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.Last()),
                 (await groups.GetSpawnGroupCollectionsAsync()).GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.Last()),
-                game, dungeons, quests),
+                game, dungeons, quests, provider.GetRequiredService<SpecialItemGroups>(), provider.GetRequiredService<BrewingService>().File, fishing, mining, alchemist),
             [.. hosted.Where(m => !numbers.ContainsKey(m))]);
+    }
+
+    private delegate bool Parse<T>(string text, out T file, out string error);
+
+    /// <summary>A file of a craft, checked as the server's start does; null when the realm has none</summary>
+    private static async Task<T?> ReadAsync<T>(PhysicalFileProvider files, string name, Parse<T> parse) where T : class
+    {
+        var info = files.GetFileInfo(name);
+        if (!info.Exists) return null;
+        using var reader = new StreamReader(info.CreateReadStream());
+        return parse(await reader.ReadToEndAsync(), out var file, out var error) ? file : throw new FatalLoadException($"{name}: {error}");
     }
 
     /// <summary>The dungeons that are on, read and checked as the server's start does</summary>
