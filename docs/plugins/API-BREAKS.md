@@ -21,6 +21,11 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The core handles packet 106
+
+The core now has the handler of `ChangeNameRequest` (the new name of a marked character). A plugin or feature that
+registers its own handler for it fails at start, as for any packet with two handlers; remove it.
+
 ## Poison and fire with no giver
 
 `IEntity.Damage` and both `IBehaviour.TookDamage` take `IEntity?` as the attacker: it is null for a tick of poison or

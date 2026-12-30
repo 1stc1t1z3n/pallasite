@@ -30,11 +30,11 @@ public sealed class ConnectionFaultTests(ConnectionFaultServer fixture) : IClass
         await using var _ = bot;
         var connection = ((PlayerEntity)_server.Player("Falhar")).Connection.Id.ToString();
 
-        await SendAsync(bot, new ChangeNameRequest { Index = 1, Name = "segredo" }, ConnectionFaultServer.Limit + 1, ct);
+        await SendAsync(bot, new ItemDropMoney { Gold = 918273645 }, ConnectionFaultServer.Limit + 1, ct);
 
         await TestServer.WaitUntilAsync(() => Task.FromResult(Lines(connection) == 1), "the connection was closed", ct);
         await _server.WaitOnTheTickAsync(() => _server.World.GetPlayer("Falhar") is null, "the character left", ct);
-        _server.Logs.Single(l => l.Contains(Closed) && l.Contains(connection)).Should().NotContain("segredo");
+        _server.Logs.Single(l => l.Contains(Closed) && l.Contains(connection)).Should().NotContain("918273645");
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class ConnectionFaultTests(ConnectionFaultServer fixture) : IClass
         await using var _ = bot;
         var connection = ((PlayerEntity)_server.Player("Poucas")).Connection.Id.ToString();
 
-        await SendAsync(bot, new ChangeNameRequest { Index = 1, Name = "x" }, ConnectionFaultServer.Limit, ct);
+        await SendAsync(bot, new ItemDropMoney { Gold = 1 }, ConnectionFaultServer.Limit, ct);
         await bot.SyncAsync(ct);
 
         Lines(connection).Should().Be(0);
@@ -98,10 +98,10 @@ public sealed class ConnectionFaultTests(ConnectionFaultServer fixture) : IClass
         var brake = ((ServerBase<GameConnection>)server.Services.GetRequiredService<IGameServer>()).FaultBrake;
         for (var i = 1; i <= 11; i++) brake.Over(IPAddress.Parse($"10.0.0.{i}"));
 
-        await SendAsync(bot, new ChangeNameRequest { Index = 1, Name = "x" }, ConnectionFaultServer.Limit + 1, ct);
+        await SendAsync(bot, new ItemDropMoney { Gold = 1 }, ConnectionFaultServer.Limit + 1, ct);
         await bot.SyncAsync(ct);
 
-        server.Logs.Count(l => l.Contains("the brake is on (ChangeNameRequest)") && l.Contains(connection)).Should().Be(1);
+        server.Logs.Count(l => l.Contains("the brake is on (ItemDropMoney)") && l.Contains(connection)).Should().Be(1);
         server.Logs.Should().NotContain(l => l.Contains(Closed) && l.Contains("Closing connection " + connection));
     }
 
@@ -137,9 +137,9 @@ public sealed class ConnectionFaultServer : IAsyncLifetime
         public static void Configure(IFeatureBuilder feature) => feature.AddPacketHandler<FailingHandler>();
     }
 
-    private sealed class FailingHandler : IGamePacketHandler<ChangeNameRequest>
+    private sealed class FailingHandler : IGamePacketHandler<ItemDropMoney>
     {
-        public Task ExecuteAsync(GamePacketContext<ChangeNameRequest> ctx, CancellationToken token = default) =>
+        public Task ExecuteAsync(GamePacketContext<ItemDropMoney> ctx, CancellationToken token = default) =>
             throw new InvalidOperationException("a handler that fails");
     }
 }

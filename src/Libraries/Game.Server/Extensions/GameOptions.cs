@@ -22,6 +22,7 @@ public class GameOptions
     /// <summary>The Zen Bean: gives back up to 500 rank points of a negative rank, never past zero. 0: none</summary>
     public uint ZenBeanItem { get; set; } = 70102;
 
+    public NameChangeOptions NameChange { get; set; } = new();
     /// <summary>The stamina of running (docs/design/running-stamina.md)</summary>
     public StaminaOptions Stamina { get; set; } = new();
 
@@ -940,6 +941,17 @@ public class AggroOptions
 
     /// <summary>A copy of the numbers for a monster, so that a later change of this object cannot reach the tick; the defaults if they are not valid</summary>
     internal AggroOptions Snapshot() => IsValid ? (AggroOptions)MemberwiseClone() : new AggroOptions();
+}
+
+public class NameChangeOptions
+{
+    public const int MaxDays = 3650;
+
+    /// <summary>The item that marks a character for a new name. 0: none</summary>
+    public uint Item { get; set; } = 71055;
+
+    /// <summary>Days before a character can change its name again with the item, and for which the old name stays reserved</summary>
+    public int Days { get; set; } = 15;
 }
 
 public class ChatOptions

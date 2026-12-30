@@ -21,7 +21,7 @@ public class CommandPermissionTests
         "duel_list", "end_duel", "end_all_duel", "gwlist", "gwstop", "gwcancel",
         "a", "advance", "affect", "aggregate", "all_skills_master", "attract_ranger", "b", "ban", "con+", "dc", "debug_damage",
         "deleteguild", "dex+", "event", "eventflag", "exp", "forgetme", "full_set", "give", "gold", "goto", "group", "grrandom", "gstate", "horse", "hp",
-        "int+", "invisible", "ip", "ipurge", "kick", "m", "mob", "notice", "pull", "r", "weak", "item", "kill", "kingdomwar", "level", "lift", "makeguild", "market_review", "mm", "mob_ld", "motion", "mspd", "mute",
+        "int+", "invisible", "ip", "ipurge", "kick", "m", "mob", "notice", "pull", "r", "weak", "item", "kill", "kingdomwar", "level", "lift", "makeguild", "market_review", "mm", "mob_ld", "motion", "mspd", "mute", "name_change",
         "polymorph", "pull_monster", "purge", "quiz", "reload_perms", "reset", "ride", "set", "set_maxhp", "set_maxsp", "setjob", "setskill", "setskillother",
         "sp", "spawn", "state", "stat_reset", "stat_reset_full", "str+", "suspend", "tp", "tphere", "user", "view_equip", "war_watchers", "weaken", "who",
     ];

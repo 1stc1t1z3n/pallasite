@@ -63,6 +63,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly PrivateShopOptions _shops;
     private readonly uint _manualItem;
     private readonly uint _zenBean, _fruitCake;
+    private readonly NameChangeOptions _nameChange;
     private readonly SpecialItemsOptions _special;
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
@@ -84,8 +85,43 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         _shops = gameOptions.Value.PrivateShops;
         _manualItem = gameOptions.Value.Horse.ManualItem;
         _zenBean = gameOptions.Value.ZenBeanItem;
+        _nameChange = gameOptions.Value.NameChange;
         _fruitCake = gameOptions.Value.Stamina.FruitCakeItem;
         _special = gameOptions.Value.Special;
+    }
+
+    /// <summary>The character is marked and the item spent in one write; the new name is given at the character screen</summary>
+    private async Task MarkForNewNameAsync(PlayerEntity player, ItemInstance item)
+    {
+        var data = player.Player;
+        if (data.MustChangeName)
+        {
+            player.SendText(Texts.NameChange.Waiting); // kept
+            return;
+        }
+
+        if (data.NameChangedAt is { } changed && changed.AddDays(_nameChange.Days) - player.UtcNow.UtcDateTime is { Ticks: > 0 } left)
+        {
+            player.SendText(Texts.NameChange.TooSoon, (int)Math.Ceiling(left.TotalDays));
+            return;
+        }
+
+        try
+        {
+            await player.UseOneAsync(item, effect: () =>
+            {
+                data.MustChangeName = true;
+                player.ExpectNoNameMark();
+            }, undo: () => data.MustChangeName = false);
+        }
+        catch (StorageConflictException e) when (e.NameMark)
+        {
+            data.MustChangeName = true; // the database has the mark: the staff's, from another process
+            player.SendText(Texts.NameChange.Waiting); // kept
+            return;
+        }
+
+        player.SendText(Texts.NameChange.Marked);
     }
 
     public async Task ExecuteAsync(GamePacketContext<ItemUse> ctx, CancellationToken token = default)
@@ -276,6 +312,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                     player.SendItem(item);
                 }
             }
+        }
+        else if (_nameChange.Item != 0 && itemProto.Id == _nameChange.Item && player is PlayerEntity renaming)
+        {
+            await MarkForNewNameAsync(renaming, item);
         }
         else if (QuestOfUse(player, item.ItemId) is { } quest)
         {

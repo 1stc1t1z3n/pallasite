@@ -92,6 +92,12 @@ public sealed class PlayerData
     public uint AvailableSkillPoints { get; set; }
     public uint? GuildId { get; set; }
 
+    /// <summary>The character is marked to get a new name at the character screen, and cannot enter the game before</summary>
+    public bool MustChangeName { get; set; }
+
+    /// <summary>When the name was last changed; null: never</summary>
+    public DateTime? NameChangedAt { get; set; }
+
     /// <summary>Copy for a snapshot (all members are values or immutable)</summary>
     public PlayerData Clone() => (PlayerData)MemberwiseClone();
 }

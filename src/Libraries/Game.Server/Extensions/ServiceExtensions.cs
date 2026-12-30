@@ -66,6 +66,7 @@ public static class ServiceExtensions
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
                 $"Game:TickRate must be between {GameOptions.MinTickRate} and {GameOptions.MaxTickRate}")
             .Validate(o => Languages.Parse(o.DefaultLanguage) is not null, "Game:DefaultLanguage is pt or en")
+            .Validate(o => o.NameChange.Days is >= 0 and <= NameChangeOptions.MaxDays, "Game:NameChange:Days is 0 to 3650")
             .Validate(o => o.Guild.MaxMoney is >= 1 and <= int.MaxValue, "Game:Guild:MaxMoney is 1 to 2147483647: the client's field is a signed 32-bit number")
             .Validate(o => o.Guild is { WarMapReadySeconds: >= 0 and <= 3600, WarMapStopHours: >= 1 and <= 720, WarMapMaxCopies: >= 1 and <= 100, WarArenaKills: >= 1 and <= 10000 },
                 "Game:Guild: WarMapReadySeconds goes from 0 to 3600, WarMapStopHours from 1 to 720, WarMapMaxCopies from 1 to 100 and WarArenaKills from 1 to 10000")

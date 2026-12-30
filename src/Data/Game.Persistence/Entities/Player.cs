@@ -36,6 +36,8 @@ public class Player
     [DefaultValue(0)] public uint SashPart { get; set; }
     [DefaultValue(0)] public int GrandMasterNextReadTime { get; set; }
     [StringLength(24)] public required string Name { get; set; }
+    public bool MustChangeName { get; set; }
+    public DateTime? NameChangedAt { get; set; }
     [DefaultValue(0)] public required uint GivenStatusPoints { get; set; }
     [DefaultValue(0)] public required uint AvailableStatusPoints { get; set; }
     [DefaultValue(0)] public required uint AvailableSkillPoints { get; set; }

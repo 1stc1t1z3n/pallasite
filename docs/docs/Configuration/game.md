@@ -305,6 +305,17 @@ Section: `Game:Chat`
 |`WhisperBurstSeconds`|`int`|`1`|`false`|`1`, `2`|the gap after a whisper that ends its burst, the original's 1 s. Above `0`|
 |`WhisperFloodAction`|`ChatFloodAction`|`Disconnect`|`false`|`Disconnect`, `Drop`|as `FloodAction`, for the whispers: `Disconnect` closes the connection at once, as the original; `Drop` only drops them and counts them on the abuse counter (`DroppedMessagesToKick`)|
 
+### Name change
+
+A character is marked to get a new name by the item below (used from the bag) or by a staff command. A marked character cannot
+enter the game: the client asks the new name at the character screen (packet 106, answered by 107, or by the failure of a
+create), at most 5 attempts a minute. The change ends every friendship of the character; guild and marriage stay.
+
+|Key|Type|Default|Meaning|
+|---|---|---|---|
+|`Game:NameChange:Item`|`uint`|`71055`|The item that marks its user; `0` = none|
+|`Game:NameChange:Days`|`int`|`15`|Days between two changes with the item, and for which the old name stays reserved; 0 to 3650, checked at the start|
+
 ### Friends
 
 Section: `Game:Friends`
