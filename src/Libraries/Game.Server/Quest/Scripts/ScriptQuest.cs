@@ -1190,7 +1190,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     /// <summary>What it gives to this player: some items are for a class or a path only</summary>
     /// <param name="draw">For the payment: what stands between two numbers is drawn. A page that shows the prize has the least of it, so that it promises no more than he gets</param>
-    internal QuestReward RewardOf(PayAct pay, int back = 0, bool draw = false) => pay.Pick is { } pick ? RewardOf(pay with { Pick = null, Reward = pick.Of(State.GetFlag(ScriptPick.Roll)) }) : new(Drawn(pay.Reward.YangFrom, pay.Reward.Yang, draw) + (uint)back, ExperienceOf(pay.Reward, draw),
+    internal QuestReward RewardOf(PayAct pay, int back = 0, bool draw = false) => pay.Pick is { } pick ? RewardOf(pay with { Pick = null, Reward = pick.Of(State.GetFlag(ScriptPick.Roll)) }) : new(Drawn(pay.Reward.YangFrom, pay.Reward.Yang, draw) + (uint)back, ExperienceOf(pay.Reward, draw, script.ComesAgain),
         [.. pay.Reward.Items.Where(i => i.IsFor(ScriptCompiler.ClassNames[ClassIndex], ScriptCompiler.PathNames[(int)Player.Player.SkillGroup is var group and <= 2 ? group : 0])).Select(i => new QuestRewardItem(i.Item, i.Count))]);
 
     /// <summary>

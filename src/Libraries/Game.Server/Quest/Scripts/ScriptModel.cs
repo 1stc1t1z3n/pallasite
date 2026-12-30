@@ -480,6 +480,9 @@ internal sealed class ScriptDefinition
     /// <summary>It is offered again as soon as it ends: it is never done</summary>
     public required bool Repeats { get; init; }
 
+    /// <summary>Its prizes can be had more than once: <c>daily</c>, <c>each time</c> or <c>repeats</c></summary>
+    public bool ComesAgain => Rounds || Repeats;
+
     /// <summary>By their names in the script</summary>
     public required IReadOnlyDictionary<string, ScriptServerNumber> ServerNumbers { get; init; }
 
