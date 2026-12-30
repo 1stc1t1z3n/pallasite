@@ -118,14 +118,16 @@ password: admin
 ```
 
 It only works in `Development`. Its password is public, so outside `Development` `Pallasite.Single` and
-`Pallasite.Auth` (also the Docker image) replace it on every start by the hash of a random secret nobody knows:
-`admin`/`admin` is refused with a wrong password. Only a row that still has the seeded hash is touched, so the
+`Pallasite.Auth` (also the Docker image) replace it at the first start by the hash of a random secret nobody knows:
+`admin`/`admin` is refused with a wrong password. This happens only while the password is still the seeded one, so the
 account, its character `Admin` and its items are kept, and a password you set yourself stays.
 
 Its character `Admin` (PID 1) is seeded in the `Operator` group, i.e. a GM with a known password. Outside the
-`Development` environment, `Pallasite.Single` and `Pallasite.Game` (also the Docker image) remove that grant on
-every start, so the published executables run in `Production` without it: `admin` is then a normal player. Granting
-`Operator` to PID 1 again (in `PermissionUsers`) does not last, it is removed at the next start.
+`Development` environment, `Pallasite.Single` and `Pallasite.Game` (also the Docker image) remove that grant at
+start while the account's password is the seeded one or the locked one, so the published executables run in
+`Production` without it: `admin` is then a normal player. Once the account has a password of yours, the grant is left
+alone, including one you add again. `Pallasite.Game` must be able to read the account table in the same database:
+if it does not find the accounts there, it removes the grant, and if it has no right to read them, the start stops.
 `Development` (`DOTNET_ENVIRONMENT=Development`, or `--environment=Development` on the command line) keeps it;
 `dotnet run`, Aspire and the E2E tests use it.
 
@@ -147,10 +149,11 @@ account and exits. The account is a normal player. To make one of its characters
 
 If you copy a development database to production, the `admin` account is locked at the first start there (and
 PID 1 loses `Operator`): `admin`/`admin` stops working. To use it again, set your own bcrypt hash as its `Password`
-(`UPDATE accounts SET Password = '<hash>' WHERE Username = 'admin'`); it is then kept on the next starts.
+(`UPDATE accounts SET Password = '<hash>' WHERE Username = 'admin'`); it is then kept on the next starts. To make
+`Admin` a GM again, add its `PermissionUsers` row back (step 2 above, with PID 1).
 
 Note: the character `Admin` (PID 1, level 99, gold and items) stays in the database, without GM and without a
-usable password; delete it with its items if you do not want it.
+usable password until you set one; delete it with its items if you do not want it.
 
 ## Next steps
 

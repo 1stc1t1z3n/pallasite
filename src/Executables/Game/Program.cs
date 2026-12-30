@@ -5,6 +5,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Pallasite;
 using Pallasite.API;
+using Pallasite.Auth.Persistence;
+using Pallasite.Auth.Persistence.Extensions;
 using Pallasite.Features.Arena;
 using Pallasite.Features.DailyEvent;
 using Pallasite.Game;
@@ -21,6 +23,7 @@ var hostBuilder = PallasiteHost.CreateBuilder(args);
 hostBuilder.AddServiceDefaults();
 hostBuilder.Configuration.AddPallasiteDefaults();
 hostBuilder.Services.AddGameServices();
+hostBuilder.Services.AddAuthDatabase(); // only to see whether the seeded account still has its seeded password
 hostBuilder.Services.AddFeature<ArenaFeature>(); // the queue of the arena: off until Features:arena:Enabled
 hostBuilder.Services.AddFeature<DailyEventFeature>(); // the features this server has; Features:{id}:Enabled turns each on
 hostBuilder.Services.AddHostedService<GameServer>();
@@ -47,7 +50,8 @@ return await ServerStartException.RunAsync(async () =>
         await db.LogNamesTheMigrationRenamesAsync(logger);
         await db.Database.MigrateAsync();
         await db.LogAsync(logger);
-        await db.RevokeSeedOperatorOutsideDevelopmentAsync();
+        var accounts = scope.ServiceProvider.GetRequiredService<AuthDbContext>(); // the same database
+        await db.RevokeSeedOperatorOutsideDevelopmentAsync(await accounts.HasNobodysPasswordAsync());
     }
 
     await host.RunAsync();

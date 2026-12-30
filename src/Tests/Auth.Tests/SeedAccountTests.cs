@@ -29,16 +29,16 @@ namespace Auth.Tests;
 /// </summary>
 public class SeedAccountTests(TestDatabases databases)
 {
-    public static TheoryData<DatabaseProvider, string, int> Cases
+    public static TheoryData<DatabaseProvider, string, bool> Cases
     {
         get
         {
-            var cases = new TheoryData<DatabaseProvider, string, int>();
+            var cases = new TheoryData<DatabaseProvider, string, bool>();
             foreach (var provider in TestDatabases.All)
             {
-                cases.Add(provider, "Production", 1);
-                cases.Add(provider, "Staging", 1);
-                cases.Add(provider, "Development", 0);
+                cases.Add(provider, "Production", true);
+                cases.Add(provider, "Staging", true);
+                cases.Add(provider, "Development", false);
             }
 
             return cases;
@@ -48,14 +48,92 @@ public class SeedAccountTests(TestDatabases databases)
     [Theory]
     [MemberData(nameof(Cases))]
     public async Task LockSeedAccountOutsideDevelopment_AdminAdminLoginAsync(DatabaseProvider provider,
-        string environment, int changed)
+        string environment, bool locks)
     {
         var connectionString = await databases.CreateAsync(provider);
         var ct = TestContext.Current.CancellationToken;
         var hostEnvironment = Substitute.For<IHostEnvironment>();
         hostEnvironment.EnvironmentName.Returns(environment);
         using var log = new PacketLogRedactionTests.ListLoggerProvider();
-        await using var services = new ServiceCollection()
+        await using var services = Services(provider, connectionString, log);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        Assert.True(await db.HasNobodysPasswordAsync(ct), "no accounts yet: the migrations are about to seed it");
+        await db.Database.MigrateAsync(ct);
+        Assert.True(await LoginAsync(scope.ServiceProvider), "the migrations seed admin/admin");
+        Assert.True(await db.HasNobodysPasswordAsync(ct));
+
+        log.Messages.Clear(); // the migrations log the seed INSERT
+        Assert.Equal(locks, await db.LockSeedAccountOutsideDevelopmentAsync(hostEnvironment, ct));
+        var first = await PasswordAsync(db, ct);
+        Assert.Equal(locks, await db.LockSeedAccountOutsideDevelopmentAsync(hostEnvironment, ct)); // the next start
+        Assert.Equal(first, await PasswordAsync(db, ct));
+
+        Assert.Equal(!locks, await LoginAsync(scope.ServiceProvider));
+        Assert.True(await db.HasNobodysPasswordAsync(ct), "locked or seeded, it is nobody's");
+        Assert.Equal(locks, first.StartsWith(AuthDbContext.LockedSalt, StringComparison.Ordinal));
+        Assert.Equal(locks ? 1 : 0, log.Messages.Count(m => m.Contains("UPDATE", StringComparison.Ordinal)));
+        Assert.DoesNotContain(log.Messages, m => m.Contains("$2", StringComparison.Ordinal)); // no bcrypt hash
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task LockSeedAccount_WithTheOwnersPassword_KeepsItOverTwoStartsAsync(DatabaseProvider provider)
+    {
+        var connectionString = await databases.CreateAsync(provider);
+        var ct = TestContext.Current.CancellationToken;
+        var hostEnvironment = Substitute.For<IHostEnvironment>();
+        hostEnvironment.EnvironmentName.Returns("Production");
+        using var log = new PacketLogRedactionTests.ListLoggerProvider();
+        await using var services = Services(provider, connectionString, log);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await db.Database.MigrateAsync(ct);
+        var own = BCrypt.Net.BCrypt.HashPassword("of-the-owner", 4);
+        await db.Accounts.Where(x => x.Id == Account.SeedAccountId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Password, own).SetProperty(x => x.Username, "owner")
+                .SetProperty(x => x.Email, "owner@example.com"), ct);
+        log.Messages.Clear();
+
+        for (var start = 0; start < 2; start++)
+        {
+            Assert.False(await db.LockSeedAccountOutsideDevelopmentAsync(hostEnvironment, ct));
+            Assert.False(await db.HasNobodysPasswordAsync(ct));
+        }
+
+        Assert.Equal(own, await PasswordAsync(db, ct));
+        Assert.DoesNotContain(log.Messages, m => m.Contains("UPDATE", StringComparison.Ordinal));
+        Assert.DoesNotContain(log.Messages, m => m.Contains("$2", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("typed-in-as-it-is")]
+    [InlineData("$2a$11$cut-short")]
+    public async Task LockSeedAccount_WithAValueThatIsNoHash_CountsAsNobodysAsync(string stored)
+    {
+        var connectionString = await databases.CreateAsync(DatabaseProvider.SQLITE);
+        var ct = TestContext.Current.CancellationToken;
+        var hostEnvironment = Substitute.For<IHostEnvironment>();
+        hostEnvironment.EnvironmentName.Returns("Production");
+        using var log = new PacketLogRedactionTests.ListLoggerProvider();
+        await using var services = Services(DatabaseProvider.SQLITE, connectionString, log);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await db.Database.MigrateAsync(ct);
+        await db.Accounts.Where(x => x.Id == Account.SeedAccountId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Password, stored), ct);
+
+        Assert.True(await db.HasNobodysPasswordAsync(ct));
+        Assert.True(await db.LockSeedAccountOutsideDevelopmentAsync(hostEnvironment, ct));
+        Assert.Equal(stored, await PasswordAsync(db, ct)); // nobody can log in with it: nothing to write
+    }
+
+    private static Task<string> PasswordAsync(AuthDbContext db, CancellationToken ct) =>
+        db.Accounts.AsNoTracking().Where(x => x.Id == Account.SeedAccountId).Select(x => x.Password).SingleAsync(ct);
+
+    private static ServiceProvider Services(DatabaseProvider provider, string connectionString, ILoggerProvider log) =>
+        new ServiceCollection()
             .AddPallasiteTestLogger()
             .AddLogging(b => b.AddProvider(log))
             .AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().Build())
@@ -66,20 +144,6 @@ public class SeedAccountTests(TestDatabases databases)
                 opts.Provider = provider;
             })
             .BuildServiceProvider();
-        await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
-        await db.Database.MigrateAsync(ct);
-        Assert.True(await LoginAsync(scope.ServiceProvider), "the migrations seed admin/admin");
-
-        log.Messages.Clear(); // the migrations log the seed INSERT
-        Assert.Equal(changed, await db.LockSeedAccountOutsideDevelopmentAsync(hostEnvironment, ct));
-        Assert.Equal(0, await db.LockSeedAccountOutsideDevelopmentAsync(hostEnvironment, ct)); // idempotent
-
-        Assert.Equal(changed == 0, await LoginAsync(scope.ServiceProvider));
-        Assert.True(await db.Accounts.AnyAsync(x => x.Id == Account.SeedAccountId, ct), "the row is kept");
-        Assert.Equal(changed > 0, log.Messages.Any(m => m.Contains("UPDATE", StringComparison.Ordinal)));
-        Assert.DoesNotContain(log.Messages, m => m.Contains("$2", StringComparison.Ordinal)); // no bcrypt hash
-    }
 
     /// <summary>Real LoginRequestHandler and AccountRepository on the test database, admin/admin</summary>
     private static async Task<bool> LoginAsync(IServiceProvider services)
