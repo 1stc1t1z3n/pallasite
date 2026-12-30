@@ -167,7 +167,8 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 
         // the periods of the configuration begin and end by themselves from here on; a drop of an unknown item stops the start
         Scope.ServiceProvider.GetService<Periods.EventPeriods>()?.Start(_world,
-            Scope.ServiceProvider.GetRequiredService<Pallasite.API.Features.IGameTimers>(), Scope.ServiceProvider.GetRequiredService<IItemManager>());
+            Scope.ServiceProvider.GetRequiredService<Pallasite.API.Features.IGameTimers>(), Scope.ServiceProvider.GetRequiredService<IItemManager>(),
+            Scope.ServiceProvider.GetRequiredService<IMonsterManager>());
 
         // Register all default commands
         _commandManager.Register("Pallasite.Game.Commands", Assembly.GetExecutingAssembly());

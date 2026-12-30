@@ -4,10 +4,13 @@ using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Features;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Services;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Periods;
 
@@ -24,6 +27,12 @@ internal sealed class EventPeriods : IEventPeriods
     private readonly TimeProvider _time;
     private readonly ILogger<EventPeriods> _logger;
     private IWorld? _world;
+
+    /// <summary>A spawn file's person this near (in the units of the files) is the one the period asks for</summary>
+    private const int SameSpot = 10;
+
+    /// <summary>Who is there by a period; null when the map has him from its spawn files, or is not of this process</summary>
+    private readonly Dictionary<PeriodPerson, MonsterEntity?> _standing = [];
     private (DateTimeOffset Now, long At)? _checked;
 
     public EventPeriods(IOptions<GameOptions> options, TimeProvider time, ILogger<EventPeriods> logger)
@@ -55,9 +64,19 @@ internal sealed class EventPeriods : IEventPeriods
         return found;
     }
 
-    /// <summary>At the start of the server, with the items read: a drop of an item there is not stops it</summary>
-    public void Start(IWorld world, IGameTimers timers, IItemManager items)
+    /// <summary>At the start of the server, with the items, the monsters and the maps read: a drop of an item there is not, or a person who is no NPC, stops it</summary>
+    public void Start(IWorld world, IGameTimers timers, IItemManager items, IMonsterManager? monsters = null)
     {
+        foreach (var person in _options.People)
+        {
+            if (monsters is not null && monsters.GetMonster(person.Person) is not { Type: EEntityType.NPC })
+                throw new FatalLoadException($"Game:Periods:People: {person.Person} (period '{person.Period}') is not an NPC of the monsters' table");
+            if (world.GetMapByName(person.Map) is not Map map)
+                _logger.LogWarning("Game:Periods:People: the map {Map} is not a map of this process", person.Map);
+            else if (!map.IsPositionInside(At(map, person).X, At(map, person).Y))
+                throw new FatalLoadException($"Game:Periods:People: {person.X}, {person.Y} is not inside the map {person.Map}");
+        }
+
         foreach (var drop in _options.Drops)
         {
             if (items.GetItem(drop.Item) is null)
@@ -79,10 +98,46 @@ internal sealed class EventPeriods : IEventPeriods
         _checked = (now, at);
     }
 
+    private static (int X, int Y) At(Map map, PeriodPerson person) => Dungeons.DungeonManager.Corner(map, person.X, person.Y);
+
+    /// <summary>Each process, so each channel, places its own on the maps it runs. Nothing is saved: a start inside the period places him again</summary>
+    private void PlacePeople(DateTimeOffset now)
+    {
+        foreach (var person in _options.People)
+        {
+            var (start, end) = _periods[person.Period];
+            if (now >= start && now < end.AddDays(person.DaysAfter))
+            {
+                if (!_standing.ContainsKey(person)) _standing.Add(person, Place(person));
+            }
+            else if (_standing.Remove(person, out var npc) && npc is not null)
+            {
+                ((Map)_world!.GetMapByName(person.Map)!).DespawnEntity(npc);
+            }
+        }
+    }
+
+    private MonsterEntity? Place(PeriodPerson person)
+    {
+        if (_world!.GetMapByName(person.Map) is not Map map) return null;
+        var world = (World.World)_world;
+        if (map.SpawnPoints.Any(s => Math.Abs(s.X - person.X) <= SameSpot && Math.Abs(s.Y - person.Y) <= SameSpot &&
+                                     PartyFinding.FinderCatalogue.Spawned(s, world.GetGroup, world.GetGroupCollection).Contains(person.Person)))
+        {
+            return null;
+        }
+
+        var at = At(map, person);
+        var npc = map.SpawnAt(person.Person, at.X, at.Y);
+        if (npc is not null) npc.Rotation = person.Direction == 0 ? System.Security.Cryptography.RandomNumberGenerator.GetInt32(360) : 45 * (person.Direction - 1);
+        return npc;
+    }
+
     private void Check()
     {
         var now = _time.GetUtcNow();
         WatchClock(now);
+        PlacePeople(now);
         var changed = false;
         foreach (var (name, (start, end)) in _periods)
         {

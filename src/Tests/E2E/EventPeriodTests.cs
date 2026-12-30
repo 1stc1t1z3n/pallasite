@@ -4,6 +4,7 @@ using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
 using Pallasite.API;
 using Pallasite.Game.Services;
+using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -21,6 +22,48 @@ public sealed class EventPeriodTests
     {
         public DateTimeOffset Now { get; set; }
         public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    /// <summary>A person of a period: there when the server starts inside it, one only where a spawn file has him already, gone after the days that follow its end</summary>
+    [Fact]
+    public async Task ThePersonOfAPeriod_StandsInTheWorldOnlyThenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const uint seller = Newcomer.Captain, atHome = Newcomer.Guard;
+        var clock = new Clock { Now = new DateTimeOffset(2027, 10, 25, 12, 0, 0, TimeSpan.Zero) };
+        var configuration = new Dictionary<string, string?>
+        {
+            ["Game:Periods:Dates:halloween:Start"] = "2027-10-25 00:00",
+            ["Game:Periods:Dates:halloween:End"] = "2027-10-26 00:00",
+        };
+        foreach (var (i, person) in new[] { (0, seller), (1, atHome) })
+        {
+            configuration[$"Game:Periods:People:{i}:Period"] = "halloween";
+            configuration[$"Game:Periods:People:{i}:Person"] = $"{person}";
+            configuration[$"Game:Periods:People:{i}:Map"] = TestServer.MapName;
+            configuration[$"Game:Periods:People:{i}:X"] = "600";
+            configuration[$"Game:Periods:People:{i}:Y"] = "600";
+            configuration[$"Game:Periods:People:{i}:DaysAfter"] = "1";
+        }
+
+        await using var server = new TestServer
+        {
+            Configuration = configuration,
+            Npcs = [seller, atHome],
+            DataFiles = new Dictionary<string, string> { [$"maps/{TestServer.MapName}/regen.txt"] = $"m\t602\t601\t0\t0\t0\t1\t10s\t100\t1\t{atHome}\n" },
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
+        };
+        await server.InitializeAsync();
+
+        await server.WaitOnTheTickAsync(() => (Standing(seller), Standing(atHome)) == (1, 1), "a start inside the period places him", ct);
+        clock.Now = new DateTimeOffset(2027, 10, 26, 12, 0, 0, TimeSpan.Zero);
+        await Task.Delay(TimeSpan.FromSeconds(2.5), ct); // the periods look at the clock once a second
+        await server.OnTheTickAsync(() => (Standing(seller), Standing(atHome)).Should().Be((1, 1), "he stays a day after the end"));
+        clock.Now = new DateTimeOffset(2027, 10, 27, 12, 0, 0, TimeSpan.Zero);
+        await server.WaitOnTheTickAsync(() => Standing(seller) == 0, "he is taken away", ct);
+        await server.OnTheTickAsync(() => Standing(atHome).Should().Be(1, "the one of the spawn file is nobody's to take"));
+
+        int Standing(uint person) => server.World.GetMapByName(TestServer.MapName)!.Entities.OfType<MonsterEntity>().Count(m => m.Proto.Id == person);
     }
 
     [Fact]

@@ -41,6 +41,10 @@ and in which defeating monsters gives event items, and the chest event in which 
 - The window that lists what a monster drops does not list period drops.
 - Every player online reads a notice, in their language, when a period begins and when it ends. Who logs in during one is not told.
 
+**People of a period.** `Game:Periods:People` puts an NPC on a map for a period (a feast's seller): he is placed when it begins, or when a server starts inside
+it, and taken away at its end or `DaysAfter` days later, on every channel that runs the map. An NPC that a spawn file of the map already has at that spot is
+left alone. Our choice; no public source. A quest may name him as any NPC.
+
 ## 4. Why in the options and not in the drop files
 
 `common_drop_item.txt` has one line per level with four columns, one for each rank, in the format of the classic data: there is no place for a
