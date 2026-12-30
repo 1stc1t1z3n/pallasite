@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Pallasite.Game.Persistence.Migrations.Sqlite;
 
 /// <inheritdoc />
-public partial class _20261229234532_AddNameChange : Migration
+public partial class _20261230004402_AddNameChange : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -32,6 +32,7 @@ public partial class _20261229234532_AddNameChange : Migration
                 PlayerId = table.Column<uint>(type: "INTEGER", nullable: false),
                 AccountId = table.Column<Guid>(type: "TEXT", nullable: false),
                 OldName = table.Column<string>(type: "TEXT", maxLength: 24, nullable: false),
+                OldNameKey = table.Column<string>(type: "TEXT", maxLength: 24, nullable: false),
                 NewName = table.Column<string>(type: "TEXT", maxLength: 24, nullable: false),
                 At = table.Column<DateTime>(type: "TEXT", nullable: false),
                 ReservedUntil = table.Column<DateTime>(type: "TEXT", nullable: false)
@@ -47,6 +48,11 @@ public partial class _20261229234532_AddNameChange : Migration
             keyValue: 1u,
             columns: new[] { "MustChangeName", "NameChangedAt" },
             values: new object[] { false, null });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_PlayerNameChanges_OldNameKey",
+            table: "PlayerNameChanges",
+            column: "OldNameKey");
     }
 
     /// <inheritdoc />

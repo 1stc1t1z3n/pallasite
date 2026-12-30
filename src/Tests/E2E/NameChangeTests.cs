@@ -160,6 +160,59 @@ public sealed class NameChangeTests
         stale.Dispose();
     }
 
+    /// <summary>The staff marks him on another process, which cannot tell this one: the item is kept</summary>
+    [Fact]
+    public async Task AMarkOnlyTheDatabaseHas_KeepsTheItemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = Server();
+        await server.InitializeAsync();
+        var (ana, _) = await server.EnterGameAsync("nome10", "Marca", ct);
+        await using var _a = ana;
+        var player = (PlayerEntity)server.Player("Marca");
+        await server.GiveItemAsync(player, Tincture);
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IDbPlayerRepository>().MarkNameChangeAsync("Marca")).Should().BeTrue();
+        }
+
+        await UseAsync(server, ana, player, ct);
+        await SaysAsync(ana, Texts.NameChange.Waiting.Format(Language.Pt), ct);
+        await server.OnTheTickAsync(() => Tinctures(player).Should().Be(1));
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            (await db.Items.AsNoTracking().CountAsync(x => x.PlayerId == player.Player.Id && x.ItemId == Tincture, ct)).Should().Be(1);
+        }
+
+        // the session goes on
+        await UseAsync(server, ana, player, ct);
+        await SaysAsync(ana, Texts.NameChange.Waiting.Format(Language.Pt), ct);
+    }
+
+    /// <summary>Each attempt opens a transaction: a few a minute. More than twice the limit, so that the turn of a window does not matter</summary>
+    [Fact]
+    public async Task TooManyAttemptsAtANewName_AreRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = Server();
+        await server.InitializeAsync();
+        var (ana, _) = await server.EnterGameAsync("nome11", "Teimosa", ct);
+        await ana.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("nome11", ct);
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IDbPlayerRepository>().MarkNameChangeAsync("Teimosa")).Should().BeTrue();
+        }
+
+        await using var screen = await ScreenAsync(server, "nome11", ct);
+        var answers = new List<byte?>();
+        for (var i = 0; i < 11; i++) answers.Add(await RenameAsync(screen, "Admin", ct)); // a name that is taken
+
+        answers[0].Should().Be((byte)1);
+        answers.Should().Contain((byte)0);
+    }
+
     [Fact]
     public async Task FriendsAreGoneBothWays_AndTheGuildAndThePartnerReadTheNewNameAsync()
     {

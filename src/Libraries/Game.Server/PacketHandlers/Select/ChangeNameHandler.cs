@@ -6,6 +6,8 @@ using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
+using Pallasite.Caching;
+using Pallasite.Core.Networking;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
@@ -16,6 +18,10 @@ namespace Pallasite.Game.PacketHandlers.Select;
 [PacketPhase(EPhase.SELECT)]
 public class ChangeNameHandler : IGamePacketHandler<ChangeNameRequest>
 {
+    private const int AttemptsPerMinute = 5;
+
+    private readonly ICacheManager _cache;
+    private readonly TimeProvider _time;
     private readonly ILogger<ChangeNameHandler> _logger;
     private readonly IWorld _world;
     private readonly IPlayerManager _playerManager;
@@ -24,7 +30,7 @@ public class ChangeNameHandler : IGamePacketHandler<ChangeNameRequest>
     private readonly NameChangeOptions _options;
 
     public ChangeNameHandler(ILogger<ChangeNameHandler> logger, IWorld world, IPlayerManager playerManager,
-        IDbPlayerRepository players, IServiceProvider services, IOptions<GameOptions> options)
+        IDbPlayerRepository players, IServiceProvider services, IOptions<GameOptions> options, ICacheManager cache, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(options);
         _logger = logger;
@@ -32,6 +38,8 @@ public class ChangeNameHandler : IGamePacketHandler<ChangeNameRequest>
         _playerManager = playerManager;
         _players = players;
         _services = services;
+        _cache = cache;
+        _time = time;
         _options = options.Value.NameChange;
     }
 
@@ -47,6 +55,13 @@ public class ChangeNameHandler : IGamePacketHandler<ChangeNameRequest>
         var name = ctx.Packet.Name;
         var found = await _playerManager.GetPlayerAsync(accountId.Value, ctx.Packet.Index);
         if (found is not { MustChangeName: true } || !Names.IsValid(name, 2, PlayerConstants.PLAYER_NAME_MAX_LENGTH - 1))
+        {
+            Refuse(ctx.Connection, CreateCharacterHandler.REFUSED);
+            return;
+        }
+
+        // each attempt flushes the queue and opens a transaction: a few a minute, counted by character and across the processes
+        if (await CountWindow.CountAsync(_cache.Shared, $"name-change:{found.Id}", TimeSpan.FromMinutes(1), _time.GetUtcNow()) > AttemptsPerMinute)
         {
             Refuse(ctx.Connection, CreateCharacterHandler.REFUSED);
             return;
@@ -105,7 +120,7 @@ public class ChangeNameHandler : IGamePacketHandler<ChangeNameRequest>
 
                 if (renamed.GuildId is { } guild)
                 {
-                    foreach (var member in _world.GetGuildMembers(guild).ToList()) _ = member.RefreshGuildAsync();
+                    foreach (var member in _world.GetGuildMembers(guild).ToList()) GameEventManager.RunWithoutWaiting(member.RefreshGuildAsync(), _logger);
                 }
 
                 return Task.CompletedTask;

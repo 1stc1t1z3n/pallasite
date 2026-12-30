@@ -446,6 +446,60 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(0, await db.MarketListings.CountAsync(ct));
     }
 
+    /// <summary>
+    /// The mark of a new name and the table of the changes (S2-136) join a database with data and go away again. The unique index of
+    /// the names is SQL, not in the model: SQLite loses it if Down rebuilds the table
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task NameChange_UpAndDown_KeepsThePlayersAndTheNameIndexAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddNameChange", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 4321u), ct);
+
+        var sql = db.GetService<ISqlGenerationHelper>();
+        var type = db.Model.FindEntityType(typeof(Player))!;
+        var table = sql.DelimitIdentifier(type.GetTableName()!);
+        string Column(string property) => sql.DelimitIdentifier(type.FindProperty(property)!.GetColumnName());
+        // a second character, the columns of before the migration: a copy of the seeded one
+        var columns = type.GetProperties().Where(p => p.Name is not (nameof(Player.MustChangeName) or nameof(Player.NameChangedAt)))
+            .Select(p => p.Name).ToArray();
+        var values = columns.Select(c => c switch
+        {
+            nameof(Player.Id) => "2",
+            nameof(Player.Name) => "'Dois'",
+            nameof(Player.Slot) => "1",
+            _ => Column(c),
+        });
+        var insert = $"INSERT INTO {table} ({string.Join(", ", columns.Select(Column))}) SELECT {string.Join(", ", values)} FROM {table} WHERE {Column(nameof(Player.Id))} = 1";
+        await db.Database.ExecuteSqlRawAsync(insert, ct);
+        var twin = $"UPDATE {table} SET {Column(nameof(Player.Name))} = 'ADMIN' WHERE {Column(nameof(Player.Id))} = 2";
+
+        await migrator.MigrateAsync(null, ct);
+        db.PlayerNameChanges.Add(new PlayerNameChange
+        {
+            PlayerId = 1, AccountId = Guid.NewGuid(), OldName = "Antes", NewName = "Admin", At = DateTime.UtcNow, ReservedUntil = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync(ct);
+        Assert.Equal("antes", await db.PlayerNameChanges.Select(x => x.OldNameKey).SingleAsync(ct));
+        await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync(twin, ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+
+        await migrator.MigrateAsync(before, ct);
+        await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync(twin, ct)); // the name index is still there
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(4321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        Assert.False((await db.Players.AsNoTracking().SingleAsync(x => x.Id == 1, ct)).MustChangeName);
+        await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync(twin, ct));
+    }
+
     /// <summary>The table of names waiting to leave the staff logs joins a database with data and goes away again, and the rest is kept</summary>
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]

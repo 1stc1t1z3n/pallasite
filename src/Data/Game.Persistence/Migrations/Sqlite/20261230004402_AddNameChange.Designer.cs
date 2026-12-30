@@ -2,53 +2,48 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Pallasite.Game.Persistence;
 
 #nullable disable
 
-namespace Pallasite.Game.Persistence.Migrations.Mysql;
+namespace Pallasite.Game.Persistence.Migrations.Sqlite;
 
-[DbContext(typeof(MySqlGameDbContext))]
-[Migration("20261229234537_AddNameChange")]
-partial class _20261229234537_AddNameChange
+[DbContext(typeof(SqliteGameDbContext))]
+[Migration("20261230004402_AddNameChange")]
+partial class _20261230004402_AddNameChange
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.1")
-            .HasAnnotation("Relational:MaxIdentifierLength", 64);
-
-        MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.AccountStorage", b =>
             {
                 b.Property<Guid>("AccountId")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("FailedTries")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("LockedUntil")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("Pages")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("Paid")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("PasswordHash")
                     .HasMaxLength(200)
-                    .HasColumnType("varchar(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("UpdatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("AccountId");
 
@@ -59,79 +54,79 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("BodyPart")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<DateTime>("DeletedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("Dx")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Experience")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Gold")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("HairPart")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Health")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Ht")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Iq")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Level")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Mana")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(24)
-                    .HasColumnType("varchar(24)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("PlayTime")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("PlayerClass")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("PositionX")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("PositionY")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("SkillGroup")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("St")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Stamina")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.HasKey("Id");
 
@@ -142,10 +137,10 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<string>("Name")
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("Value")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Name");
 
@@ -154,46 +149,44 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.GmCommandLogEntry", b =>
             {
-                var id = b.Property<long>("Id")
+                b.Property<long>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Arguments")
                     .IsRequired()
                     .HasMaxLength(512)
-                    .HasColumnType("varchar(512)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Command")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Detail")
                     .HasMaxLength(255)
-                    .HasColumnType("varchar(255)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("OccurredAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("PlayerName")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<short>("Result")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Target")
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -206,77 +199,75 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.Guild", b =>
             {
-                var id = b.Property<uint>("Id")
+                b.Property<uint>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AltarStepLevel")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<uint>("Draws")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Experience")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Gold")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("LadderPoints")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Level")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Losses")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<ushort>("MaxMemberCount")
-                    .HasColumnType("smallint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(12)
-                    .HasColumnType("varchar(12)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("OwnerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("SkillAcceleration")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("SkillArmour")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("SkillBenediction")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("SkillBlood")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("SkillCasting")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("SkillWrath")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int?>("Spirit")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<uint>("Wins")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -290,32 +281,30 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildBuilding", b =>
             {
-                var id = b.Property<uint>("Id")
+                b.Property<uint>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Level")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Number")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Ore")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("PlotId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Turn")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("X")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Y")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -327,22 +316,22 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
             {
                 b.Property<uint>("PlotId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("BoughtAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("CountedDay")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("GuildId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("IdleDays")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("LastLoginAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("PlotId");
 
@@ -355,15 +344,15 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMark", b =>
             {
                 b.Property<uint>("GuildId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Number")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte[]>("Picture")
                     .IsRequired()
                     .HasMaxLength(768)
-                    .HasColumnType("varbinary(768)");
+                    .HasColumnType("BLOB");
 
                 b.HasKey("GuildId");
 
@@ -376,19 +365,19 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>
             {
                 b.Property<uint>("GuildId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("IsLeader")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("RankPosition")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("SpentExperience")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("GuildId", "PlayerId");
 
@@ -403,19 +392,19 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMoneyMove", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("Amount")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("At")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("GuildId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -426,27 +415,25 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildNews", b =>
             {
-                var id = b.Property<uint>("Id")
+                b.Property<uint>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<uint?>("GuildId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Message")
                     .IsRequired()
                     .HasMaxLength(50)
-                    .HasColumnType("varchar(50)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -460,18 +447,18 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildRank", b =>
             {
                 b.Property<uint>("GuildId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Position")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(8)
-                    .HasColumnType("varchar(8)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("Permissions")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("GuildId", "Position");
 
@@ -481,12 +468,12 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildSymbol", b =>
             {
                 b.Property<uint>("GuildId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte[]>("Image")
                     .IsRequired()
                     .HasMaxLength(32768)
-                    .HasColumnType("longblob");
+                    .HasColumnType("BLOB");
 
                 b.HasKey("GuildId");
 
@@ -495,59 +482,57 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
             {
-                var id = b.Property<uint>("Id")
+                b.Property<uint>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("DeclaredAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("DeclaredBy")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("EndedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("EndsAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("ExpiresAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("GuildAId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("GuildBId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("HostSeenAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("KillsA")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("KillsB")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("ScoreA")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("ScoreB")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("StartsAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("Status")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Type")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint?>("WinnerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -564,86 +549,86 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("AttrType0")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType1")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType2")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType3")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType4")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType5")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType6")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue0")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue1")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue2")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue3")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue4")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue5")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue6")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("Bound")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Count")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<uint>("ItemId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Position")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket0")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket1")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket2")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<byte>("Window")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -654,44 +639,42 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.ItemMovement", b =>
             {
-                var id = b.Property<long>("Id")
+                b.Property<long>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("At")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Count")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Events")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint?>("FromPlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("ItemId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("OperationId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint?>("PreviousVnum")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("Reason")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("RelatedItemId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint?>("ToPlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Vnum")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -710,69 +693,69 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("AuditHash")
                     .IsRequired()
                     .HasMaxLength(128)
-                    .HasColumnType("varchar(128)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("AuditSeq")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("AuthorId")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("AuthorName")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int?>("Channel")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("ContentHash")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Detail")
                     .HasMaxLength(300)
-                    .HasColumnType("varchar(300)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("ExpiresAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Owner")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Permission")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Reason")
                     .IsRequired()
                     .HasMaxLength(500)
-                    .HasColumnType("varchar(500)");
+                    .HasColumnType("TEXT");
 
                 b.Property<short>("State")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Type")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("UpdatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -789,26 +772,26 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("AccountId")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("Frozen")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("HeldAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("HeldBy")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("HeldReason")
                     .HasMaxLength(255)
-                    .HasColumnType("varchar(255)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("UpdatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("Yang")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("AccountId");
 
@@ -817,118 +800,116 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketListing", b =>
             {
-                var number = b.Property<uint>("Number")
+                b.Property<uint>("Number")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(number);
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("Announced")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType0")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType1")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType2")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType3")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType4")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType5")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType6")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue0")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue1")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue2")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue3")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue4")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue5")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue6")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("BoxReason")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Count")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("EndsAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("HeldBy")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("HeldUntil")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("HolderAccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("ItemId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("ListingFee")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("OwnerAccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("Price")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("SellerAccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("SellerName")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("SellerPlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket0")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket1")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket2")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("State")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("VisibleAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("Vnum")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Number");
 
@@ -946,35 +927,33 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketSale", b =>
             {
-                var id = b.Property<long>("Id")
+                b.Property<long>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("At")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("BuyerAccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("Count")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Fee")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Price")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("SellerAccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("Source")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Vnum")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -987,16 +966,16 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("EndsAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("Yang")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -1009,44 +988,42 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Marriage", b =>
             {
-                var id = b.Property<uint>("Id")
+                b.Property<uint>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("AskerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("CeremonyUntil")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("EngagedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("FightDay")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("FightDayUnits")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("FightUnits")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("HighPlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("LowPlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("MarriedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("PaidYang")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("State")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -1061,23 +1038,21 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarriageRefund", b =>
             {
-                var id = b.Property<uint>("Id")
+                b.Property<uint>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("FromDeletion")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("Ring")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Yang")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -1090,15 +1065,15 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(24)
-                    .HasColumnType("varchar(24)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -1109,15 +1084,15 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Command")
                     .IsRequired()
                     .HasMaxLength(255)
-                    .HasColumnType("varchar(255)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("GroupId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -1130,12 +1105,12 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(30)
-                    .HasColumnType("varchar(30)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -1155,10 +1130,10 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermUser", b =>
             {
                 b.Property<Guid>("GroupId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("GroupId", "PlayerId");
 
@@ -1176,165 +1151,163 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Player", b =>
             {
-                var id = b.Property<uint>("Id")
+                b.Property<uint>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Alignment")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("AvailableSkillPoints")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("AvailableStatusPoints")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("BlockMode")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("BodyPart")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<byte>("Dx")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Empire")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Experience")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("GivenStatusPoints")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Gold")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("GrandMasterNextReadTime")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("GuildDisbandedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint?>("GuildId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("GuildWithdrawnAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("HairPart")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Health")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("HorseHealth")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("HorseLevel")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("HorseName")
                     .HasMaxLength(24)
-                    .HasColumnType("varchar(24)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("HorseNameUntil")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("HorseOutMs")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("HorseOutSince")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("HorseStamina")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("HorseStaminaAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("HorseTestDay")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("Ht")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Iq")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Level")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Mana")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("MustChangeName")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(24)
-                    .HasColumnType("varchar(24)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("NameChangedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<ulong>("PlayTime")
-                    .HasColumnType("bigint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("PlayerClass")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("PositionX")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("PositionY")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("RandomHp")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("RandomSp")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("SashPart")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("SessionNumber")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Shape")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("SkillGroup")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Slot")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("St")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Stamina")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("StatResetCount")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.HasKey("Id");
 
@@ -1399,25 +1372,25 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerAffect", b =>
             {
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Type")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("ApplyOn")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Duration")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Flag")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("SpCost")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Value")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("PlayerId", "Type", "ApplyOn");
 
@@ -1427,10 +1400,10 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerFriend", b =>
             {
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("FriendId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("PlayerId", "FriendId");
 
@@ -1443,31 +1416,38 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("At")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("NewName")
                     .IsRequired()
                     .HasMaxLength(24)
-                    .HasColumnType("varchar(24)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("OldName")
                     .IsRequired()
                     .HasMaxLength(24)
-                    .HasColumnType("varchar(24)");
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("OldNameKey")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("ReservedUntil")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("OldNameKey");
 
                 b.ToTable("PlayerNameChanges");
             });
@@ -1475,16 +1455,16 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerQuest", b =>
             {
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("QuestId")
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("State")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("PlayerId", "QuestId");
 
@@ -1494,18 +1474,18 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerQuestFlag", b =>
             {
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("QuestId")
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Value")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("PlayerId", "QuestId", "Name");
 
@@ -1515,16 +1495,16 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerQuickSlot", b =>
             {
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Slot")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Type")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Value")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("PlayerId", "Slot");
 
@@ -1535,17 +1515,17 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<string>("Feature")
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("List")
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Value")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Feature", "List", "PlayerId");
 
@@ -1559,36 +1539,34 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScoreEntry", b =>
             {
-                var id = b.Property<long>("Id")
+                b.Property<long>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("At")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Feature")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("List")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("OtherId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Outcome")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Points")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -1602,16 +1580,16 @@ partial class _20261229234537_AddNameChange
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerShopPrice", b =>
             {
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("ItemId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Place")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Price")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("PlayerId", "ItemId");
 
@@ -1622,38 +1600,38 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<uint>("GrandMasterReads")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Level")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("MasterType")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("NextReadTime")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("ReadsRequired")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("SkillId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.HasKey("Id");
 
@@ -1664,76 +1642,76 @@ partial class _20261229234537_AddNameChange
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<byte>("AttrType0")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType1")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType2")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType3")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType4")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType5")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType6")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue0")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue1")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue2")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue3")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue4")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue5")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("AttrValue6")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<byte>("Count")
-                    .HasColumnType("tinyint unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("ItemId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<uint>("Position")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket0")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket1")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Socket2")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -1745,32 +1723,30 @@ partial class _20261229234537_AddNameChange
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.YangMovement", b =>
             {
-                var id = b.Property<long>("Id")
+                b.Property<long>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("At")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("BalanceAfter")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Delta")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Events")
-                    .HasColumnType("int");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("OperationId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<uint>("PlayerId")
-                    .HasColumnType("int unsigned");
+                    .HasColumnType("INTEGER");
 
                 b.Property<short>("Reason")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 

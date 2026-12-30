@@ -105,7 +105,21 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return;
         }
 
-        await player.UseOneAsync(item, effect: () => data.MustChangeName = true, undo: () => data.MustChangeName = false);
+        try
+        {
+            await player.UseOneAsync(item, effect: () =>
+            {
+                data.MustChangeName = true;
+                player.ExpectNoNameMark();
+            }, undo: () => data.MustChangeName = false);
+        }
+        catch (StorageConflictException e) when (e.NameMark)
+        {
+            data.MustChangeName = true; // the database has the mark: the staff's, from another process
+            player.SendText(Texts.NameChange.Waiting); // kept
+            return;
+        }
+
         player.SendText(Texts.NameChange.Marked);
     }
 

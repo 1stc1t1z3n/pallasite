@@ -65,6 +65,14 @@ public sealed partial class WriteBehindQueue
         Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
             WriterOf(playerId, session), new MarketHold(number, holder))));
 
+    /// <summary>
+    /// The unit is refused whole, with a <see cref="StorageConflictException"/>, if the character is marked for a new name in the database
+    /// already (the staff can mark it from another process); else this marks it
+    /// </summary>
+    public void ExpectNoNameMark(uint playerId, PlayerSession? session) =>
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
+            WriterOf(playerId, session), NameMark: true)));
+
     /// <summary>Adds yang to the box of an account (never written whole: two processes add to the same number)</summary>
     public void AddMarketBalance(uint playerId, Guid accountId, long yang, PlayerSession? session)
     {

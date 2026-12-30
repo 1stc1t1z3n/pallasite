@@ -839,6 +839,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal Task UseOneAsync(ItemInstance used, AffectData[]? affects = null, Action? effect = null,
         Action? undo = null) => UseAsync([(used, 1)], affects, effect, undo);
 
+    /// <summary>In a unit: it is written only if this marks the character for a new name (<see cref="WriteBehindQueue.ExpectNoNameMark"/>)</summary>
+    internal void ExpectNoNameMark() => _writeBehind?.ExpectNoNameMark(Player.Id, _session);
+
     private bool HasTrailOfItsOwn(ItemInstance item) =>
         item.Sockets.Any(s => s != 0) || item.Attributes.Any(a => a.Type != 0) ||
         (EItemType?)_itemManager.GetItem(item.ItemId)?.Type is EItemType.METIN or EItemType.SKILLBOOK or EItemType.SKILLFORGET or EItemType.POLYMORPH

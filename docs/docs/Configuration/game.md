@@ -308,12 +308,12 @@ Section: `Game:Chat`
 
 A character is marked to get a new name by the item below (used from the bag) or by a staff command. A marked character cannot
 enter the game: the client asks the new name at the character screen (packet 106, answered by 107, or by the failure of a
-create). The change ends every friendship of the character; guild and marriage stay.
+create), at most 5 attempts a minute. The change ends every friendship of the character; guild and marriage stay.
 
 |Key|Type|Default|Meaning|
 |---|---|---|---|
 |`Game:NameChange:Item`|`uint`|`71055`|The item that marks its user; `0` = none|
-|`Game:NameChange:Days`|`int`|`15`|Days between two changes with the item, and for which the old name stays reserved|
+|`Game:NameChange:Days`|`int`|`15`|Days between two changes with the item, and for which the old name stays reserved; 0 to 3650, checked at the start|
 
 ### Friends
 

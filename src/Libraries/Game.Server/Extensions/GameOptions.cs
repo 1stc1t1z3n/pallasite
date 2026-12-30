@@ -938,6 +938,8 @@ public class AggroOptions
 
 public class NameChangeOptions
 {
+    public const int MaxDays = 3650;
+
     /// <summary>The item that marks a character for a new name. 0: none</summary>
     public uint Item { get; set; } = 71055;
 

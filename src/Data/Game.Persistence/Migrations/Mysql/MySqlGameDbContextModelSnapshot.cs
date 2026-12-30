@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229234537_AddNameChange";
+    public override string LastMigrationId => "20261230004406_AddNameChange";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1463,6 +1463,11 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(24)
                     .HasColumnType("varchar(24)");
 
+                b.Property<string>("OldNameKey")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("varchar(24)");
+
                 b.Property<uint>("PlayerId")
                     .HasColumnType("int unsigned");
 
@@ -1470,6 +1475,8 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("datetime(6)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("OldNameKey");
 
                 b.ToTable("PlayerNameChanges");
             });

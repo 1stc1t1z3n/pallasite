@@ -22,6 +22,8 @@ public sealed partial class WriteBehindQueue
     private readonly List<Op> _conflicts = new();
     private readonly HashSet<Op> _marketConflicts = new();
     private bool _conflictWasMarket;
+    private readonly HashSet<Op> _nameConflicts = new();
+    private bool _conflictWasNameMark;
     private readonly List<Op> _kept = new();
     private readonly List<StorageExpectOp> _expects = new();
     private readonly Dictionary<Guid, PriorItem> _priorStorage = new();
@@ -70,6 +72,7 @@ public sealed partial class WriteBehindQueue
     {
         _conflicts.Clear();
         _marketConflicts.Clear();
+        _nameConflicts.Clear();
         if (!_changes.HasExpectations) return false;
 
         _claimedStorage.Clear();
@@ -87,6 +90,7 @@ public sealed partial class WriteBehindQueue
             {
                 _conflicts.Add(op);
                 if (_conflictWasMarket) _marketConflicts.Add(op);
+                if (_conflictWasNameMark) _nameConflicts.Add(op);
             }
         }
 
@@ -105,10 +109,19 @@ public sealed partial class WriteBehindQueue
     private async Task<bool> HoldsAsync(GameDbContext db, List<StorageExpectOp> expects, CancellationToken token)
     {
         _conflictWasMarket = false;
+        _conflictWasNameMark = false;
         foreach (var e in expects)
         {
             if (e.Hold is { } hold && !await MarketHoldsAsync(db, hold, token)) return MarketRefused();
             if (e.Take is { } take && !await MarketTakeHoldsAsync(db, take, token)) return MarketRefused();
+
+            // the mark is the update, as the donation: its unit has no other expectation
+            if (e.NameMark && await db.Players.Where(x => x.Id == e.PlayerId && !x.MustChangeName)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.MustChangeName, true), token) != 1)
+            {
+                _conflictWasNameMark = true;
+                return false;
+            }
 
             if (e.Fill is { } fill && !await SpiritFillHoldsAsync(db, fill, token)) return false;
             if (e.Pair is { } pair && !await PairHoldsAsync(db, pair, token)) return false;
@@ -289,11 +302,12 @@ public sealed partial class WriteBehindQueue
         foreach (var op in _conflicts)
         {
             _logger.LogWarning("Write-behind refused a storage unit: the rows were not as they were read");
-            op.Done?.TrySetException(new StorageConflictException { Market = _marketConflicts.Contains(op) });
+            op.Done?.TrySetException(new StorageConflictException { Market = _marketConflicts.Contains(op), NameMark = _nameConflicts.Contains(op) });
         }
 
         _conflicts.Clear();
         _marketConflicts.Clear();
+        _nameConflicts.Clear();
     }
 
     /// <summary>The storage rows a batch changes, as they are now: the movement log's start for them</summary>

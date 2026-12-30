@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 [DbContext(typeof(PostgresqlGameDbContext))]
-[Migration("20261229234544_AddNameChange")]
-partial class _20261229234544_AddNameChange
+[Migration("20261230004413_AddNameChange")]
+partial class _20261230004413_AddNameChange
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1464,6 +1464,11 @@ partial class _20261229234544_AddNameChange
                     .HasMaxLength(24)
                     .HasColumnType("character varying(24)");
 
+                b.Property<string>("OldNameKey")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
                 b.Property<long>("PlayerId")
                     .HasColumnType("bigint");
 
@@ -1471,6 +1476,8 @@ partial class _20261229234544_AddNameChange
                     .HasColumnType("timestamp with time zone");
 
                 b.HasKey("Id");
+
+                b.HasIndex("OldNameKey");
 
                 b.ToTable("PlayerNameChanges");
             });

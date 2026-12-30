@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Data.Common;
+using Microsoft.EntityFrameworkCore;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
@@ -39,7 +40,7 @@ public class DbPlayerRepository : IDbPlayerRepository
 #pragma warning disable CA1862 // EF translates ToLower to LOWER(); a StringComparison has no SQL translation
         if (await _db.Players.AnyAsync(x => x.Name.ToLower() == lower)) return true;
         var now = DateTime.UtcNow;
-        return await _db.PlayerNameChanges.AnyAsync(x => x.OldName.ToLower() == lower && x.ReservedUntil > now);
+        return await _db.PlayerNameChanges.AnyAsync(x => x.OldNameKey == lower && x.ReservedUntil > now);
 #pragma warning restore CA1862
     }
 
@@ -59,39 +60,50 @@ public class DbPlayerRepository : IDbPlayerRepository
         ArgumentNullException.ThrowIfNull(newName);
         await _writeBehind.FlushAsync(); // what an earlier session still had queued is written first
         await using var tx = await _db.Database.BeginTransactionAsync();
-        var entity = await _db.Players.AsTracking().SingleOrDefaultAsync(x => x.Id == playerId && x.MustChangeName);
-        if (entity is null) return null;
-        if (await IsNameInUseAsync(newName)) throw new NameInUseException($"The name {newName} is in use");
-
-        var now = DateTime.UtcNow;
-        var renamed = new RenamedPlayer(entity.Name, entity.GuildId);
-        entity.Name = newName;
-        entity.MustChangeName = false;
-        entity.NameChangedAt = now;
-        entity.UpdatedAt = now;
-        entity.SessionNumber++; // a save of an older session that is still on its way is refused
-        _db.PlayerNameChanges.Add(new PlayerNameChange
-        {
-            PlayerId = playerId, AccountId = entity.AccountId, OldName = renamed.OldName, NewName = newName,
-            At = now, ReservedUntil = now + reservedFor
-        });
         try
         {
-            await _db.SaveChangesAsync();
-        }
-        catch (DbUpdateException e) when (UniqueNames.Violates(e, UniqueNames.PLAYER_INDEX))
-        {
-            _db.ChangeTracker.Clear();
-            throw new NameInUseException($"The name {newName} is in use", e);
-        }
+            var found = await _db.Players.AsNoTracking().Where(x => x.Id == playerId && x.MustChangeName)
+                .Select(x => new { x.Name, x.GuildId, x.AccountId }).SingleOrDefaultAsync();
+            if (found is null) return null;
+            if (await IsNameInUseAsync(newName)) throw new NameInUseException($"The name {newName} is in use");
 
-        // friends are kept by name on the client, so the list goes, both ways
-        await _db.Set<PlayerFriend>().Where(x => x.PlayerId == playerId || x.FriendId == playerId).ExecuteDeleteAsync();
-        await _db.MarketListings.Where(x => x.SellerPlayerId == playerId)
-            .ExecuteUpdateAsync(x => x.SetProperty(l => l.SellerName, newName));
-        await tx.CommitAsync();
-        _db.ChangeTracker.Clear();
-        return renamed;
+            var now = DateTime.UtcNow;
+            int claimed;
+            try
+            {
+                // the mark is claimed in the write: of two processes that both read it, one writes. The session number goes up so that
+                // a save of an older session that is still on its way is refused
+                claimed = await _db.Players.Where(x => x.Id == playerId && x.MustChangeName).ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.Name, newName)
+                    .SetProperty(x => x.MustChangeName, false)
+                    .SetProperty(x => x.NameChangedAt, now)
+                    .SetProperty(x => x.UpdatedAt, now)
+                    .SetProperty(x => x.SessionNumber, x => x.SessionNumber + 1));
+            }
+            catch (DbException e) when (e.Message.Contains(UniqueNames.PLAYER_INDEX, StringComparison.Ordinal))
+            {
+                throw new NameInUseException($"The name {newName} is in use", e);
+            }
+
+            if (claimed == 0) return null;
+            _db.PlayerNameChanges.Add(new PlayerNameChange
+            {
+                PlayerId = playerId, AccountId = found.AccountId, OldName = found.Name, NewName = newName,
+                At = now, ReservedUntil = now + reservedFor
+            });
+            await _db.SaveChangesAsync();
+
+            // friends are kept by name on the client, so the list goes, both ways
+            await _db.Set<PlayerFriend>().Where(x => x.PlayerId == playerId || x.FriendId == playerId).ExecuteDeleteAsync();
+            await _db.MarketListings.Where(x => x.SellerPlayerId == playerId)
+                .ExecuteUpdateAsync(x => x.SetProperty(l => l.SellerName, newName));
+            await tx.CommitAsync();
+            return new RenamedPlayer(found.Name, found.GuildId);
+        }
+        finally
+        {
+            _db.ChangeTracker.Clear(); // the context lives as long as the packet's scope: nothing of a refused name stays in it
+        }
     }
 
     public Task CreateAsync(PlayerData player) => CreateAsync(player, []);
