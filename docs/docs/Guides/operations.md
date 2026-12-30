@@ -187,6 +187,11 @@ goto run
 
 A restart policy does not see a server that hangs without ending. Watch its log and its metrics.
 
+## A character that is not loaded
+
+A character whose stored look does not exist (column `PlayerClass` of the table `Players`) is left out of the account's list, with the log line
+`Character N is not loaded`. The player cannot use it or delete it, and its slot stays taken. Only staff can put it right, in the database.
+
 ## Backup and restore
 
 The server makes no backups. Keep:
