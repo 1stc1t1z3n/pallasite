@@ -11,8 +11,11 @@ using Pallasite.API;
 using Pallasite.API.Extensions;
 using Pallasite.Core.Utils;
 using Pallasite.Game;
+using Pallasite.Game.Content;
+using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest.Files;
 using Pallasite.Game.Services;
 using Pallasite.Game.Shops;
 
@@ -81,13 +84,16 @@ public static class Program
                 await output.WriteLineAsync($"{file}: {rows.Count}");
             }
 
+            var zero = files.Single(f => f.File == "drops").Rows.Cast<DropRow>().Count(r => r.Chance == 0);
+            if (zero > 0) await output.WriteLineAsync($"{zero} drops have a chance of 0 on a plain kill: they stay in, the server still draws them with a drop bonus or on a lucky kill");
+
             await output.WriteLineAsync(includeUnobtainable
                 ? "It has what no player can get: do not publish it"
                 : $"Left out, no player can get them by the data: {leftOutItems} items and {leftOutSkills} skills");
             foreach (var map in unnumbered) await error.WriteLineAsync($"Left out, without a number in maps/index: {map}");
             await File.WriteAllTextAsync(last, JsonSerializer.Serialize(new
             {
-                WikiExport.Format, ServerVersion = typeof(ItemManager).Assembly.GetName().Version?.ToString(), AtUtc = DateTime.UtcNow, IncludesUnobtainable = includeUnobtainable,
+                WikiExport.Format, ServerVersion = typeof(ItemManager).Assembly.GetName().Version?.ToString(), AtUtc = DateTime.UtcNow, IncludesUnobtainable = includeUnobtainable, ZeroChanceDrops = zero,
                 Files = files.ToDictionary(f => f.File, f => f.Rows.Count)
             }, Json) + "\n");
             return 0;
@@ -174,6 +180,12 @@ public static class Program
             }
         }
 
+        var game = provider.GetRequiredService<IOptions<GameOptions>>().Value;
+        var dungeons = await DungeonsAsync(files, game);
+        var faults = new ContentReport();
+        var quests = await QuestCheck.RunningAsync(Path.Combine(server, "data"), game, faults);
+        foreach (var fault in faults.Faults.Where(f => f.Severity == ContentFault.Error)) await error.WriteLineAsync($"Warning: quests/{fault.File} {fault.Pointer}: {fault.Message}");
+
         var groups = provider.GetRequiredService<ISpawnGroupProvider>();
         return (new WikiSource(
                 provider.GetRequiredService<IItemManager>(), ((ItemManager)provider.GetRequiredService<IItemManager>()).Items,
@@ -183,8 +195,19 @@ public static class Program
                 // of a repeated number the last one counts, as in World
                 (await groups.GetSpawnGroupsAsync()).GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.Last()),
                 (await groups.GetSpawnGroupCollectionsAsync()).GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.Last()),
-                provider.GetRequiredService<IOptions<GameOptions>>().Value),
+                game, dungeons, quests),
             [.. hosted.Where(m => !numbers.ContainsKey(m))]);
+    }
+
+    /// <summary>The dungeons that are on, read and checked as the server's start does</summary>
+    private static async Task<IReadOnlyList<DungeonFile>> DungeonsAsync(PhysicalFileProvider files, GameOptions game)
+    {
+        var report = new ContentReport();
+        var limits = game.Dungeons.Limits;
+        (limits.MaxMonsters, limits.MaxOfCopies) = (game.Dungeons.MaxMonstersAtOnce, game.Dungeons.MaxMonstersOfCopies);
+        var good = DungeonCheck.Run(await DungeonManager.ReadFilesAsync(files, report, CancellationToken.None), limits, report);
+        if (report.ExitCode != 0) throw new FatalLoadException(DungeonCheck.Describe(report));
+        return [.. good.Select(g => g.File).Where(f => f.Enabled)];
     }
 
     /// <summary><c>maps/index</c>, one "number folder" per line: the server knows its maps by folder, and the wiki by number.</summary>

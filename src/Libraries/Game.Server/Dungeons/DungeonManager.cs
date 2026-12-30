@@ -186,10 +186,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         _onlyCopied = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => d.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
-    public async Task LoadAsync(CancellationToken token = default)
+    /// <summary>The bytes of every <c>dungeons/*.json</c>, read as the start reads them (also by the wiki export); every fault goes to <paramref name="report"/></summary>
+    internal static async Task<List<(string, byte[])>> ReadFilesAsync(IFileProvider files, ContentReport report, CancellationToken token)
     {
-        ListenToOthers();
-        var report = new ContentReport();
         var raw = new List<(string, byte[])>();
         var folder = files.GetDirectoryContents("dungeons");
         if (folder.Exists)
@@ -226,6 +225,15 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                 }
             }
         }
+
+        return raw;
+    }
+
+    public async Task LoadAsync(CancellationToken token = default)
+    {
+        ListenToOthers();
+        var report = new ContentReport();
+        var raw = await ReadFilesAsync(files, report, token);
 
         options.Value.Dungeons.Limits.MaxMonsters = options.Value.Dungeons.MaxMonstersAtOnce;
         options.Value.Dungeons.Limits.MaxOfCopies = options.Value.Dungeons.MaxMonstersOfCopies;

@@ -62,11 +62,9 @@ public static class QuestCheck
         var (monsters, items, ordinary, made, alchemist, chests) = data is null ? (null, null, null, null, null, null) : await LoadDataAsync(data, early, token);
         if (await Scripts.ScriptTools.RunAsync(args, output, new GameMarkNames(items, monsters), token) is { } done) return done;
         var (options, periods, dungeons) = OptionsOf(config, early);
-        if (periods is not null && ordinary is not null) ordinary = ordinary.Union(periods.Drops.Select(d => d.Item)).ToHashSet();
         var maps = data is null ? null : await MapsAsync(data, token);
         var realm = data is null ? null : await RealmFilesAsync(data, shipped ?? Path.Combine(data, "quests", "shipped"), dungeons, early, token);
-        // the second sources of an item that begins a quest: what of them the files name
-        HashSet<uint> elsewhere = [.. chests ?? new HashSet<uint>(), .. realm?.Prizes ?? [], .. periods?.Drops.Select(d => d.Item) ?? []];
+        (ordinary, var elsewhere) = Sources(ordinary, chests, realm, periods);
         var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
         return ContentCommand.Run(args, Option, ".json", MaxBytes, (files, report) =>
@@ -189,6 +187,13 @@ public static class QuestCheck
         return new(sold, shopNpcs, prizes, guards, teleporters, shipped, shippedTexts);
     }
 
+    /// <returns>The ordinary items with the drops of the periods, and the second sources of an item that begins a quest: what of them the files name</returns>
+    private static (IReadOnlySet<uint>? Ordinary, HashSet<uint> Elsewhere) Sources(IReadOnlySet<uint>? ordinary, IReadOnlySet<uint>? chests, RealmFiles? realm, Periods.PeriodsOptions? periods)
+    {
+        uint[] ofPeriods = [.. periods?.Drops.Select(d => d.Item) ?? []];
+        return (ordinary?.Union(ofPeriods).ToHashSet(), [.. chests ?? new HashSet<uint>(), .. realm?.Prizes ?? [], .. ofPeriods]);
+    }
+
     /// <summary>Faults that only say that a shipped file was not written for this realm's tables: the start leaves that quest out and goes on</summary>
     internal static bool NotForThisRealm(IEnumerable<ContentFault> errors) => errors.All(f => f.Code is "unknown_npc" or QuestDefinitionChecks.OrdinaryItemCode or QuestDefinitionChecks.UnknownPlaceCode or QuestDefinitionChecks.PrizeWorthCode or ContentCodes.UnknownMonster or ContentCodes.UnknownItem);
 
@@ -232,7 +237,8 @@ public static class QuestCheck
         }
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null, IReadOnlySet<uint>? elsewhere = null, RealmFiles? realm = null)
+    /// <returns>The quests that a start would run: the folder's and the shipped ones, without those it leaves out</returns>
+    internal static IReadOnlyList<QuestDefinition> Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null, IReadOnlySet<uint>? elsewhere = null, RealmFiles? realm = null)
     {
         // said first: a long list of warnings is cut at its end
         if (realm is not null)
@@ -279,6 +285,26 @@ public static class QuestCheck
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
         DataNames(definitions, new GameMarkNames(items, monsters), report);
+        return running;
+    }
+
+    /// <summary>
+    /// The quests that run with a server's data folder and its options, loaded and checked as <see cref="Option"/> does (the wiki export reads them here).
+    /// A file with a fault is not among them or is one a start would refuse; the faults go to <paramref name="report"/>
+    /// </summary>
+    internal static async Task<IReadOnlyList<QuestDefinition>> RunningAsync(string data, GameOptions game, ContentReport report, CancellationToken token = default)
+    {
+        var folder = Path.Combine(data, "quests");
+        var shipped = Path.Combine(folder, "shipped");
+        if (!Directory.Exists(folder)) return [];
+        var (monsters, items, ordinary, made, alchemist, chests) = await LoadDataAsync(data, report, token);
+        var realm = await RealmFilesAsync(data, shipped, game.Dungeons, report, token);
+        var files = new List<(string Name, byte[] Bytes)>();
+        foreach (var path in ContentFiles.List(folder, Scripts.ScriptCompiler.Suffix, report).Concat(ContentFiles.List(folder, ".json", report)))
+            if (ContentFiles.Read(folder, path, Scripts.ScriptCompiler.MaxBytes, report) is { } bytes) files.Add((Path.GetFileName(path), bytes));
+        (ordinary, var elsewhere) = Sources(ordinary, chests, realm, game.Periods);
+        var running = Check(files, monsters, items, game.Quests.Limits, report, null, ordinary, null, game.Quests.Places, alchemist, game.Periods, made, elsewhere, realm);
+        return [.. running.Where(d => !game.Quests.Off.Contains(d.Id))];
     }
 
     /// <summary>The data has one name for every language: says which one an English text shows. Last and few, so that these notes do not take the list from the other warnings</summary>
