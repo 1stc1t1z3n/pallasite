@@ -7,7 +7,7 @@ Computed by [horse_numbers.py](horse_numbers.py) on a server's own data; no tabl
 **In short**
 1. **Attack: keep the classic rule.** A level 30 horse doubles the attack *grade*, not the damage: with the skills one gives up, a rider does about 1.3 to 1.65 times the damage of the same character on foot.
 2. **The speed matters more to the pace than the attack:** riding between packs is worth 18 to 29 % more experience an hour, fighting in the saddle 42 to 61 %. The approved hours to 99 did not count it (section 6).
-3. **The three Monkey Dungeons are closed today,** so there is no medal, and piece 8 (the first horse) needs one. The first cave has to open before it.
+3. **The three Monkey Dungeons are closed today,** so there is no medal, and piece 8 (the first horse) needs one. The first Monkey Dungeon has to open before it.
 
 ## 1. Life and stamina
 
@@ -75,20 +75,20 @@ Make it a setting (`Game:Horse:AttackDivisor`, 30). At "none" nobody would fight
 
 ## 3. Medals and herbs
 
-| Rank of the monkey | Pawn | Strong pawn | Knight | Strong knight | Boss of the cave |
+| Rank of the monkey | Pawn | Strong pawn | Knight | Strong knight | Boss of the dungeon |
 |---|---:|---:|---:|---:|---:|
 | Medal 50050 | 1/900 | 1/700 | 1/500 | 1/300 | always |
-| Herb of that cave's horse | — | — | — | — | 1/2 |
+| Herb of that dungeon's horse | — | — | — | — | 1/2 |
 
-| Cave of level | A medal in | An hour, casual / dedicated | Ten levels above it (dedicated) | Fifteen above |
+| Dungeon of level | A medal in | An hour, casual / dedicated | Ten levels above it (dedicated) | Fifteen above |
 |---|---:|---:|---:|---:|
 | 22–29 (pink herb) | 560 kills | 1.1 / 1.7 | 0.9 | 0.2 |
 | 35–41 (green herb) | 449 | 1.2 / 1.8 | 1.2 | 0.5 |
 | 45–54 (blue herb) | 451 | 1.0 / 1.6 | 0.8 | 0.15 |
 
-- **One hour of cave is one medal**, and one test a day spends one. The 30 medals are 18 to 30 hours.
-- Each boss comes back every 30 minutes: 48 medals a day for the whole realm in each cave, a reason to meet there.
-- The level difference applies, as to every drop: past 65 the caves give almost none. Medals can be traded, so who is late buys them, and the caves keep feeding low levels.
+- **One hour in a dungeon is one medal**, and one test a day spends one. The 30 medals are 18 to 30 hours.
+- Each boss comes back every 30 minutes: 48 medals a day for the whole realm in each dungeon, a reason to meet there.
+- The level difference applies, as to every drop: past 65 the Monkey Dungeons give almost none. Medals can be traded, so who is late buys them, and the dungeons keep feeding low levels.
 
 ## 4. Prices
 

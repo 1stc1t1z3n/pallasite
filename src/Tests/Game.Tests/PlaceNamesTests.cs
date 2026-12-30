@@ -37,6 +37,17 @@ public class PlaceNamesTests
     [InlineData("metin2_map_n_flame_01", "Terra do Fogo", "Doyyumhwan")]
     [InlineData("metin2_map_trent", "Floresta Fantasma", "Lungsam")]
     [InlineData("metin2_map_deviltower1", "Torre Demoníaca", "Demon Tower")]
+    [InlineData("metin2_map_monkey_dungeon_12", "Caverna dos Macacos", "Monkey Dungeon")]
+    [InlineData("metin2_map_monkey_dungeon_13", "Caverna dos Macacos", "Monkey Dungeon")]
+    [InlineData("metin2_map_WL_01", "Planície Seca", "Snakefield")]
+    [InlineData("metin2_map_nusluck01", "Terra dos Gigantes", "Land of Giants")]
+    [InlineData("Metin2_map_CapeDragonHead", "Cabo Fogo de Dragão", "Cape Dragon Fire")]
+    [InlineData("metin2_map_BayBlackSand", "Baía de Nephrite", "Nephrite Bay")]
+    [InlineData("metin2_map_Mt_Thunder", "Montanhas do Trovão", "Thunder Mountains")]
+    [InlineData("metin2_map_dawnmistwood", "Falésia de Gautama", "Gautama Cliff")]
+    [InlineData("metin2_map_guild_01", "Jungrang", "Jungrang")]
+    [InlineData("metin2_map_guild_02", "Waryong", "Waryong")]
+    [InlineData("metin2_map_guild_03", "Imha", "Imha")]
     public void APlace_HasItsOneName(string map, string pt, string en) =>
         (Texts.Places.Of(map).Format(Language.Pt), Texts.Places.Of(map).Format(Language.En)).Should().Be((pt, en));
 

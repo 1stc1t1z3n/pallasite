@@ -53,7 +53,7 @@ The items proposed to the `producer` are in section 6 (BAL-01 to BAL-12).
 | Scale | What the player does | What they gain | What brings them back |
 |---|---|---|---|
 | **1 h session** | Hunts on a map of their band (groups of 4 to 6 mobs with area skills), breaks metins, sells junk to the NPC, buys potions, raises skills with books | XP (1 to 10 million per hour between 30 and 90 in the dedicated model), 10,000 to 250,000 yang per hour, spirit stones, materials | The next level, the next +4 stone, a rare drop, the guild group |
-| **Day** | 2 to 4 sessions: hunting, a dungeon (Demon Tower, caves), biologist, refining a piece, private shops, a duel or guild war | +7/+9 equipment, switched bonuses (enchanting), a skill grade (M → G), yang from sales | Timers (biologist, dungeons), events (OX, happy hour), the guild |
+| **Day** | 2 to 4 sessions: hunting, a dungeon (Demon Tower, Monkey Dungeons), biologist, refining a piece, private shops, a duel or guild war | +7/+9 equipment, switched bonuses (enchanting), a skill grade (M → G), yang from sales | Timers (biologist, dungeons), events (OX, happy hour), the guild |
 | **Weeks** | From 75 to 90: Grotto of Exile; 90+: Cape Dragon Fire and bay; sash, Dragon stones, kingdom war | Grade 4 sash, Dragon stones, titles, ranking | The 99, PvP (guild wars, arena), the economy of offline shops |
 
 ### 1.2 On our server today (`main`, 20 Dec 2026)
@@ -167,10 +167,10 @@ about 1.3 %). Commented lines do not count. At levels 1 and 2 no map passes the 
 model uses the map with the lowest level average.
 
 **Maps the model chooses:** b1/a1 (mobs of level ~12) up to ~25; a3 at 30; Seungryong valley at
-40; Spider Dungeon 1 at 50; Spider Dungeon 2 (mobs of level ~64) from 60 to 77; Exile
-caves 1 (~85) from 78 to 84 and caves 2 (~90) from 85 to 104; mist forest and Thunder Mountain from
+40; Spider Dungeon 1 at 50; Spider Dungeon 2 (mobs of level ~64) from 60 to 77;
+Grotto of Exile 1 (~85) from 78 to 84 and Grotto of Exile 2 (~90) from 85 to 104; mist forest and Thunder Mountain from
 105. **There is a content hole between 70 and 78:** spider 2 is below the player and
-caves 1 are still 8 or more levels above. The 71–80 band takes 456 h, against 110 h at 61–70. It is
+Grotto of Exile 1 is still 8 or more levels above. The 71–80 band takes 456 h, against 110 h at 61–70. It is
 the right place for a new dungeon or map of level ~75 (to be passed to the `quest-designer` and the
 `game-designer`). From 99 up, the mobs are below the player and the percentage drops with each
 level (92 % at 105, 50 % at 110, 1 % from 115 on).
@@ -184,7 +184,7 @@ these targets for the dedicated player (~4 h per day):
 | Milestone | Target | Original ×1 (model) | With the decided rate (section 5.1) |
 |---|---:|---:|---:|
 | 30 (end of the tutorial and the first quests) | 5–10 h | 18 h | ~7 h |
-| 75 (medium PvP, caves) | 150–200 h (~6 weeks) | 374 h | ~163 h |
+| 75 (medium PvP, dungeons) | 150–200 h (~6 weeks) | 374 h | ~163 h |
 | 90 (end of most of the content) | 450–550 h (~4 months) | 1,162 h | ~557 h |
 | 99 (top, **maximum level decided**) | 1,200–1,300 h (~10 months) | 2,646 h | ~1,299 h |
 

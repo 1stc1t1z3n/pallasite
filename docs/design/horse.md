@@ -77,7 +77,7 @@ CG: `ChatIncoming` 0x03 (`/user_horse_ride`, `/user_horse_back`, `/user_horse_fe
 | 6 | The called horse: seal, chance, follower, send away | M | 2c | fixed dice at 10 %: refused, then comes, SP gone both times; follows; gone at logout, map change and death |
 | 7 | Hunger, food, death, revival | S | 6 | false clock: hungry, dead, not called; the wrong food is refused; the right herb revives once |
 | 8 | First horse at 25 | M | 6, QM-04, QM-08 | 19 kills nothing, 20 in 30 minutes pass; a friend's kill does not count; the seal a day later; a full bag loses nothing |
-| 9 | Levels 2–10 and 11–20, medals in the caves | M | 5, 8, QM-06, QM-07 | a test a day; getting off fails it; the medal is taken once |
+| 9 | Levels 2–10 and 11–20, medals in the Monkey Dungeons | M | 5, 8, QM-06, QM-07 | a test a day; getting off fails it; the medal is taken once |
 | 10 | Military, riding skills, 21–30 | M | 9 | 137 on foot refused, a foot skill in the saddle refused; 140 without a bow refused |
 
 After 3 there is something to show; after 5, a mounted fight. F2-06 (mount costume) and F2-14 (pet) reuse the follower.
@@ -103,7 +103,7 @@ No public source shows how the classic game went from 22 to 30; the public page 
 ## 4. Decided for now (may change on the owner's word)
 
 1. **The horse stops at level 30.** So did the classic one; today's 40, passive skills and Gaya came later.
-2. **Medals come only from the Monkey Dungeons, one test a day.** Never in a shop. Level 30 takes a month at least, and the caves have a reason to be full.
+2. **Medals come only from the Monkey Dungeons, one test a day.** Never in a shop. Level 30 takes a month at least, and the dungeons have a reason to be full.
 3. **Horses in dungeons, none in arenas and wedding halls** (the owner, 2026-12-27: the experience stays as in the original, which let players ride in its dungeons; it replaces the first choice of no horse in any copy). A dungeon that is meant on foot says `"noHorses": true`.
 
 ### 3c. The riding skills (built)
