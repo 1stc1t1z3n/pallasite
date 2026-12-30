@@ -7,7 +7,7 @@ Computed by [horse_numbers.py](horse_numbers.py) on a server's own data; no tabl
 **In short**
 1. **Attack: keep the classic rule.** A level 30 horse doubles the attack *grade*, not the damage: with the skills one gives up, a rider does about 1.3 to 1.65 times the damage of the same character on foot.
 2. **The speed matters more to the pace than the attack:** riding between packs is worth 18 to 29 % more experience an hour, fighting in the saddle 42 to 61 %. The approved hours to 99 did not count it (section 6).
-3. **The three monkey caves are closed today,** so there is no medal, and piece 8 (the first horse) needs one. The first cave has to open before it.
+3. **The three Monkey Dungeons are closed today,** so there is no medal, and piece 8 (the first horse) needs one. The first cave has to open before it.
 
 ## 1. Life and stamina
 

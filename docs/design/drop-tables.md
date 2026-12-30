@@ -277,7 +277,7 @@ Where two readings were possible:
 - **The spiders of the caves** give the material of their cousins in the desert; their own pages list none: [Baby Poison Spider](https://en-wiki.metin2.gameforge.com/index.php/Baby_Poison_Spider).
 - **Items that change or add bonuses** fall from strong knights, metins and bosses; by the wiki from boxes and one boss: [Enchant Item](https://en-wiki.metin2.gameforge.com/index.php/Enchant_Item).
 - **Weapons of level 65 for a player from 75 up** fall by the level of the monster; by the wiki any monster can give one, from +4 to +6: [Alternative Drop](https://en-wiki.metin2.gameforge.com/index.php/Alternative_Drop).
-- **Monsters of level 95 and up** outside the second cave of exile give no material; the wiki lists some, for equipment above level 99, which nothing here gives: [Gnoll Warrior](https://en-wiki.metin2.gameforge.com/index.php/Gnoll_Warrior).
+- **Monsters of level 95 and up** outside the second floor of the Grotto of Exile give no material; the wiki lists some, for equipment above level 99, which nothing here gives: [Gnoll Warrior](https://en-wiki.metin2.gameforge.com/index.php/Gnoll_Warrior).
 
 ### 2.4 How long a skill takes, and why a soul stone every 6.7 hours
 
@@ -373,14 +373,14 @@ The range is between classes. What it means:
   every hour and a half after. Who breaks no metins finds none, and buys them.
 - **Yang:** the pieces sold to the NPC add 25 to 40 % up to 70 and little after.
 - **Upgrade materials:** the 81 that equipment up to level 99 asks for all have a source. For 70 of them it is a monster on the maps; 11 come from
-  metins and bosses. The caves of exile give materials all the way, and the maps of level 95 and up none.
+  metins and bosses. The Grotto of Exile gives materials all the way, and the maps of level 95 and up none.
 - **The experience does not change**: no table here touches it.
 
 A special weapon of level 30, at four metins and half a boss per hour: one of any kind every 31 h. The others, one in 60 bosses.
 
 ### 3.1 The hole from 70 to 78 (BAL-12)
 
-From 70 to 77 a player spends 183 h, against 40 h from 60 to 69. The best experience a lone player can reach is still the second spider cave, whose monsters are
+From 70 to 77 a player spends 183 h, against 40 h from 60 to 69. The best experience a lone player can reach is still the second floor of the Spider Dungeon, whose monsters are
 8 to 17 levels below. So the experience falls from 8.6 M per hour at 72 to 3.0 M at 77, and so do the drops.
 
 **What the tables can do.** The red forest (monsters of level 74 to 82, map `metin2_map_trent02`) is the right place and nobody would go there for the experience.
@@ -388,15 +388,15 @@ At level 76, per hour:
 
 | | Experience at 75 | Experience at 77 | Pieces of level 65 or more | Blessing scrolls | Materials with an owner | Yang |
 |---|---:|---:|---:|---:|---:|---:|
-| Second spider cave | 5.4 M | 3.0 M | 0.35 | 0.4 | 2.1 | 62,000 |
+| Spider Dungeon 2 | 5.4 M | 3.0 M | 0.35 | 0.4 | 2.1 | 62,000 |
 | Red forest | 3.8 M | 3.6 M | 1.1 | 1.1 | 5.8 | 278,000 |
 
 It gives three times the things and more than four times the yang, and from 77 also more experience. It is where the weapon of level 75 is found, and its metins
 of level 90 give skill books and spirit stones (the ones of 85 give neither). So the hole stops being empty: the player chooses between levelling and getting ready.
 
 **What needs new content.** The 183 hours. No table of drops shortens them, and a rate would change the approved pace everywhere. It takes a map or dungeon with
-monsters of level 72 to 78 that give the experience of their level, as BAL-12 says. These hours count groups of the second spider cave whose leader is a monster that does not exist. A data folder without them gives 154 h from 70 to 77
-and 1,267 h to 99, instead of 183 and 1,299. A party can already do better: the first cave of exile
+monsters of level 72 to 78 that give the experience of their level, as BAL-12 says. These hours count groups of the second floor of the Spider Dungeon whose leader is a monster that does not exist. A data folder without them gives 154 h from 70 to 77
+and 1,267 h to 99, instead of 183 and 1,299. A party can already do better: the first floor of the Grotto of Exile
 (monsters of 81 to 89) gives 13 to 15 M per hour at 72 to 77, but it is too dangerous for one player alone.
 
 ## 4. How it was checked

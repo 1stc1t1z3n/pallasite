@@ -23,6 +23,23 @@ public class PlaceNamesTests
         }
     }
 
+    [Theory]
+    [InlineData("metin2_map_a1", "Yongan", "Yongan")]
+    [InlineData("metin2_map_b1", "Joan", "Joan")]
+    [InlineData("metin2_map_c1", "Pyungmoo", "Pyungmoo")]
+    [InlineData("metin2_map_a3", "Yayang", "Yayang")]
+    [InlineData("metin2_map_b3", "Bokjung", "Bokjung")]
+    [InlineData("metin2_map_c3", "Bakra", "Bakra")]
+    [InlineData("metin2_map_spiderdungeon_03", "Caverna das Aranhas", "Spider Dungeon")]
+    [InlineData("metin2_map_monkey_dungeon2", "Caverna dos Macacos", "Monkey Dungeon")]
+    [InlineData("metin2_map_skipia_dungeon_02", "Gruta das Almas", "Grotto of Exile")]
+    [InlineData("map_n_threeway", "Vale Seungryong", "Seungryong Valley")]
+    [InlineData("metin2_map_n_flame_01", "Terra do Fogo", "Doyyumhwan")]
+    [InlineData("metin2_map_trent", "Floresta Fantasma", "Lungsam")]
+    [InlineData("metin2_map_deviltower1", "Torre Demoníaca", "Demon Tower")]
+    public void APlace_HasItsOneName(string map, string pt, string en) =>
+        (Texts.Places.Of(map).Format(Language.Pt), Texts.Places.Of(map).Format(Language.En)).Should().Be((pt, en));
+
     [Fact]
     public void AMapWithNoNameHere_IsAPortal_NeverItsDataName() =>
         Texts.Places.Of("metin2_map_something").Format(Language.Pt).Should().Be("Portal");

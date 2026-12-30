@@ -16,7 +16,7 @@ At 25 one earns a horse. It runs 2.6 times as fast as a person **(ours: the wiki
 
 - **After a won test** the Stable Boy (20349) needs a day to make the seal: Horse Picture 50051, Armed Horse Book 50052, Military Horse Book 50053.
 - **Each level between** costs one medal (50050), one test, **one test a day**, failed or not. Getting off fails it. 2–10: ride to 1 to 5 marked places. 12–20: kill 5 to 20 of one strong monster from the saddle. 22–30: not built (see below).
-- Medals are for the three monkey caves, the revival herbs for their bosses. **No table drops either today.** The monsters of the tests are data, not code: a server that does not have a map open (1002 lives in the demon tower) names others.
+- Medals are for the three Monkey Dungeons, the revival herbs for their bosses. **No table drops either today.** The monsters of the tests are data, not code: a server that does not have a map open (1002 lives in the demon tower) names others.
 
 **The first horse** (built in piece 8): at character level 25 the Stable Boy offers the test: 20 Savage Archers (503) in 30 minutes, **his own kills only** (a party member's kill is not counted, whatever the page says of the later tests: the first is for one). It is a quest, `content/quests/horse.quest`, and its numbers stand there; the ticket, the revival and the horse's name stay in `HorseStableQuest`. The time is a saved time, so a logout does not stop the clock. When it is passed he pays 100,000 Yang, taken in one write unit with the state; the seal (50051) is ready a day later (a saved time, not a timer), and a full bag loses nothing: the seal waits at the Stable Boy. The horse (level 1) comes with the seal. **No medal for the first horse (ours):** the classic game takes one, but no cave is open today, so none can be earned; the medal starts with piece 9, when a cave is. Hay, carrot and red ginseng are sold at the Stable Boy through the shop data, not code: the realm adds to `shops.tsv` one row with the Stable Boy's vnum (20349) as the NPC, and to `shop_items.tsv` three rows of that shop for 50054, 50055 and 50056 (one each). The click then offers the shop beside the Stable Boy's own dialog, and the price is the buy price in the item data (8,000, 10,000 and 12,000 Yang, `horse-numbers.md` section 4). Those rows belong to the realm's data; the public code needs nothing more. the herbs are not sold, they come from the caves' bosses. A change of map does not fail the test: it counts kills, not a ride, and the clock is the only limit.
 
@@ -103,7 +103,7 @@ No public source shows how the classic game went from 22 to 30; the public page 
 ## 4. Decided for now (may change on the owner's word)
 
 1. **The horse stops at level 30.** So did the classic one; today's 40, passive skills and Gaya came later.
-2. **Medals come only from the monkey caves, one test a day.** Never in a shop. Level 30 takes a month at least, and the caves have a reason to be full.
+2. **Medals come only from the Monkey Dungeons, one test a day.** Never in a shop. Level 30 takes a month at least, and the caves have a reason to be full.
 3. **Horses in dungeons, none in arenas and wedding halls** (the owner, 2026-12-27: the experience stays as in the original, which let players ride in its dungeons; it replaces the first choice of no horse in any copy). A dungeon that is meant on foot says `"noHorses": true`.
 
 ### 3c. The riding skills (built)

@@ -21,7 +21,7 @@ Marks: `[n]` is a public page of section 5; **our choice**; **no public source**
 | Guild disbanded | refused while the guild has money (**our choice**); the buildings go, the plot is for sale again, nothing is paid back, no wait of its own | [1] (for sale again); the rest: no public source |
 
 - A Land Agent stands on each free plot and goes when the plot is sold; the whole server is told of the sale (no public source). A flag shows the guild that owns a plot [1].
-- **Where.** First villages: Yongan, Joan, Pyungmoo, 18 plots each. Second villages: Jungrang, Waryong, Imha, 18 each. Guild maps: Songpa, Daeyami, Miryang, 56 each [5] (counts of today's page). The German page lists where the Land Agents stand on Yongan, Pyungmoo, Waryong and Jungrang [2]. Which plot has which price, the sizes and corners of the plots, and the prices on the guild maps have no public source: they are fields of the realm's plot file (section 3).
+- **Where.** First villages: Yongan, Joan, Pyungmoo, 18 plots each. Guild maps: Jungrang, Waryong, Imha, 18 each, and Songpa, Daeyami, Miryang, 56 each [5] (counts of today's page). The German page lists where the Land Agents stand on Yongan, Pyungmoo, Waryong and Jungrang [2]. Which plot has which price, the sizes and corners of the plots, and the prices on the guild maps have no public source: they are fields of the realm's plot file (section 3).
 
 ### Who builds and pulls down
 
