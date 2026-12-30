@@ -154,8 +154,7 @@ public sealed partial class GameManagementModule(IConfiguration configuration, T
         var itemManager = call.Services.GetService<IItemManager>();
         var snapshot = tickStats.Online; // from the tick, up to a second old
         var online = snapshot.Contains(id);
-        var cls = Enum.IsDefined((EPlayerClass)p.PlayerClass) ? ((EPlayerClass)p.PlayerClass).ToString().ToLowerInvariant() : "?";
-        return Results.Json(new ManagedCharacter(p.Id, p.AccountId, p.Name, p.Level, cls, p.Gold, p.Guild, online,
+        return Results.Json(new ManagedCharacter(p.Id, p.AccountId, p.Name, p.Level, ClassNameOf(p.PlayerClass), p.Gold, p.Guild, online,
             online ? _channel : null, _time.GetUtcNow().UtcDateTime, "database",
             [.. items.Select(i => new ManagedItem(i.Id, i.ItemId, itemManager?.GetItem(i.ItemId)?.Name ?? "", i.Count,
                 i.Window switch { 1 => "inventory", 2 => "equipment", var w => $"window-{w}" }, i.Position, Bonuses(i), Sockets(i)))]),
@@ -169,12 +168,16 @@ public sealed partial class GameManagementModule(IConfiguration configuration, T
         var rows = await call.Services.GetRequiredService<GameDbContext>().Players.AsNoTracking().Where(x => x.AccountId == account).OrderBy(x => x.Id)
             .Select(x => new { x.Id, x.Name, x.Level, x.PlayerClass, x.Empire, x.Gold, Guild = x.Guild == null ? null : x.Guild.Name }).ToListAsync(call.Token);
         var snapshot = tickStats.Online;
-        static string Class(byte c) => Enum.IsDefined((EPlayerClass)c) ? ((EPlayerClass)c).ToString().ToLowerInvariant() : "?";
         return owner
-            ? Results.Json(rows.Select(r => new OwnCharacter(r.Id, r.Name, r.Level, Class(r.PlayerClass), r.Empire.ToString().ToLowerInvariant())), ManagementJson.Strict)
-            : Results.Json(rows.Select(r => new ManagedAccountCharacter(r.Id, r.Name, r.Level, Class(r.PlayerClass), r.Empire.ToString().ToLowerInvariant(), r.Gold,
+            ? Results.Json(rows.Select(r => new OwnCharacter(r.Id, r.Name, r.Level, ClassNameOf(r.PlayerClass), r.Empire.ToString().ToLowerInvariant())), ManagementJson.Strict)
+            : Results.Json(rows.Select(r => new ManagedAccountCharacter(r.Id, r.Name, r.Level, ClassNameOf(r.PlayerClass), r.Empire.ToString().ToLowerInvariant(), r.Gold,
                 r.Guild, snapshot.Contains(r.Id))), ManagementJson.Strict);
     }
+
+    /// <summary>The database keeps the look (0 to 7), not the class (0 to 3)</summary>
+    private static string ClassNameOf(byte look) => Enum.IsDefined((EPlayerClassGendered)look)
+        ? ((EPlayerClassGendered)look).GetClass().ToString().ToLowerInvariant()
+        : "?";
 
     private static List<string> Bonuses(Item i)
     {
@@ -291,7 +294,7 @@ public sealed partial class GameManagementModule(IConfiguration configuration, T
             .Select(x => new { x.AccountId, x.Name, x.Level, x.PlayerClass, x.Empire, Guild = x.Guild == null ? null : x.Guild.Name }).ToListAsync(token);
         var banned = _bannedPlayers = await RankingBans.AmongAsync(services, "level", rows.Select(r => r.AccountId), _bannedPlayers, logger, token);
         return [.. rows.Where(r => !banned.Contains(r.AccountId)).Take(RankingTop).Select(r => new RankedCharacter(0, r.Name, r.Level,
-            Enum.IsDefined((EPlayerClass)r.PlayerClass) ? ((EPlayerClass)r.PlayerClass).ToString().ToLowerInvariant() : "?",
+            ClassNameOf(r.PlayerClass),
             r.Empire.ToString().ToLowerInvariant(), r.Guild))];
     }
 
