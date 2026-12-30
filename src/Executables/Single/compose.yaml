@@ -1,0 +1,29 @@
+# Auth and game in one container: docs/docs/Getting Started/docker.md
+name: pallasite
+
+services:
+  pallasite:
+    image: ghcr.io/1stc1t1z3n/pallasite/single:latest
+    build:
+      context: ../../..
+      dockerfile: src/Executables/Single/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 70s # the stop writes what is waiting
+    environment:
+      # PALLASITE_ADDRESS is the one setting that opens the server to other machines: the IP address (not a name) players use
+      Hosting__AdvertisedIpAddress: ${PALLASITE_ADDRESS:-127.0.0.1}
+    ports:
+      # PALLASITE_BIND only when that address is not one of this machine's (behind a router or a cloud NAT): 0.0.0.0
+      - "${PALLASITE_BIND:-${PALLASITE_ADDRESS:-127.0.0.1}}:11002:11002"
+      - "${PALLASITE_BIND:-${PALLASITE_ADDRESS:-127.0.0.1}}:13001:13001"
+    volumes:
+      - ${PALLASITE_DATA:-./data}:/gamedata:ro
+      - state:/var/lib/pallasite
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  state:

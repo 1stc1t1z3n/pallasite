@@ -228,7 +228,7 @@ jobs:
   # the images are only published for a tag, so one that cannot start would be found by whoever runs the release
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -247,22 +247,24 @@ jobs:
           cd ..
           .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/single/data/quests/shipped"
           .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/game/data/quests/shipped"
-      - name: The images of the game and auth servers start
+      - name: The images of the game, auth and single servers start
         run: |
-          # files that a folder someone builds from may hold: neither image, nor its build stage, may have them
+          # files that a folder someone builds from may hold: no image, nor its build stage, may have them
           planted=()
-          for server in Game Auth; do
+          for server in Game Auth Single; do
             folder="src/Executables/$server"
             mkdir -p "$folder/data" "$folder/.vs"
             planted+=("$folder/appsettings.Production.json" "$folder/appsettings.local.json" "$folder/.env" "$folder/data/planted.txt" "$folder/.vs/planted.suo" "$folder/planted.user")
           done
           planted+=(src/.env content/.env)
           for file in "${planted[@]}"; do echo '{}' > "$file"; done
-          # both at once: each publishes its server inside the build, one after the other would double the wait
+          # all at once: each publishes its server inside the build, one after the other would add up the waits
           docker build --quiet --tag game --file src/Executables/Game/Dockerfile . & game=$!
           docker build --quiet --tag auth --file src/Executables/Auth/Dockerfile src & auth=$!
+          docker build --quiet --tag single --file src/Executables/Single/Dockerfile . & single=$!
           wait "$game"
           wait "$auth"
+          wait "$single"
           # the quests that ship with the server are where it reads them (data/quests/shipped of the working folder, /app)
           docker create --name layout game
           docker cp layout:/app/data/quests/shipped "$RUNNER_TEMP/image-shipped"
@@ -270,7 +272,8 @@ jobs:
           # the build stages come from the cache of the builds above; the shipped quests are the one thing the build writes under data/
           docker build --quiet --target build --tag game-build --file src/Executables/Game/Dockerfile .
           docker build --quiet --target build --tag auth-build --file src/Executables/Auth/Dockerfile src
-          for image in game auth game-build auth-build; do
+          docker build --quiet --target build --tag single-build --file src/Executables/Single/Dockerfile .
+          for image in game auth single game-build auth-build single-build; do
             found=$(docker run --rm --entrypoint sh "$image" -c 'for d in /app /src /content; do [ -d "$d" ] && find "$d" \( -name appsettings.Production.json -o -name appsettings.local.json -o -name .env -o -name "planted*" \); done; true')
             if [ -n "$found" ]; then
               echo "::error::The image $image holds files that must stay out of it: $found"
@@ -302,6 +305,33 @@ jobs:
             fi
           done
           exit $status
+      # the one-container server: an account, both ports answer, a clean stop with everything written, the account in a new container
+      - name: The image of the single server runs, stops cleanly and keeps its data
+        run: |
+          password=$(openssl rand -hex 6)
+          printf '%s\n%s\n' "$password" "$password" | docker run --rm --interactive --volume state:/var/lib/pallasite single create-account imagecheck
+          for round in first second; do
+            docker run --detach --name "$round" --volume state:/var/lib/pallasite --publish 127.0.0.1:11002:11002 --publish 127.0.0.1:13001:13001 single
+            for _ in $(seq 90); do
+              health=$(docker inspect --format '{{.State.Health.Status}}' "$round")
+              [ "$health" = healthy ] && break
+              sleep 1
+            done
+            docker logs "$round"
+            [ "$health" = healthy ] || { echo "::error::the single server is not healthy"; exit 1; }
+            # a server sends the first packet: Docker's own proxy accepts a connection also when nothing listens behind it
+            for port in 11002 13001; do
+              [ "$(timeout 10 bash -c "head -c1 </dev/tcp/127.0.0.1/$port" | wc -c)" = 1 ] || { echo "::error::port $port does not answer"; exit 1; }
+            done
+            docker cp "$round":/app/data/quests/shipped "$RUNNER_TEMP/single-shipped-$round"
+            .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/single-shipped-$round"
+            docker stop -t 70 "$round"
+            [ "$(docker inspect --format '{{.State.ExitCode}}' "$round")" = 0 ]
+            docker logs "$round" 2>&1 | grep -E 'Write-behind stopped: [0-9]+ changes written while stopping, 0 not written'
+            docker rm "$round"
+          done
+          printf '%s\n%s\n' "$password" "$password" | docker run --rm --interactive --volume state:/var/lib/pallasite single create-account imagecheck \
+            | grep 'already exists'
 
   publish_single:
     needs:
@@ -384,3 +414,21 @@ jobs:
           push: true
           tags: ${{ steps.meta-auth.outputs.tags }}
           labels: ${{ steps.meta-auth.outputs.labels }}
+
+      # single: auth and game in one container
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta-single
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/single
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+      - name: Build and push single image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: src/Executables/Single/Dockerfile
+          push: true
+          tags: ${{ steps.meta-single.outputs.tags }}
+          labels: ${{ steps.meta-single.outputs.labels }}
