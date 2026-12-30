@@ -26,10 +26,10 @@ public static partial class Texts
             "Agora não",
             "Not now");
 
-        /// <summary>A bonus for a time of a prize: its name, how much and for how many minutes</summary>
+        /// <summary>A bonus for a time of a prize: its name, how much and for how long</summary>
         public static readonly Text Boost = new("quests.boost",
-            "Bónus: {0} +{1}, {2} min",
-            "Bonus: {0} +{1}, {2} min");
+            "Bónus: {0} +{1}, {2}",
+            "Bonus: {0} +{1}, {2}");
 
         /// <summary>By the names of the quest language</summary>
         internal static readonly Dictionary<string, Text> BonusNames = new(StringComparer.Ordinal)

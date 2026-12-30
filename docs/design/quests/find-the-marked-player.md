@@ -1,6 +1,7 @@
 # Goal proposal: find the marked player
 
-Status: proposal, not built. The classic game has a level 1 quest in which a new player looks for another player that the game marks for him. No public
+Status: proposal, not built. The classic game has a level 1 quest in which a new player looks for another player that the game marks for him
+([Look for the experienced soldier](https://en-wiki.metin2.gameforge.com/index.php/Look_for_the_experienced_soldier)). No public
 source for its exact rules was checked, so everything below is our choice.
 
 ## The rule

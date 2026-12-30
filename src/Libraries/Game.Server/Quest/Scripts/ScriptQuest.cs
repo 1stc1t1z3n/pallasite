@@ -1032,7 +1032,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private PayAct? PayTold => Hunt is { } hunt ? hunt.Pay : script.Pays.Where(p => p.Finishes && p.GivesBack is null).ToArray() is [{ Pick: null } one] ? one : null;
 
     /// <summary>The window's prizes have no place for a bonus for a time, so each is a line of the text, and one in the chat when it is paid</summary>
-    private IEnumerable<string> BoostLines(PayAct pay) => pay.Boosts.Select(b => Texts.Quests.Boost.Format(Player.Language, Texts.Quests.BonusNames[b.Bonus.Name].Format(Player.Language), b.Bonus.Value, b.Seconds / 60));
+    private IEnumerable<string> BoostLines(PayAct pay) => pay.Boosts.Select(BoostLine);
+
+    private string BoostLine(ScriptBoost b) => Texts.Quests.Boost.Format(Player.Language, Texts.Quests.BonusNames[b.Bonus.Name].Format(Player.Language), b.Bonus.Value, b.Length);
 
     /// <summary>The lines written so far go to the page that is about to be sent, and to the window of a client that has one</summary>
     private void Show(ScriptRun run, bool more)
@@ -1217,12 +1219,27 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
     }
 
-    /// <summary>What goes in the unit of a payment besides the prize: the numbers of the server, and the bonuses for a time (as a potion's, which a new one of the same kind replaces)</summary>
+    /// <summary>What goes in the unit of a payment besides the prize: the numbers of the server, and the rows of the bonuses for a time, as a potion's</summary>
     private void Alongside(PayAct pay)
     {
         Add(pay);
-        foreach (var (bonus, seconds) in pay.Boosts) (Player as PlayerEntity)?.AddAffect(PlayerEntity.QuestBoostAffect, bonus.Type, bonus.Value, 0, seconds, 0);
-        foreach (var line in BoostLines(pay)) Player.SendChatInfo(line);
+        if (Player is PlayerEntity p && pay.Boosts.Length > 0)
+            p.QueueAffectsWith([.. Better(p, pay).Select(b => new AffectData(PlayerEntity.QuestBoostAffect, (byte)b.Bonus.Type, b.Bonus.Value, 0, b.Seconds, 0))]);
+    }
+
+    /// <summary>The bonuses of the prize that are worth more than what is on him: a smaller or shorter one does not cut a bigger one that runs</summary>
+    private static IEnumerable<ScriptBoost> Better(PlayerEntity p, PayAct pay) =>
+        pay.Boosts.Where(b => !p.Outdoes(PlayerEntity.QuestBoostAffect, b.Bonus.Type, b.Bonus.Value, b.Seconds));
+
+    /// <summary>After the write: the bonuses go on him</summary>
+    private void Boost(PayAct pay)
+    {
+        if (Player is not PlayerEntity { LeftTheGame: false } p) return;
+        foreach (var boost in Better(p, pay))
+        {
+            p.AddAffect(PlayerEntity.QuestBoostAffect, boost.Bonus.Type, boost.Bonus.Value, 0, boost.Seconds, 0);
+            p.SendChatInfo(BoostLine(boost));
+        }
     }
 
     /// <summary>Adds what this quest gave him for good to the sums of the equipment. Nothing of it is saved but the marks of the payments</summary>
@@ -1259,6 +1276,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back, draw: true), pay.Adds.Length == 0 && pay.Boosts.Length == 0 || paidBefore ? null : () => Alongside(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost, horse);
         if (result == QuestRewardResult.Granted)
         {
+            if (!paidBefore) Boost(pay);
             run.Pending.Clear();
             run.At = to;
             if (pay.GivesBack is { } name) run.GivenBack = (name, back);

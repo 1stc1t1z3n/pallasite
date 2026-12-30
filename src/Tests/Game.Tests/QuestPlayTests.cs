@@ -76,9 +76,11 @@ public sealed class QuestPlayTests : IDisposable
 
     /// <summary>A bonus for a time has no place in the window's prizes: the last page of the offer names it, and the chat says it when it is paid</summary>
     [Theory]
-    [InlineData("pt", "Bónus: Ataque +50, 30 min")]
-    [InlineData("en", "Bonus: Attack +50, 30 min")]
-    public async Task ABonusForATime_IsNamedInTheOffer_AndWhenItIsPaidAsync(string language, string line)
+    [InlineData("pt", "30 minutes", "Bónus: Ataque +50, 30 min")]
+    [InlineData("en", "30 minutes", "Bonus: Attack +50, 30 min")]
+    [InlineData("pt", "2 hours", "Bónus: Ataque +50, 2 h")]
+    [InlineData("en", "90 minutes", "Bonus: Attack +50, 1 h 30 min")]
+    public async Task ABonusForATime_IsNamedInTheOffer_AndWhenItIsPaidAsync(string language, string time, string line)
     {
         var file = Write("boost.quest", """
             // One dog, one bonus.
@@ -101,13 +103,13 @@ public sealed class QuestPlayTests : IDisposable
                 on talk captain {
                     if done {
                         finish {
-                            boost attack 50 for 30 minutes
+                            boost attack 50 for TIME
                         }
                         captain: "Toma." | "Here."
                     }
                 }
             }
-            """);
+            """.Replace("TIME", time, StringComparison.Ordinal));
         var config = Write("appsettings.json", """{ "Game": { "Quests": { "Limits": { "TimedBonuses": { "attack": 50 } } } } }""");
 
         var (code, told) = await RunAsync(QuestPlayTool.Option, file, QuestPlayTool.CommandsOption, Write("commands.txt", "talk captain\n0\nkill dog\ntalk captain\n"), "--language", language, "--config", config);
