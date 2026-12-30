@@ -91,6 +91,44 @@ public sealed class ManagementReadsTests
     private static async Task<List<string?>> ColumnAsync(HttpClient site, string ranking, string field, CancellationToken ct) =>
         [.. (await site.GetFromJsonAsync<JsonElement>("/management/v1/rankings/" + ranking, ct)).EnumerateArray().Select(x => x.GetProperty(field).GetString())];
 
+    /// <summary>A character keeps its look (0 to 7), and the site and the ranking name its class: the female warrior is a warrior, not "?"</summary>
+    [Theory]
+    [InlineData(0, "warrior")]
+    [InlineData(1, "ninja")]
+    [InlineData(2, "sura")]
+    [InlineData(3, "shaman")]
+    [InlineData(4, "warrior")]
+    [InlineData(5, "ninja")]
+    [InlineData(6, "sura")]
+    [InlineData(7, "shaman")]
+    public async Task EveryLook_IsShownAsItsClass_InTheCharacterPage_TheAccountAndTheRankingAsync(byte look, string expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var account = Guid.NewGuid();
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            var player = NewPlayer(101, "Ana", 60, 0, account: account);
+            player.PlayerClass = look;
+            db.Players.Add(player);
+            await db.SaveChangesAsync(ct);
+        }
+
+        using var read = Client(server, Read);
+        using var site = Client(server, Site);
+        async Task<string?> ClassAsync(HttpClient http, string route)
+        {
+            var json = await http.GetFromJsonAsync<JsonElement>("/management/v1/" + route, ct);
+            return (json.ValueKind == JsonValueKind.Array ? json[0] : json).GetProperty("class").GetString();
+        }
+
+        (await ClassAsync(read, "characters/101")).Should().Be(expected);
+        (await ClassAsync(read, $"accounts/{account}/characters")).Should().Be(expected);
+        (await ClassAsync(site, $"accounts/mine/{account}/characters")).Should().Be(expected);
+        (await ClassAsync(site, "rankings/level")).Should().Be(expected);
+    }
+
     [Fact]
     public async Task ABannedAccount_IsNotInTheRanking_AndItsGuildShowsNoLeader_UntilTheBanIsLiftedAsync()
     {
