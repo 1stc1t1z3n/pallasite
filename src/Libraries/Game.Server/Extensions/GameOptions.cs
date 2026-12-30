@@ -2237,10 +2237,7 @@ public class BeltOptions
     /// <summary>The counts of the public wiki's belt pages</summary>
     public static readonly IReadOnlyList<int> PublicWikiCells = [0, 1, 2, 4, 6, 9, 12, 16];
 
-    /// <summary>
-    /// The first item position of the belt's bag: the client's number (its <c>item.BELT_INVENTORY_SLOT_START</c>). The default is after the 32
-    /// worn places, the two decks of Dragon stones and room for three more; check it against the client in use
-    /// </summary>
+    /// <summary>The first item position of the belt's bag. 242 is our choice: set it to the value of the client in use</summary>
     public int BagStart { get; set; } = 242;
 
     public bool IsValid => BagStart is >= 212 and <= 1000 && Cells.All(c => c is >= 0 and <= PlayerUtils.Equipment.BeltCells);

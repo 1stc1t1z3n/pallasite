@@ -171,11 +171,12 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
                 Applies = [new ItemApplyData { Type = (byte)EApplyType.MAX_HP, Value = 180 }, new ItemApplyData { Type = (byte)EApplyType.SKILL, Value = 100 }],
                 Limits = call.Arg<uint>() == TIMED_BRACELET ? [new ItemLimitData { Type = (byte)ELimitType.REAL_TIME, Value = 60 }] : [],
             },
-            BELT_SMALL or BELT or BELT_50 => new ItemData // as the server loads them with belts on: it marks them
+            BELT_SMALL or BELT or BELT_50 or BELT_TIMED => new ItemData // as the server loads them with belts on: it marks them
             {
                 Id = call.Arg<uint>(), Name = "Belt", Size = 1, Type = (byte)EItemType.BELT, WearFlags = (uint)EWearFlags.BELT,
                 Values = [call.Arg<uint>() == BELT_SMALL ? 1 : 4, 0, 0, 0, 0, 0],
-                Limits = call.Arg<uint>() == BELT_50 ? [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = 50 }] : [],
+                Limits = call.Arg<uint>() == BELT_50 ? [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = 50 }]
+                    : call.Arg<uint>() == BELT_TIMED ? [new ItemLimitData { Type = (byte)ELimitType.REAL_TIME, Value = 60 }] : [],
                 Applies = [new ItemApplyData { Type = (byte)EApplyType.MAX_HP, Value = 50 }],
             },
             BELT_POTION => new ItemData

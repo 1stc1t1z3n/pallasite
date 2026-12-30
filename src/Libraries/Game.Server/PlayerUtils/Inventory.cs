@@ -383,12 +383,16 @@ public class Inventory : IInventory
         return false;
     }
 
+    /// <summary>The owner's rule for a cell of the belt: the worn belt has it open and the item is of a kind that goes in</summary>
+    internal Func<ItemInstance, ushort, bool>? BeltAccepts { get; set; }
+
     /// <summary>The position is a cell of the belt's own bag: no free place search reaches it, and <see cref="Items"/> has nothing of it</summary>
     internal bool IsBeltCell(long position) => ((Equipment)EquipmentWindow).BeltCell(position) >= 0;
 
     private async Task<bool> PlaceInBeltAsync(ItemInstance item, ushort position)
     {
-        if (EquipmentWindow.GetItem(position) is not null) return false;
+        // the cell is open, empty and takes this kind of item: asked here, whatever the caller did. Nobody to ask: nothing goes in
+        if (EquipmentWindow.GetItem(position) is not null || BeltAccepts?.Invoke(item, position) != true) return false;
         EquipmentWindow.SetItem(item, position);
         var stored = false;
         try

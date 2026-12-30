@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
 using Pallasite.Game.Extensions;
@@ -59,6 +60,9 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
 
         // GetItem only looks in the player's own windows, at that slot; the count must be one he has
         var item = player.GetItem(ctx.Packet.Window, ctx.Packet.Position);
+        // GetItem sees the belt's bag too, and nobody is given what is in it: it goes to the bag first
+        if (item is { Window: WindowType.INVENTORY } && player is PlayerEntity belted && belted.Bag.IsBeltCell(item.Position)) return Task.CompletedTask;
+
         // a key of a dungeon is held for everything but this: dragged onto an object of its copy
         if (item is not null && ctx.Packet.Count == item.Count && player is PlayerEntity holder && holder.KeyRunOf(item) is { } run)
         {

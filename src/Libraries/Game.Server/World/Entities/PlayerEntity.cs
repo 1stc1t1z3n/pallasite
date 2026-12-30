@@ -538,6 +538,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _partyOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Party ?? new PartyOptions();
         _pvpOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp ?? new PvpOptions();
         _questOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests ?? new QuestOptions();
+        _belts = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Belts ?? new BeltOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _protectSeconds = Math.Max(0, restart.ProtectSeconds);
@@ -546,7 +547,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
-            InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES, Belts.Enabled ? Belts.BagStart : 0);
+            InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES, _belts.Enabled ? _belts.BagStart : 0);
+        ((Inventory)Inventory).BeltAccepts = BeltTakes;
         Inventory.OnSlotChanged += Inventory_OnSlotChanged;
         ((Inventory)Inventory).Written = LookAtQuickBar;
         Player = player;
@@ -5255,7 +5257,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         switch (window)
         {
             case WindowType.INVENTORY:
-                if (Bag.IsBeltCell(position)) return BeltTakes(item, position) && Inventory.EquipmentWindow.GetItem(position) is null;
+                if (Bag.IsBeltCell(position)) return !Bag.Sealed && BeltTakes(item, position) && Inventory.EquipmentWindow.GetItem(position) is null;
 
                 if (position >= Inventory.Size)
                 {
@@ -5532,15 +5534,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         switch (window)
         {
             case WindowType.INVENTORY:
-                if (Bag.IsBeltCell(position))
-                {
-                    if (Inventory.EquipmentWindow.GetItem(position) is null)
-                    {
-                        Inventory.SetEquipment(item, position);
-                        await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
-                    }
-                }
-                else if (position >= Inventory.Size)
+                // a cell of the belt's bag is past the bag too, but is placed like one of the bag
+                if (IsWornPosition(position))
                 {
                     // Equipment
                     if (Inventory.EquipmentWindow.GetItem(position) is null)
@@ -5567,6 +5562,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                     {
                         _logger.LogWarning("Failed to place item {ItemId} in inventory slot {Position}", item.ItemId,
                             position);
+                        // a cell of the belt may refuse the item itself: the caller took it out of its place, so it goes back
+                        if (Bag.IsBeltCell(position))
+                        {
+                            if (item.Position >= Inventory.Size && !Bag.IsBeltCell(item.Position)) Inventory.SetEquipment(item, (ushort)item.Position);
+                            else Bag.PutBack(item);
+                        }
                     }
                 }
 

@@ -10,13 +10,13 @@ Public pages: [Belt System](https://en-wiki.metin2.gameforge.com/index.php/Belt_
 
 | Rule | Source |
 |---|---|
-| A belt (item type 34) has its own equipment place, slot 26 (position 206) | the client's place; see [client-systems](client-systems.md) |
+| A belt (item type 34) has its own equipment place, slot 26 (position 206) | the slot listed in [client-systems](client-systems.md) |
 | Level, class and sex as every worn item; the applies of the item count | **our choice** |
 | Upgrades are the item table's refine chain. The random bonus items give a belt nothing ([item-bonuses](item-bonuses.md)) | the item data |
 
 ## The belt's bag
 
-16 positions from `Game:Belts:BagStart` (the client's number; default 242, to be checked against the client in use). The grade of the belt
+16 positions from `Game:Belts:BagStart` (242 is our choice; set it to the value of the client in use). The grade of the belt
 (value 0 of the item) gives the number of open cells: `Game:Belts:Cells`, by default 0, 1, 2, 4, 6, 9, 12, 16 for grades 0 to 7. For the Linen
 Belt this is the wiki's +0 to +9: 0, 1, 1, 1, 1, 2, 2, 4, 4, 6.
 
