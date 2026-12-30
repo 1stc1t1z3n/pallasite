@@ -1,5 +1,6 @@
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.Extensions;
 
@@ -32,28 +33,16 @@ public class NewCharacterOptions
         return Items.TryGetValue(name, out var configured) ? configured : [];
     }
 
-    public static string ClassName(EPlayerClassGendered @class) => @class switch
-    {
-        EPlayerClassGendered.WARRIOR_MALE or EPlayerClassGendered.WARRIOR_FEMALE => "Warrior",
-        EPlayerClassGendered.NINJA_MALE or EPlayerClassGendered.NINJA_FEMALE => "Assassin",
-        EPlayerClassGendered.SURA_MALE or EPlayerClassGendered.SURA_FEMALE => "Sura",
-        _ => "Shaman",
-    };
+    public static string ClassName(EPlayerClassGendered @class) => ClassRules.Of(@class.GetClass()).Name;
+
+    private static readonly string[] ClassNames = [.. Enum.GetValues<EPlayerClass>().Select(c => ClassRules.Of(c).Name)];
 
     public bool IsValid => Gold <= MaxGold &&
-                           Items.All(c => c.Key is not null && Enum.GetNames<ClassNames>().Contains(c.Key, StringComparer.OrdinalIgnoreCase) && c.Value is not null &&
+                           Items.All(c => c.Key is not null && ClassNames.Contains(c.Key, StringComparer.OrdinalIgnoreCase) && c.Value is not null &&
                                           c.Value.Count <= MaxItems && c.Value.All(i => i.IsValid) &&
                                           c.Value.Where(i => i.Slot is not null).Select(i => i.Slot).Distinct().Count() == c.Value.Count(i => i.Slot is not null));
 
     public const string Error = "Game:NewCharacter: Gold is 0 to 2000000000, Items is by Warrior, Assassin, Sura or Shaman with at most 20 items each; an item needs a Vnum above 0, a Count from 1 to 200 (1 when worn) and, when it has a Slot, a slot that no other item of the class takes";
-
-    private enum ClassNames
-    {
-        Warrior,
-        Assassin,
-        Sura,
-        Shaman,
-    }
 }
 
 /// <summary>One item a new character starts with: in the bag, or worn when it has a <see cref="Slot"/></summary>

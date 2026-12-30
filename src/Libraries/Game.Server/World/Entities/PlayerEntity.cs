@@ -180,25 +180,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         }
     }
 
-    public EAntiFlags AntiFlagClass
-    {
-        get
-        {
-            switch (Player.PlayerClass.GetClass())
-            {
-                case EPlayerClass.WARRIOR:
-                    return EAntiFlags.WARRIOR;
-                case EPlayerClass.NINJA:
-                    return EAntiFlags.ASSASSIN;
-                case EPlayerClass.SURA:
-                    return EAntiFlags.SURA;
-                case EPlayerClass.SHAMAN:
-                    return EAntiFlags.SHAMAN;
-                default:
-                    return 0;
-            }
-        }
-    }
+    public EAntiFlags AntiFlagClass => ClassRules.Of(Player.PlayerClass.GetClass()).AntiFlag;
 
     public EAntiFlags AntiFlagGender
     {

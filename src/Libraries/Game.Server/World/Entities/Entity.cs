@@ -14,6 +14,7 @@ using Pallasite.API.Packets;
 using Pallasite.Core.Constants;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
 
 
 // the DI's Random: SecureRandom (crypto) in production, a seeded one in tests (S1-81)
@@ -708,24 +709,12 @@ public abstract partial class Entity : IEntity
         else if (target?.Job is { } victimJob)
         {
             value += value * GetPoint(EPoint.ATTACK_BONUS_HUMAN) / 100;
-            value += value * GetPoint(victimJob switch
-            {
-                EPlayerClass.WARRIOR => EPoint.ATTACK_BONUS_WARRIOR,
-                EPlayerClass.NINJA => EPoint.ATTACK_BONUS_ASSASSIN,
-                EPlayerClass.SURA => EPoint.ATTACK_BONUS_SURA,
-                _ => EPoint.ATTACK_BONUS_SHAMAN,
-            }) / 100;
+            value += value * GetPoint(ClassRules.Of(victimJob).StrongAgainst) / 100;
         }
 
         if (Job is { } job)
         {
-            value -= value * Resist(victim, job switch
-            {
-                EPlayerClass.WARRIOR => EPoint.RESIST_WARRIOR,
-                EPlayerClass.NINJA => EPoint.RESIST_ASSASSIN,
-                EPlayerClass.SURA => EPoint.RESIST_SURA,
-                _ => EPoint.RESIST_SHAMAN,
-            }) / 100;
+            value -= value * Resist(victim, ClassRules.Of(job).ResistanceAgainst) / 100;
         }
 
         if (MonsterRace is { } attackerRace && target?.Job is not null)

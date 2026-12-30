@@ -7,8 +7,10 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.Market;
 
@@ -193,8 +195,8 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
     /// <summary>The job byte of the window: 0 warrior, 1 assassin, 2 sura, 3 shaman</summary>
     private static bool AllowsJob(uint anti, byte job)
     {
-        var flag = job switch { 0 => EAntiFlags.WARRIOR, 1 => EAntiFlags.ASSASSIN, 2 => EAntiFlags.SURA, 3 => EAntiFlags.SHAMAN, _ => (EAntiFlags)0 };
-        return flag == 0 || (anti & (uint)flag) == 0;
+        var @class = (EPlayerClass)job;
+        return !Enum.IsDefined(@class) || (anti & (uint)ClassRules.Of(@class).AntiFlag) == 0; // a number that is no class filters nothing
     }
 }
 
