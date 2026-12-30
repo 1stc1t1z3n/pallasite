@@ -872,13 +872,13 @@ exists keeps what he learned with the option off, and cannot use it. K is the sk
 Bleeding bites like poison, ten times every `Skills:StatusIntervalSeconds`, each bite at the rate of our poison (our choice; the page gives 5 %): on a monster by
 its rank (`Skills:PoisonRateByRank`), on a player `Skills:PoisonRatePlayer`. With the shipped rates one bleeding takes at most 80 % of an ordinary monster, **25 % of a
 boss** (rank 4) and 1 % of a king (rank 5); a player loses at most 50 % and is never killed.
-It it stops natural recovery, kills a monster but never a player,
+It stops natural recovery, kills a monster but never a player,
 never runs together with poison, takes once on a monster and not on one more than 7 levels above. The cure of bad states ends it, the antidote does not (our choice).
 
 Sources: the skill pages of https://de-wiki.metin2.gameforge.com (Zerreißen, Atem_des_Wolfes, Wolfsklaue, Wolfssprung, Purpurwolfseele, Indigowolfseele) and its page of states.
 **Our choice** (no public source): the rate of the bleeding on monsters; the numbers 170 to 175; the reach (3, 5, 3 and 8 metres); the waits read as seconds; a wait of 2 for the crimson soul at its first
 level; the chance to bleed (5 + 15 K %) and to faint (5 + 10 K %) and the 2 seconds of the faint; the claw's effects landing on every hit for 10 seconds; the bleeding
-drawn as poison (the client has no mark for it); the jump of Wolf Pounce: for 2 seconds after the skill the movement check takes a way of up to the skill's reach, also with
+drawn as poison (the client has no mark for it); the jump of Wolf Pounce: for 2 seconds after a cast on a victim in reach the movement check takes a way towards that victim, not past it, of up to the skill's reach, also with
 nothing saved of the walking budget, never on top of it. The shield penetration the page gives the indigo soul from G2 has no number and is not there. No claw is asked for
 yet: claws and the Lycan's armour come later.
 

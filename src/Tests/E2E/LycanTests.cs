@@ -240,11 +240,11 @@ public sealed class LycanTests
     }
 
     /// <summary>
-    /// The jump of Wolf Pounce, with nothing left of the walking budget: put back without the skill, accepted up to its reach right after it, and
-    /// a second one on top of it put back
+    /// The jump of Wolf Pounce, with nothing left of the walking budget: only a cast at a victim in reach gives it, and only towards that victim and
+    /// not past it
     /// </summary>
     [Fact]
-    public async Task ThePounce_MayCoverItsReach_AndNoMoreAsync()
+    public async Task ThePounce_JumpsOnlyToItsVictimAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
@@ -258,23 +258,33 @@ public sealed class LycanTests
             player.SetPoint(EPoint.LEVEL, 30);
             player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
             player.Skills.SetLevel(ESkill.WOLF_POUNCE, ESkillLevel.PERFECT_MASTER_P);
-            player.Mana = 10_000;
+            (player.Mana, player.NoSkillWaits) = (10_000, true);
             (x, y, drain) = (player.PositionX, player.PositionY, (int)(player.FootSpeed * 3000) + 200);
         });
 
-        async Task<int> MoveToAsync(int to)
+        async Task<(int X, int Y)> MoveToAsync(int toX, int toY)
         {
-            await bot.SendAsync(new CharacterMove { MovementType = CharacterMovementType.ATTACK, PositionX = to, PositionY = y }, ct);
+            await bot.SendAsync(new CharacterMove { MovementType = CharacterMovementType.ATTACK, PositionX = toX, PositionY = toY }, ct);
             await bot.SyncAsync(ct);
-            var at = 0;
-            await server.OnTheTickAsync(() => at = player.PositionX);
+            var at = (0, 0);
+            await server.OnTheTickAsync(() => at = (player.PositionX, player.PositionY));
             return at;
         }
 
-        (await MoveToAsync(x + drain)).Should().Be(x + drain, "a standing character has three seconds saved");
+        var start = (x + drain, y);
+        (await MoveToAsync(start.Item1, y)).Should().Be(start, "a standing character has three seconds saved");
+        var dog = server.SpawnMonster(TestServer.WildDog, start.Item1 + 600, y);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.WOLF_POUNCE }, ct);
-        (await MoveToAsync(x + drain + 800)).Should().Be(x + drain + 800, "the skill's reach");
-        (await MoveToAsync(x + drain + 1600)).Should().Be(x + drain + 800, "the reach is used up: put back");
+        (await MoveToAsync(start.Item1 + 600, y)).Should().Be(start, "no victim, no jump");
+
+        var victim = (X: 0, Y: 0);
+        await server.OnTheTickAsync(() => victim = (dog.PositionX, dog.PositionY));
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.WOLF_POUNCE, TargetVid = (int)dog.Vid }, ct);
+        (await MoveToAsync(start.Item1, y + 700)).Should().Be(start, "not the way to the victim");
+        (await MoveToAsync(victim.X + 180, victim.Y)).Should().Be(start, "past the victim");
+        (await MoveToAsync(victim.X, victim.Y)).Should().Be(victim, "the jump itself");
     }
 
     /// <summary>The crimson soul ends whole when the SP runs out; the indigo one reaches the party</summary>

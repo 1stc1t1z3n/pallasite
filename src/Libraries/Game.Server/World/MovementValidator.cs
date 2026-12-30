@@ -99,6 +99,7 @@ internal sealed class MovementValidator
 
     private bool _started;
     private double _leap;
+    private int _leapX, _leapY;
     private double _leapUntilMs = double.NegativeInfinity;
     private double _lastMs;
     private double _budget;
@@ -144,10 +145,23 @@ internal sealed class MovementValidator
     }
 
     /// <summary>
-    /// A skill that jumps was used: for <see cref="LeapMs"/> the next reports may cover its reach even with nothing left of the budget. The reach is
-    /// the server's, it is not added to the budget, and walls count as always
+    /// A skill that jumps to a victim was used: for <see cref="LeapMs"/> the reports on the way to (<paramref name="toX"/>, <paramref name="toY"/>),
+    /// not past it, may cover its reach even with nothing left of the budget. Victim and reach are the server's, the reach is not added to the budget,
+    /// and walls count as always
     /// </summary>
-    public void Leap(double units, double nowMs) => (_leap, _leapUntilMs) = (units, nowMs + LeapMs);
+    public void Leap(int toX, int toY, double units, double nowMs) => (_leapX, _leapY, _leap, _leapUntilMs) = (toX, toY, units, nowMs + LeapMs);
+
+    /// <summary>How far past the victim of a jump a report may be, in map units (rounding)</summary>
+    public const double LeapRounding = 25;
+
+    private bool TowardsLeap(double dx, double dy)
+    {
+        double tx = _leapX - AnchorX, ty = _leapY - AnchorY;
+        var length = Math.Sqrt(tx * tx + ty * ty);
+        if (length < 1) return false;
+        var along = (dx * tx + dy * ty) / length;
+        return along >= 0 && along <= length + LeapRounding && Math.Abs(dx * ty - dy * tx) / length <= PushLineTolerance;
+    }
 
     /// <summary>After a push the client may still report positions from before it reached it: a refused one inside this window (ms) and near the line of the push is dropped without counting</summary>
     public const double PushGraceMs = 1500;
@@ -222,7 +236,7 @@ internal sealed class MovementValidator
         var dy = (double)y - AnchorY;
         var distance = Math.Sqrt(dx * dx + dy * dy);
         LastDistance = distance;
-        var leap = nowMs < _leapUntilMs ? _leap : 0;
+        var leap = nowMs < _leapUntilMs && TowardsLeap(dx, dy) ? _leap : 0;
         var saved = leap > 0 ? Math.Max(_budget, leap) : _budget; // an overdraft stays one without a jump
         LastAllowed = Math.Min(MaxStepDistance, saved + Slack);
 
@@ -248,7 +262,7 @@ internal sealed class MovementValidator
         {
             // may go below zero by up to Slack: an overdraft paid back by the next refills, not a free step
             var jumped = Math.Min(distance, leap);
-            _leap = leap - jumped;
+            _leap -= jumped;
             _budget -= distance - jumped;
             AnchorX = x;
             AnchorY = y;

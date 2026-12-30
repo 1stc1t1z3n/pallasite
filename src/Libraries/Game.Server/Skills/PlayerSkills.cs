@@ -873,7 +873,8 @@ public partial class PlayerSkills : IPlayerSkills
         if (cost > 0) _player.SendPoints();
         if (cooldownMs / 1000 > _skillsOptions.CooldownSaveSeconds) _player.SaveAffects(); // the wait goes on after a relog
 
-        if (skillId == ESkill.WOLF_POUNCE) _player.AllowLeap(proto.TargetRange); // the client jumps to its victim: up to the skill's reach
+        // the client jumps to its victim: towards it and up to the skill's reach (too far a victim was refused above)
+        if (skillId == ESkill.WOLF_POUNCE && target is Entity prey && prey != _player && _player.CanHurt(prey)) _player.AllowLeap(prey, proto.TargetRange);
 
         // an attack skill: its hits follow (attack packets or shots), or come now if it hits around its user
         if (skillId == ESkill.FLAME_SPIRIT) return true; // it strikes on its own

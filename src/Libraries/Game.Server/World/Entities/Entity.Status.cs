@@ -234,7 +234,7 @@ public abstract partial class Entity
         }
 
         // on a war ground, who has just stood up does not burn on when his protection is over
-        if ((IsPoisoned || IsBurning) && this is PlayerEntity { ReviveProtected: true, InWar: true }) RemoveBadStatus();
+        if ((IsPoisoned || IsBurning || IsBleeding) && this is PlayerEntity { ReviveProtected: true, InWar: true }) RemoveBadStatus();
         Tick(ref _poison, EDamageType.POISON, ctx.Delta);
         Tick(ref _fire, EDamageType.FIRE, ctx.Delta);
         // on a player it never kills; on a monster it does

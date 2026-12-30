@@ -2674,8 +2674,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// Puts the character back at a position and shows it again there to itself and to the players around, like
     /// the original does (a client ignores move packets about its own character)
     /// </summary>
-    /// <summary>A skill of his that jumps was used and paid for: the movement check takes its reach (see <see cref="MovementValidator.Leap"/>)</summary>
-    internal void AllowLeap(int units) => _movement.Leap(units, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+    /// <summary>A skill of his that jumps to a victim was used and paid for: the movement check takes its reach (see <see cref="MovementValidator.Leap"/>)</summary>
+    internal void AllowLeap(IEntity to, int units) => _movement.Leap(to.PositionX, to.PositionY, units, Connection.Server.Clock.Elapsed.TotalMilliseconds);
 
     private void PutBack(int x, int y)
     {
@@ -3475,7 +3475,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(FeelsPoison || IsBleeding || IsDisabled))
+                if (!(FeelsPoison || FeelsBleeding || IsDisabled))
                 {
                     var step = NaturalRecovery.Sp((long)maxSp, RecoveryNow(), RecoversSpiritByMagic, Health >= maxHp);
                     Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.SP_REGEN), _regenScale));
@@ -3498,7 +3498,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(FeelsPoison || IsBleeding || IsDisabled))
+                if (!(FeelsPoison || FeelsBleeding || IsDisabled))
                 {
                     var step = NaturalRecovery.Hp((long)maxHp, RecoveryNow());
                     Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.HP_REGEN), _regenScale));
@@ -5916,6 +5916,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             PoisonAffect => Ticks(skills.PoisonTicks),
             BurningAffect => Ticks(skills.FireTicks),
+            BleedAffect => Ticks(LycanSkills.BleedTicks),
             StunAffect => Math.Max(30, Math.Max(skills.BonusStunSeconds, skills.CrushStunSeconds)),
             SlowAffect => Math.Max(60, skills.BonusSlowSeconds),
             _ => null,
@@ -5981,6 +5982,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     /// <summary>Poisoned: by the bites that run, or by the affect alone, which comes back at a login with its time left and bites no more</summary>
     internal bool FeelsPoison => IsPoisoned || _activeAffects.Exists(a => a.Type == PoisonAffect);
+
+    /// <summary>Bleeding, as <see cref="FeelsPoison"/>: by the bites that run, or by the affect that came back at a login</summary>
+    internal bool FeelsBleeding => IsBleeding || _activeAffects.Exists(a => a.Type == BleedAffect);
 
     internal void CurePoison()
     {

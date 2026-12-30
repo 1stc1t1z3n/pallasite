@@ -84,20 +84,33 @@ public sealed class LycanSkillsTests
     {
         var check = new Pallasite.Game.World.MovementValidator(0, 0);
         check.Check(1500, 0, 0, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Accepted); // the 1350 saved, and the slack
-        check.Leap(800, 0);
+        check.Leap(3000, 0, 800, 0);
         check.Check(1900, 0, 1, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Accepted);
         check.Check(2300, 0, 2, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Accepted); // the other half
         check.Check(3100, 0, 3, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Corrected);
 
         var late = new Pallasite.Game.World.MovementValidator(0, 0);
         late.Check(1500, 0, 0, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Accepted);
-        late.Leap(800, 0);
+        late.Leap(1500, 3000, 800, 0);
         // the time of the jump is over: only what refilled since counts
         late.Check(1500, 1500, Pallasite.Game.World.MovementValidator.LeapMs, 0.1, null).Should().Be(Pallasite.Game.World.MovementVerdict.Corrected);
 
         var full = new Pallasite.Game.World.MovementValidator(0, 0);
-        full.Leap(800, 0);
+        full.Leap(3000, 0, 800, 0);
         full.Check(1700, 0, 0, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Corrected); // over what is saved: the reach is not on top
+    }
+
+    /// <summary>A jump counts towards its victim only, and not past it; another step leaves it unused</summary>
+    [Fact]
+    public void AJumpsReach_CountsOnlyTowardsItsVictim()
+    {
+        var check = new Pallasite.Game.World.MovementValidator(0, 0);
+        check.Check(1500, 0, 0, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Accepted);
+        check.Leap(2000, 0, 800, 0); // the victim 500 ahead
+        check.Check(1500, 600, 1, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Corrected); // another way
+        check.Check(2200, 0, 2, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Ignored); // past it
+        check.Check(900, 0, 3, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Ignored); // back
+        check.Check(2000, 0, 4, 0.45, null).Should().Be(Pallasite.Game.World.MovementVerdict.Accepted);
     }
 
     /// <summary>The four classes draw from their own skills only (the forgetting books)</summary>
