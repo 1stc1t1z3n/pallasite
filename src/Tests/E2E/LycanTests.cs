@@ -70,7 +70,7 @@ public sealed class LycanTests
     public async Task WithItOn_ABotMakesOne_WalksGrows_AndWearsOnlyWhatHeMayAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
+        await using var server = new TestServer { GameSettings = o => (o.Lycan.Enabled, o.Skills.WardAndBoost.Enabled) = (true, true) };
         await server.InitializeAsync();
         var (bot, _) = await server.EnterGameAsync("lobo2", "Lobo2", ct, EPlayerClassGendered.LYCAN_MALE);
         await using var _b = bot;
@@ -111,6 +111,14 @@ public sealed class LycanTests
             player.SetPoint(EPoint.SKILL, 1);
             player.Skills.SkillUp(ESkill.SHRED);
             player.GetPoint(EPoint.SKILL).Should().Be(0);
+
+            // the seventh and eighth skills (their own option): a ward is anybody's and takes his points; he has no boost yet
+            var theirs = (Pallasite.Game.Skills.PlayerSkills)player.Skills;
+            theirs.Grant(ESkill.WARD_SWORD_SPIN);
+            player.SetPoint(EPoint.SKILL, 1);
+            theirs.SkillUp(ESkill.WARD_SWORD_SPIN);
+            theirs.GetSkillLevel(ESkill.WARD_SWORD_SPIN).Should().Be((ESkillLevel)2);
+            theirs.BoostOfPath().Should().Be(ESkill.UNKNOWN);
         });
     }
 
@@ -206,7 +214,8 @@ public sealed class LycanTests
         // the points of piercing are what the soul gives: with INT 90 at the last level, the page's 11
         await server.OnTheTickAsync(() =>
         {
-            player.SetPoint(EPoint.IQ, 90);
+            player.AddPoint(EPoint.IQ, 88);
+            player.GetPoint(EPoint.IQ).Should().Be(90u);
             player.Mana = 10_000;
         });
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.CRIMSON_WOLF_SOUL }, ct);

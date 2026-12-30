@@ -48,7 +48,9 @@ public partial class PlayerSkills
     }
 
     /// <summary>The boost of his path, or <see cref="ESkill.UNKNOWN"/> without one (the Lycan has none yet)</summary>
-    internal ESkill BoostOfPath() => HasSkillGroup && _player.Player.PlayerClass.GetClass() != EPlayerClass.LYCAN ? WardAndBoost.All[JobIndex * 2 + (byte)_player.Player.SkillGroup - 1].Boost : ESkill.UNKNOWN;
+    internal ESkill BoostOfPath() => HasSkillGroup && _player.Player.PlayerClass.GetClass() != EPlayerClass.LYCAN
+        ? WardAndBoost.All[JobIndex * 2 + (byte)_player.Player.SkillGroup - 1].Boost
+        : ESkill.UNKNOWN;
 
     internal int BookChanceOf(ESkill id) => _skills.TryGetValue(id, out var skill) && skill.MasterType == ESkillMasterType.NORMAL ? ChanceBeforeMaster : 0;
 

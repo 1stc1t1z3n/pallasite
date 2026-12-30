@@ -223,7 +223,7 @@ internal sealed class MovementValidator
         var distance = Math.Sqrt(dx * dx + dy * dy);
         LastDistance = distance;
         var leap = nowMs < _leapUntilMs ? _leap : 0;
-        var saved = Math.Max(_budget, leap);
+        var saved = leap > 0 ? Math.Max(_budget, leap) : _budget; // an overdraft stays one without a jump
         LastAllowed = Math.Min(MaxStepDistance, saved + Slack);
 
         var violation = MovementViolation.None;
