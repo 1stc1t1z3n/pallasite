@@ -60,7 +60,20 @@ public class ServerStartException(string message, Exception? cause = null) : Exc
             await Console.Error.WriteLineAsync($"The server did not start: {fatal.Message}").ConfigureAwait(false);
             return ExitCode;
         }
+        catch (Exception e) when (Refused(e) is { Count: > 0 } faults)
+        {
+            // the options validation at the start: one line for each fault
+            foreach (var fault in faults) await Console.Error.WriteLineAsync($"The server did not start: {fault}").ConfigureAwait(false);
+            return ExitCode;
+        }
     }
+
+    private static List<string> Refused(Exception e) => e switch
+    {
+        OptionsValidationException refused => [.. refused.Failures],
+        AggregateException several => [.. several.InnerExceptions.SelectMany(Refused)],
+        _ => []
+    };
 
     /// <summary>The one inside, however deep it is wrapped</summary>
     public static ServerStartException? Find(Exception e) => e switch

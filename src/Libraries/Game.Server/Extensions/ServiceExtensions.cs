@@ -65,7 +65,8 @@ public static class ServiceExtensions
         // here and not in the configuration: a shorter list of an owner would keep the end of the default one
         services.AddOptions<GameOptions>().PostConfigure(o =>
         {
-            if (o.Drops.MetinStones.Count == 0) o.Drops.MetinStones = DropOptions.OriginalMetinStones;
+            // the draw looks the monster up by halves: sorted once here, in whatever order they are written
+            o.Drops.MetinStones = o.Drops.MetinStones.Count == 0 ? DropOptions.OriginalMetinStones : [.. o.Drops.MetinStones.OrderBy(m => m.MonsterProtoId)];
             if (o.Drops.SpiritStones.Count == 0) o.Drops.SpiritStones = DropOptions.OriginalSpiritStones;
         });
         services.AddOptions<GameOptions>().BindOptions("Game")
@@ -76,6 +77,9 @@ public static class ServiceExtensions
             .Validate(o => o.Guild.MaxMoney is >= 1 and <= int.MaxValue, "Game:Guild:MaxMoney is 1 to 2147483647: the client's field is a signed 32-bit number")
             .Validate(o => o.Guild is { WarMapReadySeconds: >= 0 and <= 3600, WarMapStopHours: >= 1 and <= 720, WarMapMaxCopies: >= 1 and <= 100, WarArenaKills: >= 1 and <= 10000 },
                 "Game:Guild: WarMapReadySeconds goes from 0 to 3600, WarMapStopHours from 1 to 720, WarMapMaxCopies from 1 to 100 and WarArenaKills from 1 to 10000")
+            .Validate<IServiceProvider>((o, provider) => BuiltInSettingsCheck.Faults(o.Drops, provider.GetService<IConfiguration>()) is not { Count: > 0 } faults
+                ? true
+                : throw new OptionsValidationException("Game", typeof(GameOptions), faults), "Game:Drops or job is not valid")
             .Validate(o => o.Drops.Delta.IsValid,
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")

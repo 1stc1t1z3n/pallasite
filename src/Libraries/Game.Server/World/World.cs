@@ -204,6 +204,8 @@ public partial class World : IWorld
                 throw new FatalLoadException($"Game:Maps:Closed has {name}, and this server has no map with that name");
         }
 
+        CheckKingdomsAndStones();
+
         var pvp = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp;
         foreach (var name in pvp is { Modes: true } ? pvp.HomeMaps.Keys : Enumerable.Empty<string>())
         {
@@ -218,6 +220,26 @@ public partial class World : IWorld
                 _logger.LogWarning("Game:Respawn:DynamicMaps has {Map}, and this server has no map with that name", name);
         }
         _serviceProvider.GetService<DungeonManager>()?.Validate(this);
+    }
+
+    /// <summary>
+    /// Where each kingdom starts is warned about, not refused: a realm may run with some of the maps, and a login that cannot be served there is
+    /// already handled. Spirit stones that an owner lists must be items; the built-in ones are not asked for, a small item table may lack them
+    /// </summary>
+    private void CheckKingdomsAndStones()
+    {
+        if (_serviceProvider.GetService<IOptions<GameOptions>>()?.Value is not { } options) return;
+        foreach (var (kingdom, town) in options.Empire.Where(e => e.Value.X != 0 || e.Value.Y != 0).OrderBy(e => e.Key))
+        {
+            if (GetMapAt(town.X, town.Y) is not { } map)
+                _logger.LogWarning("Game:Empire:{Kingdom}: no map of this server is at {X}, {Y}", (int)kingdom, town.X, town.Y);
+            else if (options.Maps.IsClosed(map.Name))
+                _logger.LogWarning("Game:Empire:{Kingdom}: the start is on {Map}, which is in Game:Maps:Closed", (int)kingdom, map.Name);
+        }
+
+        if (ReferenceEquals(options.Drops.SpiritStones, DropOptions.OriginalSpiritStones)) return;
+        var unknown = options.Drops.SpiritStones.Where(id => _itemManager.GetItem(id) is null).ToList();
+        if (unknown.Count > 0) throw new FatalLoadException($"Game:Drops:SpiritStones has {string.Join(", ", unknown)}, not in the items' table");
     }
 
     /// <summary>The groups and collections that had nobody known and were left out: said once already, so the maps say nothing of them</summary>

@@ -8,6 +8,14 @@ namespace Core.Tests;
 
 public class ServerStartExceptionTests
 {
+    [Fact]
+    public async Task RefusedOptionsEndWithTheExitCodeAsync()
+    {
+        var code = await ServerStartException.RunAsync(() => throw new Microsoft.Extensions.Options.OptionsValidationException("Game", typeof(object), ["job:0:StartHp is 1 to 2"]));
+
+        code.Should().Be(ServerStartException.ExitCode);
+    }
+
     [Theory]
     [InlineData(SocketError.AddressAlreadyInUse, true)]
     [InlineData(SocketError.AccessDenied, false)]
