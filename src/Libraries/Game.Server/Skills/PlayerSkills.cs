@@ -382,8 +382,8 @@ public partial class PlayerSkills : IPlayerSkills
         }
 
         if (method == ESkillLevelMethod.POINT && _player.SkillResetInFlight) return;
-        // the point, its count and the skill are written in one unit: not while the player's row would be left out of it
-        if (method == ESkillLevelMethod.POINT && wardOrBoost && _player.SnapshotHeld) return;
+        // the point, the skill (and a promise or a count) are written together with the player's row
+        if (method == ESkillLevelMethod.POINT && _player.RefusePointsWhileHeld()) return;
 
         if (method == ESkillLevelMethod.POINT)
         {

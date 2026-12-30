@@ -73,6 +73,14 @@ public partial class PlayerEntity
     /// <summary>A snapshot asked for now would wait or never be written: what must be saved with the player's row is refused</summary>
     internal bool SnapshotHeld => _yangFlight > 0 || _yangUnknown;
 
+    /// <summary><see cref="SnapshotHeld"/>, with the player told so: skill points are not changed meanwhile</summary>
+    internal bool RefusePointsWhileHeld()
+    {
+        if (!SnapshotHeld) return false;
+        this.SendText(Texts.Skills.PointsNotNow);
+        return true;
+    }
+
     /// <summary>Seconds a logout waits for a yang unit (<c>Game:YangUnitWaitSeconds</c>); a test sets it</summary>
     internal int? YangWaitSeconds { get; set; }
 

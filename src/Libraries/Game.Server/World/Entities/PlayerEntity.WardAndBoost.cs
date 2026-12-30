@@ -89,7 +89,7 @@ public partial class PlayerEntity
         }
 
         if (await window.PickAsync(window.Word(Texts.Skills.WardRemove), window.Word(Texts.Skills.ResetYes)) != 0 ||
-            !StillUsable(scroll) || SkillResetInFlight || SnapshotHeld || skills.Chosen(boost: false) == ESkill.UNKNOWN)
+            !StillUsable(scroll) || SkillResetInFlight || RefusePointsWhileHeld() || skills.Chosen(boost: false) == ESkill.UNKNOWN)
         {
             return;
         }
