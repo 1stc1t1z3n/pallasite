@@ -16,8 +16,8 @@ public static partial class Texts
             "{0} is too far away for a duel: they must be on the same map and in view.");
 
         public static readonly Text SafeZone = new("pvp.safe-zone",
-            "Não há duelos numa zona segura: nenhum dos dois pode lá estar.",
-            "No duels in a safe zone: neither of you can be in one.");
+            "Não há duelos na zona segura.",
+            "No duels in a safe zone.");
 
         public static readonly Text SameParty = new("pvp.same-party",
             "Não podes desafiar {0} para um duelo: estão no mesmo grupo.",

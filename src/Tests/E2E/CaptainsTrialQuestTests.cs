@@ -119,7 +119,7 @@ public sealed class CaptainsTrialQuestTests
 
         await DuelAsync(server, s, ct);
         await server.OnTheTickAsync(() => s.Quest.State.GetFlag("duel").Should().Be(1));
-        (await TalkAsync(s, "Não caíste", ct)).Should().NotBeNull();
+        (await TalkAsync(s, "Lutaste até ao fim", ct)).Should().NotBeNull();
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("done");
         await server.OnTheTickAsync(() => s.PlayerA.Inventory.Items.Where(i => i.ItemId == CaptainsTrial.Cape).Sum(i => (int)i.Count).Should().Be(5));
@@ -213,7 +213,7 @@ public sealed class CaptainsTrialQuestTests
             s.Quest.State.SetFlag("wolves", wolves);
         });
 
-        await TalkAsync(s, after == "done" ? "Não caíste" : duel == 0 ? "Ainda não acabaste" : "que faltam", ct);
+        await TalkAsync(s, after == "done" ? "Lutaste até ao fim" : duel == 0 ? "Ainda não acabaste" : "que faltam", ct);
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
         await server.OnTheTickAsync(() => (s.Quest.State.GetFlag("duel"), s.Quest.State.GetFlag("wolves")).Should().Be((duel, wolves), "what he had stays"));

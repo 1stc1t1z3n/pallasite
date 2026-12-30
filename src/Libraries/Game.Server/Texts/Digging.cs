@@ -43,10 +43,6 @@ public static partial class Texts
             "Não encontraste nada.",
             "You found nothing.");
 
-        public static readonly Text Trained = new("mining.trained",
-            "A picareta ganhou experiência: {0}/{1}.",
-            "The pickaxe gained experience: {0}/{1}.");
-
         public static readonly Text TrainedFull = new("mining.trained-full",
             "A picareta está cheia ({0}/{1}). Leva-a ao ferreiro para a melhorar.",
             "The pickaxe is full ({0}/{1}). Take it to the smith to upgrade it.");

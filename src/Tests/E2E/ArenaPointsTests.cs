@@ -34,8 +34,8 @@ public sealed class ArenaPointsTests
     // both queue, are called and say yes: the match starts and both follow the warp
     private static async Task StartAsync(TestServer server, HeadlessClient a, string nameA, HeadlessClient b, string nameB, bool followB, CancellationToken ct)
     {
-        var calledA = a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("nome aparece", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
-        var calledB = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("nome aparece", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        var calledA = a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("para aceitar ou recusar", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        var calledB = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("para aceitar ou recusar", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
         var seen = new List<string>();
         _ = a.WaitForAsync<ChatOutcoming>(m => { lock (seen) seen.Add(m.Message); return false; }, TimeSpan.FromSeconds(60), ct).ContinueWith(_ => { }, TaskScheduler.Default);
         await a.ChatAsync("/arena 1", ct);

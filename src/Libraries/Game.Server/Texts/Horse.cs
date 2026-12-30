@@ -53,7 +53,7 @@ public static partial class Texts
 
         public static readonly Text TicketBusy = new("horse.ticket.busy", "Fecha primeiro o que tens aberto.", "Close what you have open first.");
 
-        public static readonly Text TicketBought = new("horse.ticket.bought", "Alugaste um cavalo por {0} minutos. Boa viagem!", "You have hired a horse for {0} minutes. Safe travels!");
+        public static readonly Text TicketBought = new("horse.ticket.bought", "Alugaste um cavalo por {0} minutos.", "You have hired a horse for {0} minutes.");
 
         public static readonly Text TicketHeld = new("horse.ticket.held", "Já alugaste um cavalo: restam {0} minuto(s). Não pagas outra vez.", "You have hired a horse already: {0} minute(s) left. You do not pay again.");
 
@@ -89,7 +89,7 @@ public static partial class Texts
 
         public static readonly Text ManualWon = new("horse.manual.won", "Ganhaste 1 ponto de montada.", "You gained 1 riding point.");
 
-        public static readonly Text ManualFailed = new("horse.manual.failed", "Não foi desta. O manual desfez-se.", "Not this time. The manual crumbled.");
+        public static readonly Text ManualFailed = new("horse.manual.failed", "Falhaste e o manual desfez-se.", "You failed and the manual crumbled.");
 
         public static readonly Text RidingNeedsHorse = new("horse.riding.needs-horse", "Esta habilidade só funciona num cavalo militar.", "This skill only works on a military horse.");
 
@@ -123,7 +123,7 @@ public static partial class Texts
 
         public static readonly Text StableRevive = new("horse.stable.revive", "Reviver o meu cavalo", "Revive my horse");
 
-        public static readonly Text StableHello = new("horse.stable.hello", "Bem-vindo à cavalariça! Alugo cavalos por {0} minutos, a partir do nível {1}.", "Welcome to the stable! I hire out horses for {0} minutes, from level {1}.");
+        public static readonly Text StableHello = new("horse.stable.hello", "Alugo cavalos por {0} minutos, a partir do nível {1}.", "I hire out horses for {0} minutes, from level {1}.");
 
         public static readonly Text StableHire = new("horse.stable.hire", "Alugar um cavalo ({0} Yang)", "Hire a horse ({0} Yang)");
 

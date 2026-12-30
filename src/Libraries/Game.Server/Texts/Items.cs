@@ -96,36 +96,36 @@ public static partial class Texts
             "The marked place no longer exists: the mark was cleared.");
 
         public static readonly Text NoEffectYet = new("items.no-effect-yet",
-            "Este item ainda não faz nada neste servidor e não foi gasto.",
-            "This item does nothing on this server yet, and it was not used up.");
+            "Este item não tem efeito aqui.",
+            "This item has no effect here.");
 
         public static readonly Text ItemOnItself = new("items.on-itself",
             "Um item não pode ser usado nele próprio.",
             "An item cannot be used on itself.");
 
         public static readonly Text ItemInUse = new("items.in-use",
-            "Esse item está ocupado (troca, loja ou janela aberta): nada foi gasto.",
-            "That item is busy (trade, shop or open window): nothing was used up.");
+            "Esse item está ocupado (troca, loja ou janela aberta).",
+            "That item is busy (trade, shop or open window).");
 
         public static readonly Text TakeOffFirst = new("items.take-off-first",
-            "Tira primeiro o item do corpo: nada foi gasto.",
-            "Take the item off first: nothing was used up.");
+            "Tira primeiro o item do corpo.",
+            "Take the item off first.");
 
         public static readonly Text CloseShopFirst = new("items.close-shop-first",
-            "Fecha primeiro a tua loja: nada foi gasto.",
-            "Close your shop first: nothing was used up.");
+            "Fecha primeiro a tua loja.",
+            "Close your shop first.");
 
         public static readonly Text NoUseAlone = new("items.no-use-alone",
-            "Este item não se usa sozinho: nada foi gasto.",
-            "This item has no use on its own: nothing was used up.");
+            "Este item não se usa sozinho.",
+            "This item has no use on its own.");
 
         public static readonly Text CapeNotHere = new("items.cape-not-here",
             "Não podes usar a Capa de Bravura aqui.",
             "You cannot use the Bravery Cape here.");
 
         public static readonly Text DyeHairStyleOn = new("items.dye-hair-style-on",
-            "Tira primeiro o penteado: nada foi gasto.",
-            "Take off the hair style first: nothing was used up.");
+            "Tira primeiro o penteado.",
+            "Take off the hair style first.");
 
         /// <summary>{0}: the level from which the hair takes a dye again</summary>
         public static readonly Text DyeTooSoon = new("items.dye-too-soon",

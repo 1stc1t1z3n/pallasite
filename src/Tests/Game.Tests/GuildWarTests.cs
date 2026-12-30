@@ -170,7 +170,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         0 => text.Format(Language.En),
         1 => text.Format(Language.En, args[0]),
         2 => text.Format(Language.En, args[0], args[1]),
-        _ => text.Format(Language.En, args[0], args[1], args[2])
+        _ => text.Format(Language.En, args)
     };
 
     private async Task<GuildWar[]> RowsAsync()
@@ -585,8 +585,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         var (alpha, bravo) = (await GuildRowAsync(_alpha), await GuildRowAsync(_bravo));
         (alpha.LadderPoints, alpha.Wins, alpha.Losses, alpha.Draws).Should().Be((1050, 1u, 0u, 0u));
         (bravo.LadderPoints, bravo.Wins, bravo.Losses, bravo.Draws).Should().Be((930, 0u, 1u, 0u));
-        _ben.Chat.Should().Contain(Say(Texts.War.Won, "Bravo", 30, 10)).And.Contain(Say(Texts.War.Ladder, 1050));
-        _dora.Chat.Should().Contain(Say(Texts.War.Lost, "Alpha", 10, 30)).And.Contain(Say(Texts.War.Ladder, 930));
+        _ben.Chat.Should().Contain(Say(Texts.War.Won, "Bravo", 30, 10, 1050));
+        _dora.Chat.Should().Contain(Say(Texts.War.Lost, "Alpha", 10, 30, 930));
         _ben.States.Should().Contain(s => s.Phase == GuildWarPhase.End);
         _eva.Ended.Should().ContainSingle(p => p.First == _alpha && p.Second == _bravo);
         _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
@@ -1092,7 +1092,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 
         var (alpha, bravo) = (await GuildRowAsync(_alpha), await GuildRowAsync(_bravo));
         (alpha.LadderPoints, alpha.Wins, bravo.LadderPoints, bravo.Losses).Should().Be((1000, 1u, 1000, 1u));
-        _ben.Chat.Should().Contain(Say(Texts.War.Won, "Bravo", 30, 0)).And.Contain(Say(Texts.War.Ladder, 1000));
+        _ben.Chat.Should().Contain(Say(Texts.War.Won, "Bravo", 30, 0, 1000));
     }
 
     [Fact]
@@ -1264,10 +1264,10 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await SettleAsync(() => _ben.States.Any(s => s.Phase == GuildWarPhase.End) && dora2.States.Any(s => s.Phase == GuildWarPhase.End));
         (await GuildRowAsync(_alpha)).LadderPoints.Should().Be(1050);
         (await GuildRowAsync(_bravo)).LadderPoints.Should().Be(930);
-        _ben.Chat.Count(c => c == Say(Texts.War.Won, "Bravo", 30, 10)).Should().Be(1);
-        ben2.Chat.Count(c => c == Say(Texts.War.Won, "Bravo", 30, 10)).Should().Be(1);
-        dora2.Chat.Count(c => c == Say(Texts.War.Lost, "Alpha", 10, 30)).Should().Be(1);
-        _dora.Chat.Count(c => c == Say(Texts.War.Lost, "Alpha", 10, 30)).Should().Be(1);
+        _ben.Chat.Count(c => c == Say(Texts.War.Won, "Bravo", 30, 10, 1050)).Should().Be(1);
+        ben2.Chat.Count(c => c == Say(Texts.War.Won, "Bravo", 30, 10, 1050)).Should().Be(1);
+        dora2.Chat.Count(c => c == Say(Texts.War.Lost, "Alpha", 10, 30, 930)).Should().Be(1);
+        _dora.Chat.Count(c => c == Say(Texts.War.Lost, "Alpha", 10, 30, 930)).Should().Be(1);
         _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
         core2.Wars.AreEnemies(ben2.Entity, dora2.Entity).Should().BeFalse();
     }

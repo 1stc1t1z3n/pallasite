@@ -84,8 +84,8 @@ public static partial class Texts
             "You cannot buy this item now.");
 
         public static readonly Text Changed = new("private-shop.changed",
-            "A loja mudou. Abre-a outra vez para veres os preços de agora.",
-            "The shop changed. Open it again to see the current prices.");
+            "A loja mudou: abre-a outra vez.",
+            "The shop changed: open it again.");
 
         public static readonly Text Sold = new("private-shop.sold",
             "Vendeste um item por {0} yang.",

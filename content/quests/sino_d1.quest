@@ -20,8 +20,8 @@ start {
     daily @patrol.today "Já fizeste a ronda de hoje. Volta amanhã." | "You did today's round. Come back tomorrow."
 
     offer {
-        captain: @patrol.hello "A ronda de hoje: *{count:kills}* {monster:prey}. Podes fazê-la a qualquer hora. Quando voltares, há yang e poções para ti." |
-            "Today's round: *{count:kills}* {monster:prey}. Any hour will do. When you are back, there is yang and potions for you."
+        captain: @patrol.hello "A ronda de hoje: *{count:kills}* {monster:prey}. Quando voltares, há yang e poções para ti." |
+            "Today's round: *{count:kills}* {monster:prey}. When you are back, there is yang and potions for you."
     }
 }
 

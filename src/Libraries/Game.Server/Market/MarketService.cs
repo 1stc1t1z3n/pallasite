@@ -291,10 +291,9 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             item.PlayerId = 0;
             p.SendPoints();
             var name = NameOf(item.ItemId);
-            Say(p, Texts.Market.Fee, fee, price - FeeOf(price, o.SaleFeePercent));
             await CountListingAsync(p, account); // only a listing that was written counts for the day
             await WarnLowListingAsync(repo, row, price, account);
-            Say(p, Texts.Market.Listed, name, price, hours); // last: the reply code is made from it
+            Say(p, Texts.Market.Listed, name, price, hours, fee, price - FeeOf(price, o.SaleFeePercent)); // last: the reply code is made from it
             await p.ForgetCachedItemAsync(item);
         }
         finally

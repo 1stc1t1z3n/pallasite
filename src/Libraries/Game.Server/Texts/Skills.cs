@@ -12,12 +12,12 @@ public static partial class Texts
             "You forgot one point of {0}. The point is yours again.");
 
         public static readonly Text ForgetNothing = new("skills.forget-nothing",
-            "Não tens a habilidade deste livro, por isso o livro não foi gasto.",
-            "You do not have the skill of this book, so the book was not used up.");
+            "Não tens a habilidade deste livro.",
+            "You do not have the skill of this book.");
 
         public static readonly Text ForgetMaster = new("skills.forget-master",
-            "Esta habilidade já é de Mestre: o livro não a faz esquecer e não foi gasto.",
-            "This skill is already a Master one: the book cannot make you forget it and was not used up.");
+            "Esta habilidade já é de Mestre: o livro não a faz esquecer.",
+            "This skill is already a Master one: the book cannot make you forget it.");
 
         public static readonly Text OwnLanguage = new("skills.own-language",
             "Já falas a língua do teu reino.",
@@ -120,8 +120,8 @@ public static partial class Texts
         public static readonly Text ResetYes = new("skills.reset-yes", "Sim, esquecer", "Yes, forget it");
 
         public static readonly Text NothingToReset = new("skills.nothing-to-reset",
-            "Não tens nenhuma habilidade de classe para esquecer: nada foi gasto.",
-            "You have no class skill to forget: nothing was used up.");
+            "Não tens nenhuma habilidade de classe para esquecer.",
+            "You have no class skill to forget.");
 
         public static readonly Text BookFailed = new("skills.book-failed",
             "Não conseguiste ler o livro de habilidade.",
@@ -137,7 +137,7 @@ public static partial class Texts
             "You can only read this book from level {0}.");
 
         public static readonly Text ChooseGroup = new("skills.choose-group",
-            "Já podes escolher o teu caminho de habilidades! Abre a janela de Habilidades e escolhe o Grupo 1 ou o Grupo 2.",
-            "You can now choose your skill path! Open the Skills window and pick Group 1 or Group 2.");
+            "Já podes escolher o caminho de habilidades na janela de Habilidades.",
+            "You can now choose your skill path in the Skills window.");
     }
 }

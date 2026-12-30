@@ -47,12 +47,12 @@ step fell {
             yang 8000
             item armor
         }
-        captain: @captain.rewarded "Ouvi-a rebentar daqui. A terra já respira. Leva isto, que bem o ganhaste: {item:armor}. Quando fores mais forte, volta. Quero ver do que és capaz frente a outra pessoa." |
-            "I heard it burst from here. The land breathes again. Take this {item:armor|armour}, you earned it. When you are stronger, return. I want to see what you can do against another person."
+        captain: @captain.rewarded "Ouvi-a rebentar daqui. Leva isto, que bem o ganhaste: {item:armor}. Quando fores mais forte, volta. Quero ver do que és capaz frente a outra pessoa." |
+            "I heard it burst from here. Take this {item:armor|armour}, you earned it. When you are stronger, return. I want to see what you can do against another person."
     }
 }
 
 piece a_group() {
-    captain: @captain.group "Junta um grupo de pelo menos 2 pessoas e destruam-na. Para convidar alguém, clica no jogador e escolhe «Grupo». Lutem juntos e fiquem ao pé dela até cair: quem estiver longe não conta." |
-        "Form a group of at least 2 people and destroy it. To invite someone, click the player and choose «Party». Fight together and stay close until it falls: whoever is far away does not count."
+    captain: @captain.group "Junta um grupo de pelo menos 2 pessoas e destruam-na. Para convidar, clica no jogador e escolhe «Grupo». Lutem juntos e fiquem ao pé dela até cair: quem estiver longe não conta." |
+        "Form a group of at least 2 people and destroy it. To invite, click the player and choose «Party». Fight together and stay close until it falls: whoever is far away does not count."
 }
