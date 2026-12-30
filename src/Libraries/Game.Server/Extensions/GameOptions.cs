@@ -1185,6 +1185,24 @@ public class DropOptions
     /// </summary>
     public DeltaChances Delta { get; set; } = new DeltaChances();
 
+    /// <summary>What a server that sets no <see cref="MetinStones"/> has</summary>
+    public static readonly IReadOnlyList<MetinStoneDrop> OriginalMetinStones =
+    [
+        new(8005, 60, [30, 30, 30, 9, 1]), // metin of battle
+        new(8006, 60, [28, 29, 31, 11, 1]), // metin of greed
+        new(8007, 60, [24, 29, 32, 13, 2]), // metin of black
+        new(8008, 60, [22, 28, 33, 15, 2]), // metin of darkness
+        new(8009, 60, [21, 27, 33, 17, 2]), // metin of jealousy
+        new(8010, 60, [18, 26, 34, 20, 2]), // metin of soul
+        new(8011, 60, [14, 26, 35, 22, 3]), // metin of shadow
+        new(8012, 60, [10, 26, 37, 24, 3]), // metin of toughness
+        new(8013, 60, [2, 26, 40, 29, 3]), // metin of devil
+        new(8014, 60, [0, 26, 41, 30, 3]), // metin of fall
+    ];
+
+    /// <summary>What a server that sets no <see cref="SpiritStones"/> has</summary>
+    public static readonly IReadOnlyList<uint> OriginalSpiritStones = [.. Enumerable.Range(28030, 14).Select(i => (uint)i)];
+
     /// <summary>
     /// Contains metin stone info regarding spirit stone chances and rank level chances (+0,+1,+2...)
     /// </summary>

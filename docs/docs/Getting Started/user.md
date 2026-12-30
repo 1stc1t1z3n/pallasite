@@ -103,6 +103,9 @@ replaces the shipped files leaves it). `Pallasite.Single`, `Pallasite.Game` and 
 `appsettings.json` and `appsettings.{Environment}.json`; environment variables and the command line still win. A fault in
 it stops the start, with the line. Keep it when you move to a new version.
 
+A list that is in two of your files is joined entry by entry: the first entry of the later file changes the first one of
+the earlier, and what the earlier one has beyond that stays.
+
 ```json
 { "Hosting": { "IpAddress": "0.0.0.0" } }
 ```

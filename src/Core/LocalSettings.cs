@@ -28,11 +28,11 @@ public static class LocalSettings
         {
             sources.Insert(sources.IndexOf(last) + 1, local);
         }
-        catch (InvalidDataException e)
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             // the line only: the parser's message may quote a value
-            var line = e.InnerException?.InnerException is System.Text.Json.JsonException { LineNumber: { } n } ? $", line {n + 1}" : "";
-            throw new ServerStartException($"{FileName}{line}: the file is not valid JSON settings", e);
+            var why = e.InnerException?.InnerException is System.Text.Json.JsonException { LineNumber: { } n } ? $", line {n + 1}: the file is not valid JSON settings" : ": the file cannot be read";
+            throw new ServerStartException(FileName + why, e);
         }
 
         if (local.FileProvider?.GetFileInfo(FileName).Exists == true) builder.Services.AddHostedService(p => new Notice(p.GetRequiredService<ILogger<Notice>>()));
