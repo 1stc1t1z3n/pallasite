@@ -64,6 +64,8 @@ No programming and no .NET install needed: take the download for Windows or Linu
 (Portuguese: `START-HERE.pt-PT.md`). No game data and no client are included. The same instructions:
 [START-HERE](.github/release/START-HERE.md), [START-HERE.pt-PT](.github/release/START-HERE.pt-PT.md).
 
+With Docker, one container holds the whole server: [Docker](docs/docs/Getting%20Started/docker.md).
+
 ## Quick start for developers
 
 You need the [.NET SDK 11](https://dotnet.microsoft.com/download) (the exact version is in

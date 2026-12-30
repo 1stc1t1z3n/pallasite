@@ -4,6 +4,8 @@
 
 In this guide a _User_ refers to someone who wants to run a server with Pallasite.
 
+With Docker instead, one container holds the whole server: [Docker](docker.md).
+
 ## Prerequisites
 
 * A Metin2 client compatible with version 40250, with its files unpacked. You have to provide it: this project does not
