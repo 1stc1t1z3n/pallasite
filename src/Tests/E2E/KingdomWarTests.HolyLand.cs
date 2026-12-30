@@ -133,6 +133,8 @@ public partial class KingdomWarTests
             victim.StartDamageOverTime(EDamageType.FIRE, other, 1, 60, TimeSpan.FromSeconds(1)).Should().BeTrue();
         });
         await server.WaitOnTheTickAsync(() => !Of(server, "Guerreiro1").IsBurning, "put out on one who just stood up", ct);
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").StartBleeding(Of(server, "Guerreiro2"), 1, 60, TimeSpan.FromSeconds(1)).Should().BeTrue());
+        await server.WaitOnTheTickAsync(() => !Of(server, "Guerreiro1").IsBleeding, "nor does the bleeding go on", ct);
 
         await server.OnTheTickAsync(() =>
         {

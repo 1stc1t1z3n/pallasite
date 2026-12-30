@@ -29,7 +29,7 @@ internal readonly record struct ClassRules(
         EPlayerClass.NINJA => new("Assassin", EAntiFlags.ASSASSIN, EPoint.ATTACK_BONUS_ASSASSIN, EPoint.RESIST_ASSASSIN, 31),
         EPlayerClass.SURA => new("Sura", EAntiFlags.SURA, EPoint.ATTACK_BONUS_SURA, EPoint.RESIST_SURA, 61),
         EPlayerClass.SHAMAN => new("Shaman", EAntiFlags.SHAMAN, EPoint.ATTACK_BONUS_SHAMAN, EPoint.RESIST_SHAMAN, 91),
-        EPlayerClass.LYCAN => new("Lycan", 0, null, null, null),
+        EPlayerClass.LYCAN => new("Lycan", 0, null, null, 170),
         _ => throw new ArgumentOutOfRangeException(nameof(@class), @class, "a class without rules"),
     };
 

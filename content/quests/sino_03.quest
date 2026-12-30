@@ -17,6 +17,7 @@ text first_path = by class {
     ninja @path.ninja.option1 "Lâmina" | "Blade"
     sura @path.sura.option1 "Arma Encantada" | "Enchanted Weapon"
     shaman @path.shaman.option1 "Dragão" | "Dragon"
+    lycan @path.lycan.option1 "Instinto" | "Instinct"
 }
 
 text second_path = by class {
@@ -56,7 +57,8 @@ step path {
                 option first_path {
                     confirm(a, first_path)
                 }
-                option second_path {
+                // the Lycan has one path
+                option second_path if class is not lycan {
                     confirm(b, second_path)
                 }
                 option @idosa.unsure.option "Ainda não sei." | "I do not know yet." {

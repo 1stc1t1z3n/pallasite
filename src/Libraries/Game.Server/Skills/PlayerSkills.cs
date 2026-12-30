@@ -41,7 +41,7 @@ public partial class PlayerSkills : IPlayerSkills
     public const int SKILL_MAX_NUM = byte.MaxValue;
     public const ESkillLevel SKILL_MAX_LEVEL = ESkillLevel.PERFECT_MASTER_P;
     public const int SKILL_COUNT = 6;
-    public const int JOB_MAX_NUM = 4;
+    public const int JOB_MAX_NUM = 5;
     public const int SKILL_GROUP_MAX_NUM = 2;
     public const int MINIMUM_LEVEL = 5;
     public const int MINIMUM_LEVEL_SUB_SKILLS = 10;
@@ -95,6 +95,14 @@ public partial class PlayerSkills : IPlayerSkills
                 ESkill.LIGHTNING_THROW, ESkill.SUMMON_LIGHTNING, ESkill.LIGHTNING_CLAW, ESkill.CURE, ESkill.SWIFTNESS,
                 ESkill.ATTACK_UP
             }
+        },
+        // Lycan: one path, the second is empty
+        {
+            {
+                ESkill.SHRED, ESkill.WOLF_BREATH, ESkill.WOLF_CLAW, ESkill.WOLF_POUNCE, ESkill.CRIMSON_WOLF_SOUL,
+                ESkill.INDIGO_WOLF_SOUL
+            },
+            { default, default, default, default, default, default }
         }
     };
 
@@ -117,8 +125,8 @@ public partial class PlayerSkills : IPlayerSkills
         ESkill.PENETRATION_RESISTANCE
     ];
 
-    /// <summary>Every class skill of the four classes</summary>
-    internal static readonly ESkill[] ClassSkills = [.. SkillList.Cast<ESkill>().Where(s => s != 0)];
+    /// <summary>Every class skill of the four classes (the Lycan's are not here: what the four draw from stays as it was)</summary>
+    internal static readonly ESkill[] ClassSkills = [.. SkillList.Cast<ESkill>().Where(s => s != 0 && !LycanSkills.Ids.Contains(s))];
 
     /// <summary>
     /// Whether any player can raise this skill: the ones of the classes and, of the passive ones, those that take points or have a
@@ -170,7 +178,7 @@ public partial class PlayerSkills : IPlayerSkills
     {
         if (!skillGroup.IsDefined() && skillGroup != 0) return;
         if (_player.GetPoint(EPoint.LEVEL) < MINIMUM_LEVEL) return;
-        if (skillGroup != 0 && JobIndex >= JOB_MAX_NUM) return; // a class with no skills yet (the Lycan)
+        if (skillGroup != 0 && !HasPath(skillGroup)) return;
 
         // todo: prevent changing skill group in certain situations
         if (_player.SkillResetInFlight) return; // a refused write would put back a skill of the path left behind
@@ -399,6 +407,7 @@ public partial class PlayerSkills : IPlayerSkills
                 case ESkillCategoryType.NINJA_SKILLS: // ninja
                 case ESkillCategoryType.SURA_SKILLS: // sura
                 case ESkillCategoryType.SHAMAN_SKILLS: // shaman
+                case ESkillCategoryType.LYCAN_SKILLS:
                     idx = EPoint.SKILL;
                     break;
                 case ESkillCategoryType.HORSE_SKILLS:
@@ -427,7 +436,7 @@ public partial class PlayerSkills : IPlayerSkills
                         // after a Skill Reset Document the first class skill raised to 17 with a point is a Master for certain
                         if (method == ESkillLevelMethod.POINT && GetSkillLevel(proto.Id) == MINIMUM_SKILL_LEVEL_UPGRADE &&
                             proto.Type is ESkillCategoryType.WARRIOR_SKILLS or ESkillCategoryType.NINJA_SKILLS or ESkillCategoryType.SURA_SKILLS
-                                or ESkillCategoryType.SHAMAN_SKILLS && !wardOrBoost && _player.HasMasterPromise)
+                                or ESkillCategoryType.SHAMAN_SKILLS or ESkillCategoryType.LYCAN_SKILLS && !wardOrBoost && _player.HasMasterPromise)
                         {
                             SetLevel(proto.Id, ESkillLevel.MASTER_M1);
                             _player.KeepPromised((Skill)skill);
@@ -525,7 +534,9 @@ public partial class PlayerSkills : IPlayerSkills
                    _player.Player.PlayerClass.GetClass() == EPlayerClass.NINJA;
         }
 
-        return (int)proto.Type - 1 == JobIndex;
+        return proto.Type == ESkillCategoryType.LYCAN_SKILLS
+            ? _player.Player.PlayerClass.GetClass() == EPlayerClass.LYCAN
+            : (int)proto.Type - 1 == JobIndex;
     }
 
     internal ESkillLevel GetSkillLevel(ESkill skillId)
@@ -831,6 +842,8 @@ public partial class PlayerSkills : IPlayerSkills
             }
         }
 
+        if (skillId == ESkill.INDIGO_WOLF_SOUL) BlessParty(proto, value, value2, duration, duration2);
+
         if (helpsAMember && (put1 || put2))
         {
             _player.TookPartByBlessing(Math.Max(put1 ? duration : 0, put2 ? duration2 : 0));
@@ -860,6 +873,9 @@ public partial class PlayerSkills : IPlayerSkills
         if (cost > 0) _player.SendPoints();
         if (cooldownMs / 1000 > _skillsOptions.CooldownSaveSeconds) _player.SaveAffects(); // the wait goes on after a relog
 
+        // the client jumps to its victim: towards it and up to the skill's reach (too far a victim was refused above)
+        if (skillId == ESkill.WOLF_POUNCE && target is Entity prey && prey != _player && _player.CanHurt(prey)) _player.AllowLeap(prey, proto.TargetRange);
+
         // an attack skill: its hits follow (attack packets or shots), or come now if it hits around its user
         if (skillId == ESkill.FLAME_SPIRIT) return true; // it strikes on its own
         // a skill that ends behind its victim: the server puts the player there, once for each use (the ambush is judged from where he stood before)
@@ -868,6 +884,34 @@ public partial class PlayerSkills : IPlayerSkills
             _player.LeapBehind(foe, behind);
         OpenCast(skillId, proto, level, grandMaster, cooldownMs, target?.Vid ?? 0, from);
         return true;
+    }
+
+    /// <summary>The indigo soul reaches the members of his party too, those he could give it to (same kingdom, in reach, not dueling)</summary>
+    private void BlessParty(SkillData proto, int value, int value2, int duration, int duration2)
+    {
+        if (_player.Party is not { } party) return;
+        var helped = false;
+        foreach (var other in _player.NearbyEntities)
+        {
+            if (other is not PlayerEntity member || member == _player || member.Party?.Id != party.Id || !_player.CanSupport(member, proto)) continue;
+            // as with any buff for another: one that is as good is not replaced
+            if (!member.HasAtLeast((uint)proto.Id, proto.PointOnType, value, duration))
+            {
+                member.AddAffect((uint)proto.Id, proto.PointOnType, value, 0, duration, 0);
+                helped = true;
+            }
+
+            if (!member.HasAtLeast((uint)proto.Id, proto.PointOnType2, value2, duration2))
+            {
+                member.AddAffect((uint)proto.Id, proto.PointOnType2, value2, 0, duration2, 0);
+                helped = true;
+            }
+        }
+
+        if (!helped) return;
+        _player.TookPartByBlessing(Math.Max(duration, duration2));
+        _player.Acted();
+        _player.Cast();
     }
 
     /// <summary>The skills that first make their user fast and hit when used again (the original's charge skills)</summary>
@@ -890,7 +934,8 @@ public partial class PlayerSkills : IPlayerSkills
         type <= byte.MaxValue && (ESkill)(byte)type is ESkill.BERSERKER_FURY
         or ESkill.AURA_OF_THE_SWORD or ESkill.STRONG_BODY or ESkill.STEALTH or ESkill.FEATHER_WALK
         or ESkill.ENCHANTED_BLADE or ESkill.FEAR or ESkill.ENCHANTED_ARMOR or ESkill.DARK_PROTECTION or ESkill.BLESSING
-        or ESkill.REFLECT or ESkill.DRAGON_AID or ESkill.SWIFTNESS or ESkill.ATTACK_UP;
+        or ESkill.REFLECT or ESkill.DRAGON_AID or ESkill.SWIFTNESS or ESkill.ATTACK_UP
+        or ESkill.CRIMSON_WOLF_SOUL or ESkill.INDIGO_WOLF_SOUL;
 
     /// <summary>
     /// Cooldown after cast speed (100 = normal): above 100 it shrinks in proportion (200 halves it),
@@ -1260,6 +1305,10 @@ public partial class PlayerSkills : IPlayerSkills
     private int JobIndex => (int)_player.Player.PlayerClass.GetClass();
 
     internal bool HasSkillGroup => _player.Player.SkillGroup is ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B && JobIndex < JOB_MAX_NUM;
+
+    /// <summary>The Lycan has one path, and only while his skills exist (the class is on)</summary>
+    private bool HasPath(ESkillGroup group) => _player.Player.PlayerClass.GetClass() != EPlayerClass.LYCAN ||
+                                               group == ESkillGroup.BRANCH_A && _skillManager.GetSkill(ESkill.SHRED) is not null;
 
     /// <summary>The class skills of his path that have a level: what a Skill Reset Document can give back</summary>
     internal List<ESkill> Forgettable()

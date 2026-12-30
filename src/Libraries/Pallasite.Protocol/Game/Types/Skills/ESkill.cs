@@ -97,6 +97,15 @@ public enum ESkill : byte
     GUILD_JUMUN = 157,
     GUILD_TELEPORT = 158,
     GUILD_DOOR = 159,
+
+    // Lycan (our numbers: no client table has them)
+    SHRED = 170,
+    WOLF_BREATH = 171,
+    WOLF_CLAW = 172,
+    WOLF_POUNCE = 173,
+    CRIMSON_WOLF_SOUL = 174,
+    INDIGO_WOLF_SOUL = 175,
+
     // Seventh and eighth skills (Game:Skills:WardAndBoost): the server's own numbers, listed with what each is for in WardAndBoost
     WARD_SWORD_SPIN = 221,
     WARD_SPIRIT_STRIKE = 222,

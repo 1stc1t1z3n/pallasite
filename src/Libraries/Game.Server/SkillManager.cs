@@ -1,8 +1,11 @@
 ﻿using System.Collections.Immutable;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Skills;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Services;
+using Pallasite.Game.Skills;
 
 namespace Pallasite.Game;
 
@@ -17,9 +20,12 @@ public class SkillManager : ISkillManager, ILoadable
     /// <summary>All of them, for the tools</summary>
     internal ImmutableArray<SkillData> Skills => _skills;
 
-    public SkillManager(IParserService parserService)
+    private readonly bool _lycan;
+
+    public SkillManager(IParserService parserService, IOptions<GameOptions>? game = null)
     {
         _parserService = parserService;
+        _lycan = game?.Value.Lycan.Enabled ?? false;
     }
 
     public SkillData? GetSkill(ESkill id)
@@ -63,7 +69,8 @@ public class SkillManager : ISkillManager, ILoadable
             return;
         }
 
-        _skills = await _parserService.GetSkillsAsync("skilltable.txt", token);
+        var table = await _parserService.GetSkillsAsync("skilltable.txt", token);
+        _skills = _lycan ? table.AddRange(LycanSkills.Rows.Where(row => table.All(x => x.Number != row.Number))) : table;
     }
 
     public Task ReloadAsync(CancellationToken token = default)

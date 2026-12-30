@@ -51,7 +51,8 @@ public partial class PlayerEntity
         var ward = skills.Chosen(boost: false);
         if (ward == ESkill.UNKNOWN || skills.GetSkillLevel(ward) < PlayerSkills.SKILL_MAX_LEVEL) this.SendText(Texts.Skills.WardFirst);
         else if (skills.Chosen(boost: true) != ESkill.UNKNOWN) this.SendText(Texts.Skills.WardAlready);
-        else await LearnFromManualAsync(skills, manual, skills.BoostOfPath());
+        else if (skills.BoostOfPath() is var boost && boost == ESkill.UNKNOWN) this.SendText(Texts.Skills.CannotLearn); // no path, or a class with no boost
+        else await LearnFromManualAsync(skills, manual, boost);
     }
 
     private async Task LearnFromManualAsync(PlayerSkills skills, ItemInstance manual, ESkill id)

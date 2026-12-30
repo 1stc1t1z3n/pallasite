@@ -2674,6 +2674,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// Puts the character back at a position and shows it again there to itself and to the players around, like
     /// the original does (a client ignores move packets about its own character)
     /// </summary>
+    /// <summary>A skill of his that jumps to a victim was used and paid for: the movement check takes its reach (see <see cref="MovementValidator.Leap"/>)</summary>
+    internal void AllowLeap(IEntity to, int units) => _movement.Leap(to.PositionX, to.PositionY, units, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+
     private void PutBack(int x, int y)
     {
         Stop();
@@ -3472,7 +3475,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(FeelsPoison || IsDisabled))
+                if (!(FeelsPoison || FeelsBleeding || IsDisabled))
                 {
                     var step = NaturalRecovery.Sp((long)maxSp, RecoveryNow(), RecoversSpiritByMagic, Health >= maxHp);
                     Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.SP_REGEN), _regenScale));
@@ -3495,7 +3498,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
             else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!(FeelsPoison || IsDisabled))
+                if (!(FeelsPoison || FeelsBleeding || IsDisabled))
                 {
                     var step = NaturalRecovery.Hp((long)maxHp, RecoveryNow());
                     Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.HP_REGEN), _regenScale));
@@ -4144,8 +4147,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 // the level and the vitality are what it is worked out from, and there are many ways to change them (a level, a point, a point taken back, a command): the value is
                 // worked out again when it is read and either has moved, never on a tick
                 if (_defenceFrom != DefenceKey()) CalculateDefence();
-                return _defence + (uint)Math.Max(0,
-                    GetBonus(EApplyType.DEF_GRADE_BONUS) + GetBonus(EApplyType.DEF_GRADE));
+                return (uint)Math.Max(0L, _defence + Math.Max(0L,
+                    GetBonus(EApplyType.DEF_GRADE_BONUS) + GetBonus(EApplyType.DEF_GRADE)) - DefenceCut);
             // For the character window only: no damage reads them (the classic game shows them and never uses them). A form (a player that
             // became a monster) shows the same numbers as its physical ones
             case EPoint.MAGIC_ATTACK_GRADE:
@@ -5692,7 +5695,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                     if (--affect.SecondsLeft > 0) return OneSecond;
                 }
 
-                RemoveAffect(affect);
+                // a crimson soul that ran out of SP goes whole, also the part that costs nothing by itself
+                if (type == (uint)ESkill.CRIMSON_WOLF_SOUL && Mana < spCost) RemoveAffects(type);
+                else RemoveAffect(affect);
                 return TimeSpan.Zero;
             }, OneSecond, retryAfter: OneSecond); // removed, the affect would stay on and cost nothing
         }
@@ -5911,6 +5916,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             PoisonAffect => Ticks(skills.PoisonTicks),
             BurningAffect => Ticks(skills.FireTicks),
+            BleedAffect => Ticks(LycanSkills.BleedTicks),
             StunAffect => Math.Max(30, Math.Max(skills.BonusStunSeconds, skills.CrushStunSeconds)),
             SlowAffect => Math.Max(60, skills.BonusSlowSeconds),
             _ => null,
@@ -5970,11 +5976,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private const uint PremiumAffectFirst = 500, PremiumAffectLast = 509;
     internal const uint StunAffect = 210, PolymorphAffect = 220, ChatBlockAffect = 223;
     private const uint PoisonAffect = 209, SlowAffect = 211, BurningAffect = 216;
+    private const uint BleedAffect = 217; // our own number (not a skill's: 221 to 238 are the wards and boosts)
 
     private protected override bool SlowsTheSpeed => false;
 
     /// <summary>Poisoned: by the bites that run, or by the affect alone, which comes back at a login with its time left and bites no more</summary>
     internal bool FeelsPoison => IsPoisoned || _activeAffects.Exists(a => a.Type == PoisonAffect);
+
+    /// <summary>Bleeding, as <see cref="FeelsPoison"/>: by the bites that run, or by the affect that came back at a login</summary>
+    internal bool FeelsBleeding => IsBleeding || _activeAffects.Exists(a => a.Type == BleedAffect);
 
     internal void CurePoison()
     {
@@ -5984,7 +5994,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private protected override void OnBadStatusRemoved()
     {
-        foreach (var type in (ReadOnlySpan<uint>)[PoisonAffect, BurningAffect, StunAffect, SlowAffect]) RemoveAffects(type);
+        foreach (var type in (ReadOnlySpan<uint>)[PoisonAffect, BurningAffect, StunAffect, SlowAffect, BleedAffect]) RemoveAffects(type);
     }
 
     internal override void RemoveGoodAffects()
@@ -6065,9 +6075,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     /// <summary>The client draws poison, fire, stun and slow from the affects, so each also goes on as one</summary>
     private protected override void OnStatusStarted(EDamageType? dot, int seconds, bool stun = false, bool slow = false,
-        int slowPercent = 0)
+        int slowPercent = 0, bool bleed = false)
     {
-        if (stun)
+        if (bleed)
+        {
+            AddAffect(BleedAffect, EApplyType.NONE, 0, (uint)EAffectFlags.POISON, seconds, 0, evenIfZero: true);
+        }
+        else if (stun)
         {
             AddAffect(StunAffect, EApplyType.NONE, 0, (uint)EAffectFlags.STUN, seconds, 0, evenIfZero: true);
         }

@@ -76,7 +76,7 @@ public partial class PlayerSkills
         foreach (var (id, skill) in _skills)
         {
             if (skill.Level == ESkillLevel.UNLEARNED || _motions!.IsListed(id)) continue;
-            if (_skillManager.GetSkill(id) is { Type: >= ESkillCategoryType.WARRIOR_SKILLS and <= ESkillCategoryType.SHAMAN_SKILLS }) return true;
+            if (_skillManager.GetSkill(id) is { Type: >= ESkillCategoryType.WARRIOR_SKILLS and <= ESkillCategoryType.SHAMAN_SKILLS or ESkillCategoryType.LYCAN_SKILLS }) return true;
         }
 
         return false;

@@ -94,7 +94,13 @@ internal sealed class MovementValidator
     /// <summary>Corrections (counter points) that close the connection</summary>
     public const double DisconnectScore = 5;
 
+    /// <summary>How long after a skill's jump was granted its reports may come, in ms</summary>
+    public const double LeapMs = 2000;
+
     private bool _started;
+    private double _leap;
+    private int _leapX, _leapY;
+    private double _leapUntilMs = double.NegativeInfinity;
     private double _lastMs;
     private double _budget;
     private double _score;
@@ -135,6 +141,26 @@ internal sealed class MovementValidator
         AnchorX = x;
         AnchorY = y;
         _started = false;
+        _leap = 0;
+    }
+
+    /// <summary>
+    /// A skill that jumps to a victim was used: for <see cref="LeapMs"/> the reports on the way to (<paramref name="toX"/>, <paramref name="toY"/>),
+    /// not past it, may cover its reach even with nothing left of the budget. Victim and reach are the server's, the reach is not added to the budget,
+    /// and walls count as always
+    /// </summary>
+    public void Leap(int toX, int toY, double units, double nowMs) => (_leapX, _leapY, _leap, _leapUntilMs) = (toX, toY, units, nowMs + LeapMs);
+
+    /// <summary>How far past the victim of a jump a report may be, in map units (rounding)</summary>
+    public const double LeapRounding = 25;
+
+    private bool TowardsLeap(double dx, double dy)
+    {
+        double tx = _leapX - AnchorX, ty = _leapY - AnchorY;
+        var length = Math.Sqrt(tx * tx + ty * ty);
+        if (length < 1) return false;
+        var along = (dx * tx + dy * ty) / length;
+        return along >= 0 && along <= length + LeapRounding && Math.Abs(dx * ty - dy * tx) / length <= PushLineTolerance;
     }
 
     /// <summary>After a push the client may still report positions from before it reached it: a refused one inside this window (ms) and near the line of the push is dropped without counting</summary>
@@ -210,14 +236,16 @@ internal sealed class MovementValidator
         var dy = (double)y - AnchorY;
         var distance = Math.Sqrt(dx * dx + dy * dy);
         LastDistance = distance;
-        LastAllowed = Math.Min(MaxStepDistance, _budget + Slack);
+        var leap = nowMs < _leapUntilMs && TowardsLeap(dx, dy) ? _leap : 0;
+        var saved = leap > 0 ? Math.Max(_budget, leap) : _budget; // an overdraft stays one without a jump
+        LastAllowed = Math.Min(MaxStepDistance, saved + Slack);
 
         var violation = MovementViolation.None;
         if (distance > MaxStepDistance)
         {
             violation = MovementViolation.TooFar;
         }
-        else if (distance > _budget + Slack)
+        else if (distance > saved + Slack)
         {
             violation = MovementViolation.TooFast;
         }
@@ -233,7 +261,9 @@ internal sealed class MovementValidator
         if (violation == MovementViolation.None)
         {
             // may go below zero by up to Slack: an overdraft paid back by the next refills, not a free step
-            _budget -= distance;
+            var jumped = Math.Min(distance, leap);
+            _leap -= jumped;
+            _budget -= distance - jumped;
             AnchorX = x;
             AnchorY = y;
             return MovementVerdict.Accepted;

@@ -1,6 +1,7 @@
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Skills;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
@@ -25,7 +26,12 @@ public partial class PlayerSkills
     {
         if (!WardAndBoost.IsOurs(id)) return _skillManager.GetSkill(id);
         return _skillsOptions.WardAndBoost.Enabled
-            ? new SkillData { Id = id, Number = (int)id, Name = GrandMasterTraining.NameOf(id), Type = (ESkillCategoryType)(JobIndex + 1), MaxLevel = 1 }
+            ? new SkillData
+            {
+                Id = id, Number = (int)id, Name = GrandMasterTraining.NameOf(id),
+                Type = _player.Player.PlayerClass.GetClass() == EPlayerClass.LYCAN ? ESkillCategoryType.LYCAN_SKILLS : (ESkillCategoryType)(JobIndex + 1),
+                MaxLevel = 1
+            }
             : null;
     }
 
@@ -41,8 +47,10 @@ public partial class PlayerSkills
         return ESkill.UNKNOWN;
     }
 
-    /// <summary>The boost of his path, or <see cref="ESkill.UNKNOWN"/> without one</summary>
-    internal ESkill BoostOfPath() => HasSkillGroup ? WardAndBoost.All[JobIndex * 2 + (byte)_player.Player.SkillGroup - 1].Boost : ESkill.UNKNOWN;
+    /// <summary>The boost of his path, or <see cref="ESkill.UNKNOWN"/> without one (the Lycan has none yet)</summary>
+    internal ESkill BoostOfPath() => HasSkillGroup && _player.Player.PlayerClass.GetClass() != EPlayerClass.LYCAN
+        ? WardAndBoost.All[JobIndex * 2 + (byte)_player.Player.SkillGroup - 1].Boost
+        : ESkill.UNKNOWN;
 
     internal int BookChanceOf(ESkill id) => _skills.TryGetValue(id, out var skill) && skill.MasterType == ESkillMasterType.NORMAL ? ChanceBeforeMaster : 0;
 

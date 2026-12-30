@@ -14,9 +14,10 @@ namespace E2E;
 public sealed class ReturnedEffectsTests(TestServer server) : IClassFixture<TestServer>
 {
     [Theory]
-    [InlineData("volvenn", "Volvenn", true)]
-    [InlineData("volator", "Volator", false)]
-    public async Task APoisonOrAStun_ThatCameBack_StopsTheNaturalRecovery_AndANewPoisonBitesAsync(string account, string name, bool poison)
+    [InlineData("volvenn", "Volvenn", "poison")]
+    [InlineData("volator", "Volator", "stun")]
+    [InlineData("volsang", "Volsang", "bleeding")]
+    public async Task AnEffect_ThatCameBack_StopsTheNaturalRecovery_AndANewPoisonBitesAsync(string account, string name, string effect)
     {
         var ct = TestContext.Current.CancellationToken;
         var (bot, _) = await server.EnterGameAsync(account, name, ct);
@@ -26,7 +27,8 @@ public sealed class ReturnedEffectsTests(TestServer server) : IClassFixture<Test
             var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 2000, player.PositionY);
             await server.OnTheTickAsync(() =>
             {
-                if (poison) player.StartDamageOverTime(EDamageType.POISON, dog, 1, 20, TimeSpan.FromSeconds(3));
+                if (effect == "poison") player.StartDamageOverTime(EDamageType.POISON, dog, 1, 20, TimeSpan.FromSeconds(3));
+                else if (effect == "bleeding") player.StartBleeding(dog, 1, 20, TimeSpan.FromSeconds(3));
                 else player.StartStun(TimeSpan.FromSeconds(60));
                 player.Health = 100;
             });
@@ -41,7 +43,7 @@ public sealed class ReturnedEffectsTests(TestServer server) : IClassFixture<Test
         await Task.Delay(TimeSpan.FromSeconds(4), ct); // the recovery comes 3 s after the entry
         (await server.ReadAsync(() => back.Health)).Should().Be(life, "no bite, and nothing recovered");
 
-        if (!poison) return;
+        if (effect != "poison") return;
         await server.GiveItemAsync(back, TestServer.AntidotePerch);
         var perch = await again.WaitForAsync<SetItem>(i => i.ItemId == TestServer.AntidotePerch, HeadlessClient.DefaultTimeout, ct);
         await again.SendAsync(new ItemUse { Window = perch.Window, Position = perch.Position }, ct);
@@ -68,6 +70,7 @@ public sealed class ReturnedEffectsTests(TestServer server) : IClassFixture<Test
                 player.AddAffect(209, EApplyType.NONE, 0, (uint)EAffectFlags.POISON, 0, 0, evenIfZero: true);
                 player.AddAffect(216, EApplyType.NONE, 0, (uint)EAffectFlags.FIRE, -5, 0, evenIfZero: true);
                 player.AddAffect(PlayerEntity.StunAffect, EApplyType.NONE, 0, (uint)EAffectFlags.STUN, 100_000, 0, evenIfZero: true);
+                player.AddAffect(217, EApplyType.NONE, 0, (uint)EAffectFlags.POISON, 100_000, 0, evenIfZero: true);
                 player.AddAffect(211, EApplyType.MOV_SPEED, -30, (uint)EAffectFlags.SLOW, 100_000, 0);
             });
         }
@@ -82,6 +85,7 @@ public sealed class ReturnedEffectsTests(TestServer server) : IClassFixture<Test
             left.Should().NotContainKeys(209, 216);
             left[PlayerEntity.StunAffect].Should().BeInRange(1, 30);
             left[211].Should().BeInRange(1, 60);
+            left[217].Should().BeInRange(1, 30);
         });
     }
 }

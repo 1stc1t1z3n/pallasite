@@ -8,4 +8,5 @@ public enum ESkillCategoryType
     SURA_SKILLS = 3,
     SHAMAN_SKILLS = 4,
     HORSE_SKILLS = 5,
+    LYCAN_SKILLS = 6,
 }

@@ -974,10 +974,11 @@ public abstract partial class Entity : IEntity
         // the lovers' items work against monsters only; a hit of one with no pair reads nothing of them
         var lover = attacker is PlayerEntity { Marriage: not null } paired && this is MonsterEntity ? paired : null;
         var criticalPercentage = rolls ? (int)attacker!.GetPoint(EPoint.CRITICAL_PERCENTAGE) + (lover?.Lovers.Critical ?? 0) : 0;
+        // Normal hits use the raw percentage, like the original; a skill's the soft cap. What the skill itself adds comes on top of it
+        if (criticalPercentage > 0 && capped) criticalPercentage = SoftCap(criticalPercentage);
+        if (skill) criticalPercentage += (attacker as PlayerEntity)?.HitCritical ?? 0;
         if (criticalPercentage > 0)
         {
-            // Normal hits use the raw percentage, like the original; a skill's the soft cap
-            if (capped) criticalPercentage = SoftCap(criticalPercentage);
             var resist = Resist(this, EPoint.RESIST_CRITICAL);
             criticalPercentage = Math.Max(0, criticalPercentage - resist);
             if (criticalPercentage > 0 && Random.Next(1, 101) <= (uint)criticalPercentage)
