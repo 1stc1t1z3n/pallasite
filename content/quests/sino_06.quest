@@ -13,8 +13,8 @@ start {
     level 12 otherwise @trial.green "Ainda és verde para isto. Volta no nível 12." | "Still too green for this. Come back at level 12."
     after sino_05
     offer {
-        captain: @trial.hello "Antes de tocares o sino, quero ver-te num duelo a sério. Ganhar ou perder conta o mesmo: luta até ao fim." |
-            "Before you ring the bell, I want to see you in a real duel. Win or lose counts the same: fight to the end."
+        captain: @trial.hello "Antes de tocares o sino, quero ver-te num duelo a sério. Clica no outro jogador e escolhe «Duelo». Ganhar ou perder conta o mesmo: luta até ao fim." |
+            "Before you ring the bell, I want to see you in a real duel. Click the other player and choose «Duel». Win or lose counts the same: fight to the end."
         page
         captain: @trial.wolves "E já agora: os {monster:grey_wolf|Lobos Cinza} desceram ao vale. Abate *{count:wolves}*." |
             "And by the way: the {monster:grey_wolf|Grey Wolves} came down to the valley. Slay *{count:wolves}*."

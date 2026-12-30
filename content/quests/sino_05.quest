@@ -53,6 +53,6 @@ step fell {
 }
 
 piece a_group() {
-    captain: @captain.group "Junta um grupo de pelo menos 2 pessoas e destruam-na. Lutem juntos e fiquem ao pé dela até cair: quem estiver longe não conta." |
-        "Form a group of at least 2 people and destroy it. Fight together and stay close until it falls: whoever is far away does not count."
+    captain: @captain.group "Junta um grupo de pelo menos 2 pessoas e destruam-na. Para convidar, clica no jogador e escolhe «Grupo». Lutem juntos e fiquem ao pé dela até cair: quem estiver longe não conta." |
+        "Form a group of at least 2 people and destroy it. To invite, click the player and choose «Party». Fight together and stay close until it falls: whoever is far away does not count."
 }

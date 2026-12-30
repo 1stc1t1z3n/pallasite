@@ -29,8 +29,8 @@ public static partial class Texts
             "A morte não te custou experiência.", "The death cost you no experience.");
 
         public static readonly Text DeathProtected = new("combat.death-protected",
-            "A proteção de experiência gastou-se.",
-            "Your experience protection was used up.");
+            "A proteção de experiência gastou-se: não perdeste experiência.",
+            "Your experience protection was used up: you lost no experience.");
 
         public static readonly Text RankSpared = new("combat.rank-spared",
             "Tiveste sorte: a tua graduação não desceu.",

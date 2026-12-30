@@ -14,7 +14,7 @@ Cut everywhere: "nothing was used up" after a refusal, greetings and closing lin
 | `arena.dropped` | Saíste da fila da arena porque estás ocupado há demasiado tempo.<br>You left the arena queue: you have been busy for too long. | Saíste da fila da arena: estiveste demasiado tempo ocupado.<br>You left the arena queue: you were busy for too long. |
 | `bag-sort.busy` | Não podes organizar a mochila agora: fecha primeiro a troca, a loja ou a janela aberta e espera que os itens fiquem livres.<br>You cannot sort the bag now: close the trade, shop or window that is open first, and wait until the items are free. | Fecha a troca, a loja ou a janela aberta antes de organizar a mochila.<br>Close the open trade, shop or window before sorting the bag. |
 | `combat.death-may-cost` | Se recomeçares aqui, podes perder experiência. Na cidade não perdes nada.<br>If you restart here, you may lose experience. In town you lose nothing. | Recomeçar aqui pode custar experiência; na cidade não.<br>Restarting here may cost experience; in town it does not. |
-| `combat.death-protected` | O efeito que te protege da perda de experiência gastou-se e não perdeste nada.<br>The effect that protects you from losing experience was used up and you lost nothing. | A proteção de experiência gastou-se.<br>Your experience protection was used up. |
+| `combat.death-protected` | O efeito que te protege da perda de experiência gastou-se e não perdeste nada.<br>The effect that protects you from losing experience was used up and you lost nothing. | A proteção de experiência gastou-se: não perdeste experiência.<br>Your experience protection was used up: you lost no experience. |
 | `commands.quitting` | A sair do jogo. Aguarda um momento.<br>Leaving the game. Please wait. | A sair do jogo.<br>Leaving the game. |
 | `commands.logging-out` | A terminar a sessão. Aguarda um momento.<br>Logging out. Please wait. | A terminar a sessão.<br>Logging out. |
 | `commands.to-character-select` | A voltar à escolha de personagem. Aguarda um momento.<br>Going back to character selection. Please wait. | A voltar à escolha de personagem.<br>Going back to character selection. |
@@ -37,7 +37,7 @@ Cut everywhere: "nothing was used up" after a refusal, greetings and closing lin
 | `items.dye-hair-style-on` | Tira primeiro o penteado: nada foi gasto.<br>Take off the hair style first: nothing was used up. | Tira primeiro o penteado.<br>Take off the hair style first. |
 | `kingdom-war.hello` | O teu reino precisa de ti. Queres ir para a guerra?<br>Your kingdom needs you. Do you want to go to war? | Queres ir para a guerra?<br>Do you want to go to war? |
 | `kingdom-war.key-warning` | A chave é para o selo e não fica na mala: daqui a {0} segundos volta ao sítio do boss.<br>The key is for the seal and does not stay in a bag: in {0} seconds it goes back to the boss's place. | Leva a chave ao selo: daqui a {0} segundos volta ao sítio do boss.<br>Take the key to the seal: in {0} seconds it goes back to the boss's place. |
-| `market.listed` | {0} está à venda por {1} yang, durante {2} horas. Podes retirar sem custo no primeiro minuto.<br>{0} is on sale for {1} yang, for {2} hours. Free to withdraw in the first minute. | {0} à venda por {1} yang durante {2} h (taxa {3}, recebes {4}). Retirar é grátis no 1.º minuto.<br>{0} on sale for {1} yang for {2} h (fee {3}, you get {4}). Free to withdraw in the first minute. |
+| `market.listed` | {0} está à venda por {1} yang, durante {2} horas. Podes retirar sem custo no primeiro minuto.<br>{0} is on sale for {1} yang, for {2} hours. Free to withdraw in the first minute. | {0} à venda por {1} yang durante {2} h (taxa {3}, recebes {4} yang). Retirar é grátis no 1.º minuto.<br>{0} on sale for {1} yang for {2} h (fee {3}, you get {4} yang). Free to withdraw in the first minute. |
 | `market.fee` | Taxa de anúncio: {0} yang. Se vender, recebes {1}.<br>Listing fee: {0} yang. If it sells, you receive {1}. | (removida)<br>(removed) |
 | `marriage.married` | Estás casado com {0}. Felicidades!<br>You are married to {0}. Congratulations! | Estás casado com {0}.<br>You are married to {0}. |
 | `marriage.engaged` | Estás noivo de {0}. Parabéns!<br>You are engaged to {0}. Congratulations! | Estás noivo de {0}.<br>You are engaged to {0}. |
@@ -62,7 +62,7 @@ These win over the wording in `quests/chain-01-the-village-bell.md`.
 | `sino_01` | the opening riddle of the Captain; how the shortcut bar works |
 | `sino_02` | how to buy in the shop and how to put the helmet on; a saying about helmets |
 | `sino_03` | two lines of the Old Woman about wolves and muscles |
-| `sino_05` | how to invite to a party; "the land breathes again" |
-| `sino_06` | how to ask for a duel; two sayings of the Captain |
+| `sino_05` | shorter way of saying how to invite to a party; "the land breathes again" |
+| `sino_06` | how to ask for a duel, shorter; two sayings of the Captain |
 | `sino_07` | the Captain's closing speech, shorter |
 | `sino_d1` | "any hour will do" |

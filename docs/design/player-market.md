@@ -407,7 +407,7 @@ In `Texts`, in both languages.
 
 | Id | Portuguese | English |
 |---|---|---|
-| `market.listed` | {0} à venda por {1} yang durante {2} h (taxa {3}, recebes {4}). Retirar é grátis no 1.º minuto. | {0} on sale for {1} yang for {2} h (fee {3}, you get {4}). Free to withdraw in the first minute. |
+| `market.listed` | {0} à venda por {1} yang durante {2} h (taxa {3}, recebes {4} yang). Retirar é grátis no 1.º minuto. | {0} on sale for {1} yang for {2} h (fee {3}, you get {4} yang). Free to withdraw in the first minute. |
 | `market.withdrawn` | {0} saiu do mercado. | {0} is off the market. |
 | `market.ended` | Acabou o prazo de {0}. Está na Caixa do Mercado. | The time of {0} is over. It is in the Market Box. |
 | `market.sold` | Vendeste {0} por {1} yang. Tens {2} yang na Caixa do Mercado. | You sold {0} for {1} yang. You have {2} yang in the Market Box. |
