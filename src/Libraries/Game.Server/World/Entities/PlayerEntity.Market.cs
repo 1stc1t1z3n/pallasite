@@ -70,6 +70,9 @@ public partial class PlayerEntity
     /// <summary>True while a yang unit of the player is in flight: every action that moves yang is refused for that one round trip</summary>
     internal bool YangBusy => _yangFlight > 0;
 
+    /// <summary>A snapshot asked for now would wait or never be written: what must be saved with the player's row is refused</summary>
+    internal bool SnapshotHeld => _yangFlight > 0 || _yangUnknown;
+
     /// <summary>Seconds a logout waits for a yang unit (<c>Game:YangUnitWaitSeconds</c>); a test sets it</summary>
     internal int? YangWaitSeconds { get; set; }
 

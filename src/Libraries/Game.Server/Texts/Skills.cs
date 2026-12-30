@@ -27,6 +27,50 @@ public static partial class Texts
             "Não podes aprender esta habilidade.",
             "You cannot learn this skill.");
 
+        public static readonly Text WardWhich = new("skills.ward-which",
+            "Contra que habilidade queres proteção? Só podes escolher uma.",
+            "Which skill do you want protection against? You can choose only one.");
+
+        public static readonly Text WardAlready = new("skills.ward-already",
+            "Já tens essa passiva.",
+            "You already have that passive skill.");
+
+        public static readonly Text WardFirst = new("skills.ward-first",
+            "Precisas primeiro da resistência em P.",
+            "You need your ward at P first.");
+
+        public static readonly Text WardNoPath = new("skills.ward-no-path",
+            "Tens de escolher primeiro um caminho de habilidades.",
+            "You have to choose a skill path first.");
+
+        public static readonly Text WardNothingToTrain = new("skills.ward-nothing-to-train",
+            "Não tens nenhuma passiva em grão-mestre para treinar.",
+            "You have no passive skill at grand master to train.");
+
+        public static readonly Text WardNotReady = new("skills.ward-not-ready",
+            "A tua mente ainda não está preparada. Espera antes de voltares a treinar.",
+            "Your mind is not ready yet. Wait before training again.");
+
+        public static readonly Text WardAlignment = new("skills.ward-alignment",
+            "O teu alinhamento é demasiado baixo para este treino.",
+            "Your alignment is too low for this training.");
+
+        public static readonly Text WardTrain = new("skills.ward-train",
+            "Treinar {0}? Custa {1} de alinhamento se correr bem, menos se falhar. A pedra gasta-se.",
+            "Train {0}? It costs {1} alignment if it works, less if it fails. The stone is used up.");
+
+        public static readonly Text WardTrainFailed = new("skills.ward-train-failed",
+            "O treino falhou.",
+            "The training failed.");
+
+        public static readonly Text WardNothingToRemove = new("skills.ward-nothing-to-remove",
+            "Não tens nenhuma passiva para remover.",
+            "You have no passive skill to remove.");
+
+        public static readonly Text WardRemove = new("skills.ward-remove",
+            "Remover a resistência e o reforço? Os pontos de habilidade que gastaste neles voltam a ser teus.",
+            "Remove the ward and the boost? The skill points you put into them are yours again.");
+
         public static readonly Text PreviousFirst = new("skills.previous-first",
             "Primeiro tens de aprender a habilidade anterior.",
             "You have to learn the previous skill first.");

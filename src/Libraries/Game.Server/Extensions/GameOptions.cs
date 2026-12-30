@@ -1223,6 +1223,9 @@ public class DeltaChances
 
 public class SkillsOptions
 {
+    /// <summary>The seventh and eighth skills (docs/design/ward-and-boost.md). Off by default</summary>
+    public WardAndBoostOptions WardAndBoost { get; set; } = new();
+
     /// <summary>
     /// Skill book id that is used when creating a specific skill book for a skill
     /// </summary>
@@ -1408,6 +1411,42 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>The seventh (ward) and eighth (boost) skills (docs/design/ward-and-boost.md). Item numbers are the realm's: 0, the item does not exist</summary>
+public class WardAndBoostOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>The share of the warded skill's damage that a ward at P takes off, in percent (the official 30)</summary>
+    public int WardMaxPercent { get; set; } = 30;
+
+    /// <summary>What a boost at P adds to its skill's damage, in percent (the official 20)</summary>
+    public int BoostMaxPercent { get; set; } = 20;
+
+    public uint WardManualId { get; set; }
+    public uint BoostManualId { get; set; }
+    public uint WardBookId { get; set; }
+    public uint BoostBookId { get; set; }
+
+    /// <summary>Trains a ward or a boost from grand master up (Soul Stone+)</summary>
+    public uint SoulStonePlusId { get; set; }
+
+    /// <summary>Removes the ward and the boost (Scroll of Fluid Training)</summary>
+    public uint RemovingScrollId { get; set; }
+
+    /// <summary>A click on this item asks for a window: the two manuals, the Soul Stone+ and the removing scroll</summary>
+    internal bool IsWindowItem(uint id) => Enabled && id != 0 && (id == WardManualId || id == BoostManualId || id == SoulStonePlusId || id == RemovingScrollId);
+
+    /// <summary>For a book of these skills: whether it is the boost's; null for any other item</summary>
+    internal bool? BookOf(uint id) => !Enabled || id == 0 ? null : id == WardBookId ? false : id == BoostBookId ? true : null;
+
+    internal bool IsValid => WardMaxPercent is >= 0 and <= 100 && BoostMaxPercent is >= 0 and <= 100 &&
+                             Items.Where(i => i != 0).Distinct().Count() == Items.Count(i => i != 0);
+
+    private uint[] Items => [WardManualId, BoostManualId, WardBookId, BoostBookId, SoulStonePlusId, RemovingScrollId];
+
+    internal const string Error = "Game:Skills:WardAndBoost: WardMaxPercent and BoostMaxPercent go from 0 to 100 and each item number is used once (0: none)";
 }
 
 /// <summary>The PvP modes of the classic game (docs/design/pvp-modes.md)</summary>

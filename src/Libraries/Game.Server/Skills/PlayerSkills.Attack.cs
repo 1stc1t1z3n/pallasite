@@ -535,6 +535,8 @@ public partial class PlayerSkills
 
         damage = Mitigate(proto, damage, victim, weapon, ignoreDefence);
         damage = Entity.SkillElementResist(damage, flags, victim);
+        // the one place a skill's hit on a player is settled: every kind of skill hit passes here (poison and fire left behind are not touched)
+        if (victim is PlayerEntity defender && _skillsOptions.WardAndBoost.Enabled) damage = WardedAndBoosted(damage, proto.Id, defender);
         var shares = 1;
         if (SharesDamage(proto.Id))
         {

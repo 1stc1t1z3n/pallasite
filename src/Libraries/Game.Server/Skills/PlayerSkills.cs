@@ -172,6 +172,9 @@ public partial class PlayerSkills : IPlayerSkills
         if (_player.GetPoint(EPoint.LEVEL) < MINIMUM_LEVEL) return;
 
         // todo: prevent changing skill group in certain situations
+        if (_player.SkillResetInFlight) return; // a refused write would put back a skill of the path left behind
+
+        if (_player.Player.SkillGroup != skillGroup) ForgetWardAndBoost(); // the boost was of the path left behind
 
         _player.Player.SkillGroup = skillGroup;
 
@@ -216,9 +219,11 @@ public partial class PlayerSkills : IPlayerSkills
 
     private void ResetSkills()
     {
+        ForgetWardAndBoost(); // their rows stay, unlearned, so that the save writes that over what was
+
         // store subskills in a temporary variable, clear the dictionary and then restore the subskills
         var subSkills = _skills
-            .Where(sk => PassiveSkillIds.Contains(sk.Key))
+            .Where(sk => PassiveSkillIds.Contains(sk.Key) || WardAndBoost.IsOurs(sk.Key))
             .ToDictionary(sk => sk.Key, sk => sk.Value);
 
         _skills.Clear();
@@ -312,7 +317,7 @@ public partial class PlayerSkills : IPlayerSkills
             return;
         }
 
-        var proto = _skillManager.GetSkill(skillId);
+        var proto = ProtoOf(skillId);
         if (proto is null)
         {
             _logger.LogWarning("Skill not found: {SkillId}", skillId);
@@ -334,7 +339,8 @@ public partial class PlayerSkills : IPlayerSkills
 
         if (RefuseOwnLanguage(skillId)) return; // no skill point goes into it either
 
-        if (!IsLearnableSkill(skillId))
+        var wardOrBoost = WardAndBoost.IsOurs(skillId); // only a manual gives the first level
+        if (!IsLearnableSkill(skillId) || wardOrBoost && skill.Level == ESkillLevel.UNLEARNED)
         {
             _player.SendText(Texts.Skills.CannotLearn);
             return;
@@ -358,7 +364,8 @@ public partial class PlayerSkills : IPlayerSkills
             case ESkillLevelMethod.POINT when skill.MasterType != ESkillMasterType.NORMAL:
             case ESkillLevelMethod.POINT
                 when (proto.Flags & ESkillFlags.DISABLE_BY_POINT_UP) == ESkillFlags.DISABLE_BY_POINT_UP:
-            case ESkillLevelMethod.BOOK when proto.Type != 0 && skill.MasterType != ESkillMasterType.MASTER:
+            case ESkillLevelMethod.BOOK when proto.Type != 0 && skill.MasterType != ESkillMasterType.MASTER &&
+                                             !(wardOrBoost && skill.MasterType == ESkillMasterType.NORMAL):
                 return;
         }
 
@@ -375,6 +382,8 @@ public partial class PlayerSkills : IPlayerSkills
         }
 
         if (method == ESkillLevelMethod.POINT && _player.SkillResetInFlight) return;
+        // the point, its count and the skill are written in one unit: not while the player's row would be left out of it
+        if (method == ESkillLevelMethod.POINT && wardOrBoost && _player.SnapshotHeld) return;
 
         if (method == ESkillLevelMethod.POINT)
         {
@@ -417,7 +426,7 @@ public partial class PlayerSkills : IPlayerSkills
                         // after a Skill Reset Document the first class skill raised to 17 with a point is a Master for certain
                         if (method == ESkillLevelMethod.POINT && GetSkillLevel(proto.Id) == MINIMUM_SKILL_LEVEL_UPGRADE &&
                             proto.Type is ESkillCategoryType.WARRIOR_SKILLS or ESkillCategoryType.NINJA_SKILLS or ESkillCategoryType.SURA_SKILLS
-                                or ESkillCategoryType.SHAMAN_SKILLS && _player.HasMasterPromise)
+                                or ESkillCategoryType.SHAMAN_SKILLS && !wardOrBoost && _player.HasMasterPromise)
                         {
                             SetLevel(proto.Id, ESkillLevel.MASTER_M1);
                             _player.KeepPromised((Skill)skill);
@@ -465,6 +474,8 @@ public partial class PlayerSkills : IPlayerSkills
             ApplyPassiveAffects();
         }
 
+        if (wardOrBoost && method == ESkillLevelMethod.POINT) CountPoint((Skill)skill);
+
         _player.SendPoints();
         SendSkillLevelsPacket();
         _player.RaiseQuestEvent(new(QuestEventKind.SkillUp, (uint)proto.Id, (uint)GetSkillLevel(proto.Id)));
@@ -490,7 +501,7 @@ public partial class PlayerSkills : IPlayerSkills
 
     private bool IsLearnableSkill(ESkill skillId)
     {
-        var proto = _skillManager.GetSkill(skillId);
+        var proto = ProtoOf(skillId);
         if (proto is null)
         {
             return false;
@@ -1011,7 +1022,7 @@ public partial class PlayerSkills : IPlayerSkills
     internal bool CanLearnSkillByBook(ESkill skillId, [NotNullWhen(true)] out Skill? skill)
     {
         skill = null;
-        var proto = _skillManager.GetSkill(skillId);
+        var proto = ProtoOf(skillId);
         if (proto is null)
         {
             return false;
@@ -1041,7 +1052,8 @@ public partial class PlayerSkills : IPlayerSkills
 
         if (proto.Type != 0)
         {
-            if (skill.MasterType != ESkillMasterType.MASTER)
+            // a ward's and a boost's books teach from level 1, the others from master
+            if (skill.MasterType != ESkillMasterType.MASTER && !(WardAndBoost.IsOurs(skillId) && skill.MasterType == ESkillMasterType.NORMAL))
             {
                 _player.SendText(Texts.Skills.CannotLearn);
                 return false;
@@ -1171,7 +1183,7 @@ public partial class PlayerSkills : IPlayerSkills
     /// <returns>The grade went up. False also for a skill that is not at grand master (nothing changes).</returns>
     internal bool ReadGrandMaster(ESkill skillId, long now)
     {
-        var proto = _skillManager.GetSkill(skillId);
+        var proto = ProtoOf(skillId);
         if (proto is null || proto.Type == 0 || !IsLearnableSkill(skillId) ||
             !_skills.TryGetValue(skillId, out var skill) || skill.MasterType != ESkillMasterType.GRAND_MASTER)
         {
@@ -1225,6 +1237,8 @@ public partial class PlayerSkills : IPlayerSkills
         for (var i = 0; i < _skills.Count; i++)
         {
             var skill = _skills.ElementAt(i);
+
+            if (WardAndBoost.IsOurs(skill.Key) && !_skillsOptions.WardAndBoost.Enabled) continue;
 
             levels.Skills[(byte)skill.Key] = new PlayerSkill
             {

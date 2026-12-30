@@ -338,6 +338,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             spouse.UseWeddingRing(); // never used up
         }
+        else if (_skillsOptions.WardAndBoost.IsWindowItem(itemProto.Id) && player is PlayerEntity warded)
+        {
+            warded.AskWardAndBoost(item);
+        }
         // Skills related
         // note: Should maybe create an ItemUseHandler<ItemId> for this ? Similarly to the commands and packet handlers
         else if (_alchemist?.File.Crystal?.Item == itemProto.Id && player is PlayerEntity charged)
@@ -369,10 +373,23 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             await eater.EatZenBeanAsync(item);
         }
         else if (SupportBookOf(itemProto) is var support && TrainingBookOf(itemProto) is var training &&
-                 (support is not null || training is not null || itemProto.IsType(EItemType.SKILLBOOK)))
+                 _skillsOptions.WardAndBoost.BookOf(itemProto.Id) is var seventh &&
+                 (support is not null || training is not null || seventh is not null || itemProto.IsType(EItemType.SKILLBOOK)))
         {
             ESkill skill;
-            if (training is { } taught) skill = taught.Skill;
+            var chance = 0;
+            if (seventh is { } boost)
+            {
+                if (player.Skills is not PlayerSkills own || own.Chosen(boost) is var chosen && chosen == ESkill.UNKNOWN)
+                {
+                    player.SendText(Texts.Skills.CannotLearn);
+                    return;
+                }
+
+                skill = chosen;
+                chance = own.BookChanceOf(skill);
+            }
+            else if (training is { } taught) skill = taught.Skill;
             else if (support is { } book) skill = book.Skill;
             else
             {
@@ -408,7 +425,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 {
                     var experience = entity.Player.Experience;
                     skills.ReadSkillBook(skill, learned, currentTime, useUpAffects: false,
-                        chance: training?.Chance ?? BookChance(support?.Skill, itemProto),
+                        chance: training?.Chance ?? (seventh is null ? BookChance(support?.Skill, itemProto) : chance),
                         guide: support is { Skill: ESkill.MINING }, oneLevel: training is not null);
                     spent = experience - entity.Player.Experience;
                     var delay = skill == ESkill.HORSE_SUMMON
@@ -421,7 +438,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 {
                     entity.Player.Experience += spent;
                     (learned.Level, learned.MasterType, learned.ReadsRequired, learned.NextReadTime) = before;
-                    if (support is not null) skills.Send(); // the passive bonus and the client's level go back with it
+                    if (support is not null || seventh is not null) skills.Send(); // the passive bonus and the client's level go back with it
                 });
             foreach (var type in usedUp) entity.RemoveAffects(type); // already saved without them, with the book
         }
@@ -673,6 +690,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         if (id == 0) return false;
         if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0 || ItemEffects.GrilledBuff(id) is not null || ItemEffects.GrilledHeal(id) > 0 || AutoElixirs.GivesLife(id) is not null || TimedItems.Of(id) is not null || id == SPIRIT_STONE_BAG ||
             id is STONE_COMPASS or FRUIT_OF_LIFE or SHOP_FRUIT_OF_LIFE or SPOUSE_ITEM or RANDOM_FIREWORK or HORSE_CALL_BOOK or (>= FIRST_POLYMORPH_BOOK and <= LAST_POLYMORPH_BOOK)) return true;
+        if (options.Skills.WardAndBoost.IsWindowItem(id) || options.Skills.WardAndBoost.BookOf(id) is not null) return true;
         if (options.Special.FireworkOf(id) is not null) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Stamina.FruitCakeItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || options.PrivateShops.Keeps(id)) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id - options.Skills.LanguageBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
