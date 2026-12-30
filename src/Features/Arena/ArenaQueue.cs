@@ -17,7 +17,7 @@ internal sealed record ArenaWho(IReadOnlyList<(EPlayerClass Class, byte Level)> 
         for (var i = 0; i < parts.Length; i++)
         {
             var (c, level) = Fighters[i];
-            var name = c switch { EPlayerClass.WARRIOR => ArenaTexts.Warrior, EPlayerClass.NINJA => ArenaTexts.Ninja, EPlayerClass.SURA => ArenaTexts.Sura, EPlayerClass.SHAMAN => ArenaTexts.Shaman, _ => throw new InvalidOperationException($"a class without a name: {c}") };
+            var name = c switch { EPlayerClass.WARRIOR => ArenaTexts.Warrior, EPlayerClass.NINJA => ArenaTexts.Ninja, EPlayerClass.SURA => ArenaTexts.Sura, EPlayerClass.SHAMAN => ArenaTexts.Shaman, EPlayerClass.LYCAN => ArenaTexts.Lycan, _ => throw new InvalidOperationException($"a class without a name: {c}") };
             parts[i] = ArenaTexts.Fighter.Format(language, name.Format(language), level);
         }
 

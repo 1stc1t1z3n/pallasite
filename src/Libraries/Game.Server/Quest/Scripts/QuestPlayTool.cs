@@ -89,7 +89,7 @@ internal static class QuestPlayTool
         else if (Files.QuestCheck.ValueOf(args, "--config") is { } config && !File.Exists(config)) say($"there is no file {config}");
         else
         {
-            return new QuestPlayOptions(level is null ? (byte)0 : byte.Parse(level, CultureInfo.InvariantCulture), (EPlayerClassGendered)which, (EEmpire)(kingdom + 1), language == "pt" ? Language.Pt : Language.En)
+            return new QuestPlayOptions(level is null ? (byte)0 : byte.Parse(level, CultureInfo.InvariantCulture), which == (int)EPlayerClass.LYCAN ? EPlayerClassGendered.LYCAN_MALE : (EPlayerClassGendered)which, (EEmpire)(kingdom + 1), language == "pt" ? Language.Pt : Language.En)
             {
                 Data = Files.QuestCheck.ValueOf(args, "--data"), Config = Files.QuestCheck.ValueOf(args, "--config"),
             };

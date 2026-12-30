@@ -296,7 +296,7 @@ namespace Pallasite.LoadTest
                 client = await HeadlessClient.HeadlessClient.ConnectAsync(auth, game, o.Prefix + bot.Index,
                     o.Password);
                 client.PacketLogLimit = 1_000; // hundreds of bots for an hour
-                var classes = Enum.GetValues<EPlayerClassGendered>();
+                var classes = Enum.GetValues<EPlayerClassGendered>().Where(c => c != EPlayerClassGendered.LYCAN_MALE).ToArray(); // off unless a realm turns it on
                 bot.Character = await client.CreateOrSelectCharacterAsync($"Lt{bot.Index}",
                     o.War || o.GuildWar ? EPlayerClassGendered.WARRIOR_MALE : classes[bot.Index % classes.Length]);
                 // sent at the selection: the bot's own VID, to tell its death from the others'

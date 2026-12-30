@@ -68,7 +68,7 @@
         },
         {
           "name": "constant.language.pallasite-quest",
-          "match": "\\b(?:a|b|chunjo|jinno|ninja|no|none|now|shaman|shinsoo|sura|warrior|yes)\\b"
+          "match": "\\b(?:a|b|chunjo|jinno|lycan|ninja|no|none|now|shaman|shinsoo|sura|warrior|yes)\\b"
         },
         {
           "name": "keyword.other.pallasite-quest",

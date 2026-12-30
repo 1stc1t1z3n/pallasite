@@ -170,6 +170,7 @@ public partial class PlayerSkills : IPlayerSkills
     {
         if (!skillGroup.IsDefined() && skillGroup != 0) return;
         if (_player.GetPoint(EPoint.LEVEL) < MINIMUM_LEVEL) return;
+        if (skillGroup != 0 && JobIndex >= JOB_MAX_NUM) return; // a class with no skills yet (the Lycan)
 
         // todo: prevent changing skill group in certain situations
 
@@ -1244,7 +1245,7 @@ public partial class PlayerSkills : IPlayerSkills
     /// <summary>The job without gender (0..3): what <see cref="SkillList"/> and skill types are indexed by.</summary>
     private int JobIndex => (int)_player.Player.PlayerClass.GetClass();
 
-    internal bool HasSkillGroup => _player.Player.SkillGroup is ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B;
+    internal bool HasSkillGroup => _player.Player.SkillGroup is ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B && JobIndex < JOB_MAX_NUM;
 
     /// <summary>The class skills of his path that have a level: what a Skill Reset Document can give back</summary>
     internal List<ESkill> Forgettable()

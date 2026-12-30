@@ -521,7 +521,10 @@ internal sealed partial class ScriptCompiler
         return each;
     }
 
-    /// <summary>The block of <c>by class</c>: one line for each class, all of them there</summary>
+    /// <summary>
+    /// The block of <c>by class</c>: one line for each of the four classic classes. The Lycan's line may be left out, and he
+    /// then has the warrior's (our choice)
+    /// </summary>
     private static T[] ByClass<T>(Words w, Node node, Token name, Func<Words, string, T> read)
     {
         var what = w.Next("'class'");
@@ -542,6 +545,7 @@ internal sealed partial class ScriptCompiler
             words.End();
         }
 
+        if (cases == ClassNames && !each.ContainsKey("lycan") && each.TryGetValue("warrior", out var warriors)) each.Add("lycan", warriors);
         if (cases.FirstOrDefault(c => !each.ContainsKey(c)) is { } missing) throw new ScriptFault(name, ContentCodes.MissingField, $"'{name.Text}' has nothing for {missing}. Every {kind} must be there.");
         return [.. cases.Select(c => each[c])];
     }
@@ -904,7 +908,7 @@ internal sealed partial class ScriptCompiler
     }
 
     internal static readonly string[] StartWords = ["from", "by", "level", "class", "kingdom", "after", "if", "during", "once", "daily", "repeats", "each", "offer", "accept", "refuse", "refused", "on"];
-    internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"], KingdomNames = ["shinsoo", "chunjo", "jinno"], PathNames = ["none", "a", "b"];
+    internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman", "lycan"], KingdomNames = ["shinsoo", "chunjo", "jinno"], PathNames = ["none", "a", "b"];
     internal static readonly string[] KingdomCases = ["else", .. KingdomNames]; // below the names it is made of
 
     /// <param name="hunts">The steps of the quest are hunts: each has its own level and its own answers</param>

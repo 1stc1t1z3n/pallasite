@@ -36,6 +36,18 @@ public class JobManagerTests
     public void AttackStatusInTheDefaults(EPlayerClassGendered job, EPoint stat) =>
         FromDefaults().Get(job).AttackStatus.Should().Be(stat);
 
+    [Fact]
+    public void TheLycanHasItsOwn_AndARealmsListOfFourStillStarts()
+    {
+        var lycan = FromDefaults().Get(EPlayerClassGendered.LYCAN_MALE);
+        (lycan.St, lycan.Ht, lycan.Dx, lycan.Iq, lycan.StartHp, lycan.HpPerHt).Should().Be(((byte)2, (byte)6, (byte)6, (byte)2, 600u, 40u));
+
+        var four = new ConfigurationBuilder().AddInMemoryCollection(Enumerable.Range(0, 4)
+            .Select(i => new KeyValuePair<string, string?>($"job:{i}:StartHp", "600"))).Build();
+        var create = () => new JobManager(NullLogger<JobManager>.Instance, four);
+        create.Should().NotThrow();
+    }
+
     [Theory]
     [InlineData(3)]
     [InlineData(8)]
@@ -52,7 +64,7 @@ public class JobManagerTests
     [Fact]
     public void AnUnknownClassIsRejected()
     {
-        var get = () => FromDefaults().Get((EPlayerClassGendered)8);
+        var get = () => FromDefaults().Get((EPlayerClassGendered)9);
 
         // the old bound (> instead of >=) let it through to the list indexer
         get.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("playerClass");

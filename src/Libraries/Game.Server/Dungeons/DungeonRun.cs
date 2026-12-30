@@ -11,7 +11,7 @@ namespace Pallasite.Game.Dungeons;
 /// <b>notes</b> what happens (<see cref="ICopyRules"/>: a kill, a death); <see cref="Step"/> acts on it once at the end of the tick, and looks at the
 /// phases <b>before</b> the clock, so the last kill and the end of time in one tick are a win. Everything runs on the tick.
 /// </summary>
-internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime, TimeSpan? noAct = null) : ICopyRules, IHealthWatch
+internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime, TimeSpan? noAct = null, int classes = 4) : ICopyRules, IHealthWatch
 {
     /// <summary>The copy waits this long for everybody to come in before the first phase begins</summary>
     internal static readonly TimeSpan GatherTime = TimeSpan.FromSeconds(60);

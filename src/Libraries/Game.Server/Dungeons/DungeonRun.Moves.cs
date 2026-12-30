@@ -140,8 +140,8 @@ internal sealed partial class DungeonRun
     {
         (clock.Move, clock.Since, clock.Landed, clock.UsedAt[index], clock.Pause[index]) = (move, ctx.Timestamp, false, ctx.Timestamp, Draw(move.Pause));
         var match = move.Match;
-        clock.First = match?.ClassDraws >= 1 ? (EPlayerClass)dice.Next(4) : null;
-        clock.Second = match?.ClassDraws >= 2 ? (EPlayerClass)dice.Next(4) : null;
+        clock.First = match?.ClassDraws >= 1 ? (EPlayerClass)dice.Next(classes) : null;
+        clock.Second = match?.ClassDraws >= 2 ? (EPlayerClass)dice.Next(classes) : null;
         clock.Sex = match is not null && dice.Next(100) < match.SexPercent ? (dice.Next(2) == 0 ? EPlayerGender.MALE : EPlayerGender.FEMALE) : null;
 
         boss.Stop();

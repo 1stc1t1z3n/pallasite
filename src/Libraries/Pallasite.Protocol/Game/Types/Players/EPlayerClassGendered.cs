@@ -10,4 +10,7 @@ public enum EPlayerClassGendered : byte
     NINJA_MALE = 5,
     SURA_FEMALE = 6,
     SHAMAN_MALE = 7,
+
+    /// <summary>The Lycan is male only</summary>
+    LYCAN_MALE = 8,
 }

@@ -15,7 +15,7 @@ using Pallasite.Game.PlayerUtils;
 namespace Pallasite.Game.Market;
 
 /// <summary>What the search asks (every filter is a limit, clamped before use)</summary>
-internal sealed record MarketFilter(byte Job, byte ItemType, byte ItemSubtype, byte MinLevel, byte MaxLevel, long MinPrice, long MaxPrice, string Name);
+internal sealed record MarketFilter(byte Job, byte ItemType, byte ItemSubtype, byte MinLevel, byte MaxLevel, long MinPrice, long MaxPrice, string Name, bool Lycan = false);
 
 /// <summary>
 /// The search of the market (ME5): an immutable copy in memory of what is on sale, loaded when it is first asked for and again when it is
@@ -178,7 +178,7 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
             if (row.Price < minPrice || row.Price > maxPrice) continue;
             if (f.ItemType != 255 && x.Type != f.ItemType) continue;
             if (f.ItemSubtype != 255 && x.Subtype != f.ItemSubtype) continue;
-            if (f.Job != 255 && !AllowsJob(x.Anti, f.Job)) continue;
+            if (f.Job != 255 && !AllowsJob(x, f.Job, f.Lycan)) continue;
             if (x.Level < minLevel || x.Level > maxLevel) continue;
             if (name.Length > 0 && !x.Name.StartsWith(name, StringComparison.Ordinal)) continue;
             if (hidden is not null && hidden.Contains(row.SellerAccountId)) continue;
@@ -192,11 +192,12 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
         return [.. kept.Take(MaxResults).Select(x => x.Row)];
     }
 
-    /// <summary>The job byte of the window: 0 warrior, 1 assassin, 2 sura, 3 shaman</summary>
-    private static bool AllowsJob(uint anti, byte job)
+    /// <summary>The job byte of the window: 0 warrior, 1 assassin, 2 sura, 3 shaman, 4 lycan</summary>
+    private static bool AllowsJob(IndexRow x, byte job, bool lycan)
     {
         var @class = (EPlayerClass)job;
-        return !Enum.IsDefined(@class) || (anti & (uint)ClassRules.Of(@class).AntiFlag) == 0; // a number that is no class filters nothing
+        // a number that is no class, or a class that is off, filters nothing
+        return !Enum.IsDefined(@class) || @class == EPlayerClass.LYCAN && !lycan || ClassRules.Of(@class).CanUse(x.Anti, x.Type);
     }
 }
 
