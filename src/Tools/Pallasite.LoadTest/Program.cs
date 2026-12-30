@@ -690,6 +690,10 @@ namespace Pallasite.LoadTest
                          "--land-monsters", o.LandMonsters.ToString(CultureInfo.InvariantCulture)
                      })
                 info.ArgumentList.Add(arg);
+            // SERVE_X=v in our environment is X=v in the server's only: the collector's settings without changing the bots'
+            foreach (System.Collections.DictionaryEntry v in Environment.GetEnvironmentVariables())
+                if (v.Key is string key && key.StartsWith("SERVE_", StringComparison.Ordinal))
+                    info.Environment[key["SERVE_".Length..]] = (string?)v.Value;
 
             var server = new ServerProcess(Process.Start(info)!);
             server._process.OutputDataReceived += (_, e) => server.OnOutput(e.Data);

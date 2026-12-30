@@ -2,6 +2,8 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
+        <!-- The web SDK turns the server collector on; docs/perf/collector-settings.md has why this stays off, as in Executables/Game. -->
+        <ServerGarbageCollection>false</ServerGarbageCollection>
         <AssemblyName>Pallasite.Single</AssemblyName>
         <RootNamespace>Pallasite.Single</RootNamespace>
         <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles> <!-- Workaround: https://github.com/dotnet/sdk/issues/25294 -->
