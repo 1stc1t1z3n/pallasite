@@ -63,9 +63,10 @@ public sealed class SkillMotionsTests
         dogs[0].Health.Should().BeLessThan(before, "a second shot of the same cast is in time");
 
         await Task.Delay(3100, ct); // more than 3 s after the use: past the window
-        before = dogs[0].Health;
+        var mark = bot.PacketLog.Count;
         await ShootAsync(bot, dogs, ct);
-        dogs[0].Health.Should().Be(before, "a hit after the window does not land");
+        // asked of the damage packets: a hurt monster's life comes back by itself
+        bot.PacketLog.Skip(mark).Select(p => p.Packet).OfType<DamageInfo>().Should().NotContain(d => d.Vid == dogs[0].Vid, "a hit after the window does not land");
     }
 
     /// <summary>The double shot: every arrow of the level lands on the target named once, each its share of the table's one hit</summary>
