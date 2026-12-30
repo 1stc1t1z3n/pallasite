@@ -53,7 +53,7 @@ Over the whole run (start, filling and window) the longest pause was 18.1 / 19.8
 | Fight: tick p99, ms | 1.44 / 1.45 | 1.40 / 1.42 | 1.36 / 1.34 | 1.41 / 1.24 |
 | Whole run: longest pause gen0, ms | 6.0 / 7.4 | 27.7 / 24.8 | 14.3 / 16.9 | 21.1 / 16.7 |
 | Whole run: longest pause gen1, ms | 18.3 / 17.6 | 22.6 / 23.6 | 30.5 / 25.9 | 22.3 / 28.5 |
-| Whole run: longest pause gen2, ms | 18.6 / 17.8 | 5.8 / 6.2 | none | 0.6 / 3.4 |
+| Whole run: longest pause gen2 or background, ms | 18.6 / 17.8 | 5.8 / 6.2 | 2.8 / 2.8 | 0.6 / 3.4 |
 | **Whole run: longest pause, ms** | **18.6 / 17.8** | **27.7 / 24.8** | **30.5 / 25.9** | **22.3 / 28.5** |
 | Whole run: all pauses together, ms | 680 / 677 | 388 / 380 | 114 / 118 | 149 / 152 |
 | Peak working set, MB | 278 / 280 | 336 / 335 | 545 / 552 | 416 / 416 |
@@ -62,7 +62,7 @@ Over the whole run (start, filling and window) the longest pause was 18.1 / 19.8
 
 - **Longest pause:** A is the shortest in both rounds and both worlds. Against B the difference is large with the made-up allocation (3 to 6 ms against 60) and small in the guild war (19 ms against 25 to 28).
 - **Memory:** A uses the least. C and D cost 140 to 740 MB more than A.
-- **The price of A:** about twice the time of B in pauses all together (1.8 s of 120 s, 1.5 %, at 100 MB/s), and a tick p99 up to 1 ms higher in the ceiling world. In the guild war the p99 is the same as the others'.
+- **The price of A:** about twice the time of B in pauses all together (1.8 s of 120 s, 1.5 %, at 100 MB/s), and a tick p99 up to 1 ms higher in the ceiling world. In the guild war's fight the p99 is the same as the others'; at the enter step C and D are lower, by up to 1.2 ms.
 - **So:** `Executables/Game` changes nothing. `Executables/Single` gets `ServerGarbageCollection` `false` in its project, so both run the same collector. A realm can still choose the other with `DOTNET_gcServer=1` in the environment of the process ([collector settings](../docs/Guides/market-before-turning-on.md#the-garbage-collector-on-a-small-machine)).
 
 ## Limits
