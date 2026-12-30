@@ -12,6 +12,7 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game;
+using Pallasite.Game.Brewing;
 using Pallasite.Game.Content;
 using Pallasite.Game.Drops;
 using Pallasite.Game.Dungeons;
@@ -53,15 +54,17 @@ public sealed class WikiExportTests : IDisposable
         Applies = [new ItemApplyData { Type = (byte)EApplyType.STR, Value = unchecked((uint)-3) }, new ItemApplyData()], Values = [(int)(teaches ?? 0), 1, 2, 3, 4, 5], Type = (byte)(teaches is null ? EItemType.WEAPON : EItemType.SKILLBOOK)
     };
 
-    private static MonsterData Monster(uint id, EEntityType type = EEntityType.MONSTER, uint dropItem = 0) => new()
+    private static MonsterData Monster(uint id, EEntityType type = EEntityType.MONSTER, uint dropItem = 0, uint risesInto = 0) => new()
     {
+        ResurrectionId = risesInto,
         Id = id, Name = "internal" + id, TranslatedName = "Monster " + id, Folder = "model_folder", Type = type, Rank = (byte)EMonsterLevel.KNIGHT, Level = 20,
         Hp = 1000, MinGold = 10, MaxGold = 20, DamageRange = [5, 9], BattleType = EBattleType.MELEE, AiFlag = EAiFlags.AGGRESSIVE, AttackSpeed = 120, MoveSpeed = 300, AttackRange = 175, RaceFlag = (uint)ERaceFlags.ORC, ImmuneFlag = 1 | 4,
         Resists = [10, 0, 0, 236, 0, 0, 0, 0, 0, 0, 0], DropItemId = dropItem
     };
 
     private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false, bool spots = false,
-        DungeonFile[]? dungeons = null, QuestDefinition[]? quests = null)
+        DungeonFile[]? dungeons = null, QuestDefinition[]? quests = null, BrewingFile? brewing = null, Func<GameOptions, GameOptions>? change = null,
+        uint risesInto = 0)
     {
         var token = TestContext.Current.CancellationToken;
         using var files = new PhysicalFileProvider(Data);
@@ -72,6 +75,7 @@ public sealed class WikiExportTests : IDisposable
         var manager = Substitute.For<IItemManager>();
         manager.GetItem(Arg.Any<uint>()).Returns(c => items.FirstOrDefault(i => i.Id == c.Arg<uint>()));
         var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop(8001, 50, [60, 40])], SpiritStones = [28030] }, Rates = { Exp = [new() { From = 1, Rate = 250 }], Item = itemRate, GoldAmount = yangRate, GoldDrop = yangRate }, Battle = { MonsterRegen = _recovers, MinAttackIntervalMs = _floorMs } };
+        options = change?.Invoke(options) ?? options;
         var parser = new ParserService(NullLoggerFactory.Instance, files);
         var drops = new DropProvider(NullLogger<DropProvider>.Instance, Options.Create(options), manager, parser, files, new Random(1));
         await drops.LoadAsync(token);
@@ -87,10 +91,10 @@ public sealed class WikiExportTests : IDisposable
         var animations = Substitute.For<IAnimationManager>();
         animations.GetAnimation(101, AnimationType.ATTACK, AnimationSubType.GENERAL).Returns(new Animation(1.5f, 0, 0, 0));
         var source = new WikiSource(manager, items,
-            [Monster(101, dropItem: 20), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP),
+            [Monster(101, dropItem: 20, risesInto: risesInto), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP),
                 .. dungeons is null ? [] : new[] { Monster(601), Monster(602), Monster(603), Monster(604), Monster(605), Monster(606), Monster(607) }], animations, skills, drops, refine, bonuses, shops, experience,
             [new WikiMap(7, 3, 3, await new SpawnPointProvider(NullLogger<SpawnPointProvider>.Instance, parser, files).GetSpawnPointsForMapAsync("secret_folder"))],
-            (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options, dungeons, quests);
+            (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options, dungeons, quests, Brewing: brewing);
         var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all, spots);
         (_items, _skills) = (_leftOutItems, _leftOutSkills);
         return built.ToDictionary(f => f.File, f => f.Rows.Select(r => JsonSerializer.SerializeToElement(r, r.GetType(), Program.Json)).ToList());
@@ -114,6 +118,68 @@ public sealed class WikiExportTests : IDisposable
         Write("refine_scrolls.txt", "20 blessing\n");
         Write("item_attr.txt", "STR 3 2 4 6 8 12 5 0 0 0 0 0 4 0\n");
         Write("exp.csv", "300\n800\n");
+    }
+
+    /// <summary>13 is only brewed, out of what is sold; 99 only by one who is nowhere.</summary>
+    [Fact]
+    public async Task WhatIsBrewedCanBeHadAndItsRecipeGoesOutAsync()
+    {
+        Fill();
+        var brewing = new BrewingFile
+        {
+            Persons = [new Brewer { Npc = 9001, Recipes = ["belt"] }, new Brewer { Npc = 9999, Recipes = ["far"] }],
+            Recipes =
+            [
+                new BrewRecipe { Id = "belt", Item = 13, Chance = 40, Yang = 700, Ingredients = [new() { Item = 20, Count = 3 }] },
+                new BrewRecipe { Id = "far", Item = 99, Ingredients = [new() { Item = 20 }] }
+            ]
+        };
+
+        var files = await BuildAsync(brewing: brewing);
+
+        files["brewing"].Single().ToString().Should().Be("""{"npc":9001,"item":13,"count":1,"chance":40,"yang":700,"level":0,"ingredients":[{"item":20,"count":3}]}""");
+        files["items"].Select(i => i.GetProperty("id").GetUInt32()).Should().Contain(13).And.NotContain(99);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheWardsAndBoostsGoOutWithTheOptionOnAsync(bool on)
+    {
+        Fill();
+
+        var files = await BuildAsync(change: o =>
+        {
+            o.Skills.WardAndBoost = new() { Enabled = on, WardManualId = 20, WardBookId = 10, BoostManualId = 99 };
+            return o;
+        });
+
+        files.ContainsKey("wardsAndBoosts").Should().Be(on);
+        if (!on) return;
+        // the manual of the boosts cannot be had: only the eight wards
+        var rows = files["wardsAndBoosts"];
+        rows.Select(r => r.GetProperty("kind").GetString()).Should().HaveCount(8).And.OnlyContain(k => k == "ward");
+        var first = rows[0];
+        (first.GetProperty("id").GetUInt32(), first.GetProperty("name").GetString(), first.GetProperty("skill").GetUInt32()).Should()
+            .Be(((uint)ESkill.WARD_SWORD_SPIN, "Ward Sword Spin", (uint)ESkill.SWORD_SPIN));
+        var shares = first.GetProperty("shares").EnumerateArray().Select(s => s.GetDouble()).ToList();
+        (shares.Count, shares[^1], first.GetProperty("manual").GetUInt32(), first.GetProperty("book").GetUInt32()).Should().Be((40, 30, 20u, 10u));
+        first.TryGetProperty("class", out _).Should().BeFalse();
+    }
+
+    /// <summary>101 gets up as 102, which no spawn file has: 102 is met there and is the one that drops.</summary>
+    [Fact]
+    public async Task OneThatGetsUpAsAnotherLeavesNothingOnAnOpenMapAsync()
+    {
+        Fill();
+        await File.AppendAllTextAsync(Path.Combine(Data, "mob_drop_item.txt"), "Group\tr\n{\n\ttype\tdrop\n\tmob\t102\n\t1\t14\t1\t10\n}\n", TestContext.Current.CancellationToken);
+
+        var files = await BuildAsync(risesInto: 102);
+
+        var dropping = files["drops"].Where(d => d.TryGetProperty("monster", out _)).Select(d => d.GetProperty("monster").GetUInt32()).Distinct();
+        dropping.Should().BeEquivalentTo([102u, 8001u]);
+        files["monsters"].Single(m => m.GetProperty("id").GetUInt32() == 101).GetProperty("risesInto").GetUInt32().Should().Be(102);
+        files["monsters"].Select(m => m.GetProperty("id").GetUInt32()).Should().Contain(102);
     }
 
     [Fact]
@@ -550,6 +616,25 @@ public sealed class WikiExportTests : IDisposable
         Directory.Exists(_output).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task AClosedMapStaysOutAndAQuestThatCannotRunIsAnErrorAsync()
+    {
+        Fill();
+        File.Copy(Path.Combine("Fixtures", "item_proto"), Path.Combine(Data, "item_proto"));
+        File.Copy(Path.Combine("Fixtures", "mob_proto"), Path.Combine(Data, "mob_proto"));
+        Write("atlasinfo.txt", "secret_folder\t0\t0\t3\t3\n");
+        Write("maps/index", "7 secret_folder\n");
+        Directory.CreateDirectory(Path.Combine(Data, "quests"));
+        Write("quests/broken.quest", "quest broken\n");
+        await File.WriteAllTextAsync(Path.Combine(_server, "appsettings.json"), """{"maps":["secret_folder"],"Game":{"Maps":{"Closed":["secret_folder"]}}}""", TestContext.Current.CancellationToken);
+        using var error = new StringWriter();
+
+        (await Program.RunAsync([_server, _output], TextWriter.Null, error)).Should().Be(0, error.ToString());
+
+        (await File.ReadAllTextAsync(Path.Combine(_output, "maps.json"), TestContext.Current.CancellationToken)).Should().Be("[]\n");
+        error.ToString().Should().Contain("Error: quests/broken.quest").And.NotContain("Warning: quests/");
+    }
+
     /// <summary>The command from end to end, with the one-entry protos of the other tests.</summary>
     [Fact]
     public async Task TheCommandWritesTheSameBytesTwiceAndNoSecretAsync()
@@ -608,7 +693,7 @@ public sealed class WikiExportTests : IDisposable
         (await Program.RunAsync([_server, target], said, error)).Should().Be(0, error.ToString());
         error.ToString().Should().Contain("other_folder"); // only the person who runs it is told
         var first = Read();
-        first.Keys.Should().BeEquivalentTo("items", "monsters", "skills", "maps", "places", "drops", "shops", "upgrades", "scrolls", "bonuses", "rules", "questDrops", "dungeons", "export", "notes");
+        first.Keys.Should().BeEquivalentTo("items", "monsters", "skills", "maps", "places", "drops", "shops", "brewing", "upgrades", "scrolls", "bonuses", "rules", "questDrops", "dungeons", "export", "notes");
         first["shops"].Should().NotContain("old");
         first["notes"].Should().Be("mine");
         (await Program.RunAsync([_server, target], TextWriter.Null, TextWriter.Null)).Should().Be(0);

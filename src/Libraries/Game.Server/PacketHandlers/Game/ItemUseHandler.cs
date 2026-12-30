@@ -33,7 +33,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private const uint STONE_COMPASS = 27989, FRUIT_OF_LIFE = 39032, SHOP_FRUIT_OF_LIFE = 71107, SPOUSE_ITEM = 70302, RANDOM_FIREWORK = 71013, HORSE_CALL_BOOK = 50061;
     private const uint FIRST_POLYMORPH_BOOK = 50314, LAST_POLYMORPH_BOOK = 50316;
     private const int HORSE_CALL_WAIT_HOURS = 24;
-    private const uint SPIRIT_STONE_BAG = 27999, FIRST_PLAIN_STONE = 28030, LAST_PLAIN_STONE = 28043; // the +0 spirit stones
+    internal const uint SPIRIT_STONE_BAG = 27999, FIRST_PLAIN_STONE = 28030, LAST_PLAIN_STONE = 28043; // the +0 spirit stones
     private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 
     /// <summary>The subtypes of USE that work on another item (dragged onto it, not used alone): their own packet and handler decide, and nothing is said here</summary>

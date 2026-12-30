@@ -5,10 +5,17 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Constants;
 using Pallasite.Game;
+using Pallasite.Game.Alchemist;
+using Pallasite.Game.Brewing;
+using Pallasite.Game.Drops;
+using Pallasite.Game.Fishing;
+using Pallasite.Game.Mining;
+using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
@@ -29,7 +36,8 @@ internal sealed record WikiSource(
     IItemManager ItemManager, IReadOnlyList<ItemData> Items, IReadOnlyList<MonsterData> Monsters, IAnimationManager Animations, IReadOnlyList<SkillData> Skills,
     IDropProvider Drops, RefineTables Refine, ItemAttributeTables Bonuses, INpcShopProvider Shops, IExperienceManager Experience,
     IReadOnlyList<WikiMap> Maps, IReadOnlyDictionary<uint, SpawnGroup> Groups, IReadOnlyDictionary<uint, SpawnGroupCollection> Choices,
-    GameOptions Options, IReadOnlyList<DungeonFile>? Dungeons = null, IReadOnlyList<QuestDefinition>? Quests = null);
+    GameOptions Options, IReadOnlyList<DungeonFile>? Dungeons = null, IReadOnlyList<QuestDefinition>? Quests = null,
+    SpecialItemGroups? Chests = null, BrewingFile? Brewing = null, FishingFile? Fishing = null, MiningFile? Mining = null, AlchemistFile? Alchemist = null);
 
 /// <summary>
 /// The data of a server as players may read it (docs/docs/Guides/wiki-export.md): one list of rows per file, in the order of their numbers, so
@@ -39,8 +47,8 @@ internal static class WikiExport
 {
     public const int Format = 1;
 
-    /// <summary>The only file that is not always there</summary>
-    public const string SpotsFile = "spots";
+    /// <summary>The files that are not always there</summary>
+    public const string SpotsFile = "spots", WardsFile = "wardsAndBoosts";
 
     /// <summary>How many cells the grid of the spots has on each side of a map. More of them would say the place of each monster.</summary>
     public const int SpotCells = 50;
@@ -67,18 +75,30 @@ internal static class WikiExport
 
         // Only what can be met: a monster that no map and no dungeon has is content still to come, or a leftover. Doors, portals and area marks are no monsters.
         var (dungeons, inDungeons, droppingThere) = Dungeons(source);
-        var met = places.Select(p => p.Monster).Concat(inDungeons.Keys).ToHashSet();
+        // on an open map one that gets up as another leaves nothing: the last one it gets up as does, and is met there too
+        var rising = source.Monsters.DistinctBy(m => m.Id).ToDictionary(m => m.Id, m => m.ResurrectionId);
+        var getsUp = new Dictionary<uint, uint>();
+        var last = new List<uint>();
+        foreach (var placed in places.Select(p => p.Monster).Distinct())
+        {
+            var at = placed;
+            while (rising.TryGetValue(at, out var up) && up != 0 && rising.ContainsKey(up) && getsUp.TryAdd(at, up)) at = up;
+            if (!getsUp.ContainsKey(at)) last.Add(at);
+            else if (getsUp.TryGetValue(at, out var next) && rising.GetValueOrDefault(next) == 0) last.Add(next);
+        }
+
+        var met = places.Select(p => p.Monster).Concat(getsUp.Values).Concat(inDungeons.Keys).ToHashSet();
         var monsters = source.Monsters.Where(m => met.Contains(m.Id) && m.Type is (EEntityType.MONSTER or EEntityType.NPC or EEntityType.STONE)).DistinctBy(m => m.Id).OrderBy(m => m.Id).ToList();
         var known = monsters.Select(m => m.Id).ToHashSet();
         places.RemoveAll(p => !known.Contains(p.Monster));
 
         // who only lives in a dungeon may never leave anything there (noDrops, a wave, one that gets up again)
-        var dropping = places.Select(p => p.Monster).Concat(droppingThere).ToHashSet();
+        var dropping = last.Concat(droppingThere).ToHashSet();
         dropping.IntersectWith(known);
         var drops = monsters.Where(m => dropping.Contains(m.Id)).SelectMany(m => DropChances.Rows(source.Drops, source.Options, m, m.Level)).Concat(DropChances.Common(source.Drops, source.Options)).Where(d => source.ItemManager.GetItem(d.Item) is not null).ToList();
         var shops = Shops(source, known);
         var questDrops = QuestDrops(source, dropping);
-        var obtainable = Obtainable(source, drops, shops, questDrops.Select(d => d.Item));
+        var obtainable = Obtainable(source, known, drops, shops, questDrops.Select(d => d.Item));
         var books = source.Items.Where(i => i.Type == (byte)EItemType.SKILLBOOK && obtainable.Contains(i.Id)).Select(i => i.Values[0]).ToHashSet();
         var learnable = source.Skills.Where(s => PlayerSkills.CanBeLearned(s, books.Contains((int)s.Id))).Select(s => s.Id).ToHashSet();
 
@@ -90,7 +110,7 @@ internal static class WikiExport
         IReadOnlyList<(string, IReadOnlyList<object>)> files =
         [
             ("items", [.. items.Select(i => Item(i, obtainable.Contains(i.Id), GoesOut(i.UpgradeId)))]),
-            ("monsters", [.. monsters.Select(m => Monster(m, source, inDungeons.GetValueOrDefault(m.Id)))]),
+            ("monsters", [.. monsters.Select(m => Monster(m, source, inDungeons.GetValueOrDefault(m.Id), getsUp.TryGetValue(m.Id, out var up) ? up : null))]),
             ("skills", [.. skills.Select(s => Skill(s, learnable.Contains(s.Id)))]),
             ("maps", [.. source.Maps.OrderBy(m => m.Id).Select(m => new { m.Id, m.Width, m.Height })]),
             ("places", places),
@@ -98,6 +118,9 @@ internal static class WikiExport
             ("questDrops", [.. questDrops]),
             ("dungeons", [.. dungeons]),
             ("shops", [.. shops]),
+            // a recipe that takes or gives what does not go out stays in whole
+            ("brewing", [.. Brews(source, known).Where(b => b.Recipe.Ingredients.All(i => GoesOut(i.Item)) && GoesOut(b.Recipe.Item))
+                .OrderBy(b => b.Person.Npc).ThenBy(b => b.Recipe.Item).ThenBy(b => b.Recipe.Id, StringComparer.Ordinal).Select(b => Recipe(source.Brewing!, b.Person, b.Recipe))]),
             ("upgrades", [.. source.Refine.Rows.Where(r => includeUnobtainable || sets.Contains(r.Key)).OrderBy(r => r.Key).Select(r => new
             {
                 Set = r.Key, Yang = r.Value.Cost, Chance = r.Value.Probability, Materials = r.Value.Materials.Select(m => new { Item = m.Vnum, m.Count })
@@ -109,6 +132,7 @@ internal static class WikiExport
             })]),
             ("bonuses", [.. Bonuses(source.Bonuses.Normal, rare: false), .. Bonuses(source.Bonuses.Rare, rare: true)]),
             ("rules", [Rules(source)]),
+            .. source.Options.Skills.WardAndBoost.Enabled ? [(WardsFile, [.. Wards(source.Options.Skills.WardAndBoost, obtainable, includeUnobtainable)])] : Array.Empty<(string, IReadOnlyList<object>)>(),
             .. includeSpots ? [(SpotsFile, [.. source.Maps.OrderBy(m => m.Id).SelectMany(m => Spots(source, m, known))])] : Array.Empty<(string, IReadOnlyList<object>)>()
         ];
         return (files, source.Items.Count - items.Count, source.Skills.Count - skills.Count);
@@ -127,9 +151,9 @@ internal static class WikiExport
         UpgradesTo = hasNext ? item.UpgradeId : 0, UpgradeSet = hasNext ? item.UpgradeSet : 0, Obtainable = obtainable
     };
 
-    private static object Monster(MonsterData monster, WikiSource source, IReadOnlyList<InDungeon>? dungeons) => new
+    private static object Monster(MonsterData monster, WikiSource source, IReadOnlyList<InDungeon>? dungeons, uint? risesInto) => new
     {
-        monster.Id, Name = monster.TranslatedName, Dungeons = dungeons, Kind = monster.Type, Rank = (EMonsterLevel)monster.Rank, monster.Level, Health = monster.Hp,
+        monster.Id, Name = monster.TranslatedName, Dungeons = dungeons, RisesInto = risesInto, Kind = monster.Type, Rank = (EMonsterLevel)monster.Rank, monster.Level, Health = monster.Hp,
         Damage = new { Min = monster.DamageRange.ElementAtOrDefault(0), Max = monster.DamageRange.ElementAtOrDefault(1) },
         Defence = monster.Defence, monster.Experience, Yang = new { Min = RatesOptions.Scale(monster.MinGold, source.Options.Rates.GoldAmount), Max = RatesOptions.Scale(monster.MaxGold, source.Options.Rates.GoldAmount) },
         Recovery = new { Seconds = monster.RegenDelay, Percent = monster.RegenPercentage }, Fights = monster.BattleType,
@@ -266,20 +290,106 @@ internal static class WikiExport
         return [.. rows.Values];
     }
 
+    /// <summary>The recipes of the persons who are somewhere</summary>
+    private static IEnumerable<(Brewer Person, BrewRecipe Recipe)> Brews(WikiSource source, HashSet<uint> known) => source.Brewing is not { } file ? [] :
+        file.Persons.Where(p => known.Contains(p.Npc)).SelectMany(p => p.Recipes.Select(id => (p, file.Recipes.Find(r => r.Id == id)!)));
+
+    private static object Recipe(BrewingFile file, Brewer person, BrewRecipe recipe) => new
+    {
+        person.Npc, recipe.Item, recipe.Count, recipe.Chance, recipe.Yang, Level = Math.Max(person.Level, recipe.Level),
+        Quest = person.Quest.Length > 0 ? person.Quest : null, Ingredients = recipe.Ingredients.Select(i => new { i.Item, i.Count }),
+        // a dew: one of the strengths and one of the times are drawn, each step with its share of 100
+        Dew = recipe.Dew is { } dew ? new { Bonus = (EApplyType)dew.Apply, dew.Strengths, file.Seconds, file.Shares } : null
+    };
+
+    /// <summary>The seventh and eighth skills, which have no row in the skill table. As a skill with a book, one whose manual nobody can get stays in</summary>
+    private static IEnumerable<object> Wards(WardAndBoostOptions options, HashSet<uint> obtainable, bool all)
+    {
+        uint? Out(uint item) => item != 0 && (all || obtainable.Contains(item)) ? item : null;
+        var levels = Enumerable.Range(1, (int)PlayerSkills.SKILL_MAX_LEVEL);
+        return WardAndBoost.All.Index().SelectMany(row => new[]
+            {
+                (Id: row.Item.Ward, Kind: "ward", row.Item.Skill, Class: (EPlayerClass?)null, Max: options.WardMaxPercent, Manual: options.WardManualId, Book: options.WardBookId),
+                // only the one of the own path
+                (Id: row.Item.Boost, Kind: "boost", row.Item.Skill, Class: (EPlayerClass)(row.Index / 2), Max: options.BoostMaxPercent, Manual: options.BoostManualId, Book: options.BoostBookId)
+            })
+            .Where(x => all || Out(x.Manual) is not null).OrderBy(x => x.Id).Select(x => new
+            {
+                Id = (uint)x.Id, Name = GrandMasterTraining.NameOf(x.Id), x.Kind, Skill = (uint)x.Skill, x.Class, MaxLevel = levels.Count(),
+                // % of the damage, as WardAndBoost.Damage
+                Shares = levels.Select(l => Math.Round(x.Max * (int)SkillFormula.ClassSkillK(l, 100) / 125.0, 2)),
+                Manual = Out(x.Manual), Book = Out(x.Book), SoulStonePlus = Out(options.SoulStonePlusId)
+            });
+    }
+
     /// <summary>
-    /// What drops, is sold or comes from upgrading one of those with materials that can be had too. A quest or a command can give others: the
-    /// data does not say so.
+    /// Every way the server's data has of making one item out of others, or of giving one for nothing (a prize): what is needed, and what comes.
+    /// Where an NPC does it, he has to be somewhere. Left out: the prize of a quiz, which the staff names on the spot
     /// </summary>
-    private static HashSet<uint> Obtainable(WikiSource source, List<DropRow> drops, List<ShopRow> shops, IEnumerable<uint> ofQuests)
+    private static IEnumerable<(uint[] Needs, uint Gives)> Ways(WikiSource source, HashSet<uint> known)
+    {
+        // the blacksmith
+        foreach (var item in source.Items.Where(i => i.UpgradeId != 0))
+            if (source.Refine.Rows.TryGetValue(item.UpgradeSet, out var upgrade)) yield return ([item.Id, .. upgrade.Materials.Select(m => m.Vnum)], item.UpgradeId);
+        foreach (var (_, recipe) in Brews(source, known)) yield return ([.. recipe.Ingredients.Select(i => i.Item)], recipe.Item);
+        foreach (var box in source.Items)
+            foreach (var entry in source.Chests?.Get(box.Id)?.Entries.Where(e => e.Kind == BoxKind.Item) ?? [])
+                yield return ([box.Id], entry.Vnum);
+        for (var stone = ItemUseHandler.FIRST_PLAIN_STONE; stone <= ItemUseHandler.LAST_PLAIN_STONE; stone++) yield return ([ItemUseHandler.SPIRIT_STONE_BAG], stone);
+        foreach (var item in (source.Quests ?? []).SelectMany(q => q.Script.Pays).SelectMany(p => p.Reward.Items)) yield return ([], item.Item);
+        foreach (var item in (source.Dungeons ?? []).SelectMany(d => d.Prize?.ItemList ?? [])) yield return ([], item.Item);
+        if (source.Fishing is { } fishing)
+        {
+            var biting = fishing.Places.SelectMany(p => p.Fish.Concat(p.FishWithBook ?? [])).Where(f => f.Weight > 0).Select(f => f.Fish).ToHashSet();
+            foreach (var rod in fishing.Rods)
+                foreach (var fish in fishing.Fish.Where(f => biting.Contains(f.Id))) yield return ([rod], fish.Item);
+            foreach (var row in fishing.Grill) yield return ([row.From], row.To);
+            if (known.Contains(fishing.Fisherman))
+                for (var i = 1; i < fishing.Rods.Count; i++) yield return ([fishing.Rods[i - 1]], fishing.Rods[i]);
+        }
+
+        if (source.Mining is { } mining)
+        {
+            foreach (var pickaxe in mining.Pickaxes)
+                foreach (var vein in mining.Places.SelectMany(p => p.Kinds).Where(k => k.Weight > 0)) yield return ([pickaxe], vein.Ore);
+            if (mining.Ores.Any(o => known.Contains(o.Smelter)))
+            {
+                foreach (var ore in mining.Ores)
+                {
+                    if (!ore.NeedsStone || mining.SpiritStones.Count == 0) yield return ([ore.Ore], ore.Refined);
+                    else foreach (var stone in mining.SpiritStones) yield return ([ore.Ore, stone], ore.Refined);
+                }
+            }
+
+            if (known.Contains(mining.PickaxeNpc))
+                for (var i = 1; i < mining.Pickaxes.Count; i++) yield return ([mining.Pickaxes[i - 1]], mining.Pickaxes[i]);
+        }
+
+        if (source.Alchemist is { } alchemist && alchemist.Npcs.Exists(known.Contains))
+        {
+            yield return ([], alchemist.Fragment);
+            if (alchemist.Crystal is { } crystal) yield return ([alchemist.Fragment], crystal.Item);
+        }
+
+        var marriage = source.Options.Marriage;
+        if (marriage.IsOpen && marriage.OldLadyNpcs.Any(known.Contains))
+        {
+            yield return ([marriage.EngagementRing], marriage.WeddingRing);
+            if (marriage.GuestGiftCount > 0) yield return ([marriage.EngagementRing], marriage.GuestGift);
+        }
+    }
+
+    /// <summary>What drops, is sold or comes some other way (<see cref="Ways"/>) out of what can be had too. A command can give others: the data does not say so.</summary>
+    private static HashSet<uint> Obtainable(WikiSource source, HashSet<uint> known, List<DropRow> drops, List<ShopRow> shops, IEnumerable<uint> ofQuests)
     {
         var found = drops.Select(d => d.Item).Concat(shops.SelectMany(s => s.Items).Select(i => i.Item)).Concat(ofQuests).ToHashSet();
+        var ways = Ways(source, known).Where(w => source.ItemManager.GetItem(w.Gives) is not null).ToList();
         int before;
         do
         {
             before = found.Count;
-            foreach (var item in source.Items.Where(i => i.UpgradeId != 0 && found.Contains(i.Id)))
-                if (source.Refine.Rows.TryGetValue(item.UpgradeSet, out var upgrade) && upgrade.Materials.All(m => found.Contains(m.Vnum)) && source.ItemManager.GetItem(item.UpgradeId) is not null)
-                    found.Add(item.UpgradeId);
+            foreach (var (needs, gives) in ways)
+                if (!found.Contains(gives) && needs.All(found.Contains)) found.Add(gives);
         } while (found.Count > before);
 
         return found;

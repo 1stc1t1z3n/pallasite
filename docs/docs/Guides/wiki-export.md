@@ -19,7 +19,7 @@ dotnet run --project src/Tools/Pallasite.WikiExport -- <server-folder> <output-f
 
 ## Maps
 
-The export has the maps of the `maps` setting. The server knows a map by its folder and a wiki by a number, so `data/maps/index` gives the
+The export has the maps of the `maps` setting that are not in `Game:Maps:Closed`. The server knows a map by its folder and a wiki by a number, so `data/maps/index` gives the
 number of each, one `number folder` per line. The spawn files of each map have [their own page](../Configuration/spawns.md). A map without a number is left out, and the error output says so. Folder names never go out.
 
 ## Files
@@ -31,7 +31,9 @@ exports shows what changed.
 |---|---|
 | `export.json` | One object: `format` (1), `serverVersion`, `atUtc`, `includesUnobtainable`, `zeroChanceDrops` (rows of `drops` with a `chance` of 0) and, in `files`, the number of rows of each file, for the importer to compare |
 | `items` | `id`, `name`, `type`, `subtype`, `size`, `restrictions`, `wearSlots`, `limits`, `bonuses`, `values`, `buyPrice` and `sellPrice` (of the table, for one; `unitsPerYang` turns them around), `upgradesTo`, `upgradeSet`, `obtainable` |
-| `monsters` | `id`, `name`, `kind`, `rank`, `level`, `health`, `damage`, `defence`, `experience` (without the rate), `yang` (of the table, with `Game:Rates:GoldAmount`), `recovery`, `fights`, `attackSeconds` (between two hits, from its attack motion and speed), `movement` (100 is the pace of its walking motion), `reach` and, if it is aggressive, `sight` (game units; these four only for what walks and hits), `races`, `behaviour`, `immunities`, `resistances` (negative is a weakness), and for who is in a dungeon `dungeons`: `dungeon` and `floor` |
+| `brewing` | `npc`, `item` and `count` (what one brew gives), `chance` (%), `yang`, `level` (0: none), `quest` (the id of the quest that must be done, if any), `ingredients` (`item`, `count`), and for a dew `dew`: `bonus`, `strengths`, `seconds` and `shares` (in 100, of each step of the strength and of the time) |
+| `wardsAndBoosts` | Only with `Game:Skills:WardAndBoost` on. The seventh and eighth skills: `id`, `name`, `kind` (`ward` takes damage off, `boost` adds it), `skill` (the class skill it is about), `class` (of a boost; a ward has none, anybody may choose it), `maxLevel`, `shares` (% of the damage at each level, from 1), `manual`, `book` and `soulStonePlus` (the items that teach and train it) |
+| `monsters` | `id`, `name`, `kind`, `rank`, `level`, `health`, `damage`, `defence`, `experience` (without the rate), `yang` (of the table, with `Game:Rates:GoldAmount`), `recovery`, `fights`, `attackSeconds` (between two hits, from its attack motion and speed), `movement` (100 is the pace of its walking motion), `reach` and, if it is aggressive, `sight` (game units; these four only for what walks and hits), `races`, `behaviour`, `immunities`, `resistances` (negative is a weakness), `risesInto` (on an open map, the monster it gets up as: it has no drops of its own), and for who is in a dungeon `dungeons`: `dungeon` and `floor` |
 | `skills` | `id`, `name`, `category`, the formulas as text, `flags`, `maxHits`, `range`, `requiredSkill`, `requiredLevel`, `obtainable` |
 | `maps` | `id`, `width`, `height` |
 | `places` | `map`, `monster`, `count` (at the same time, on average), `respawnMin`, `respawnMax` (seconds), `areas` (up to three of nine parts of the map, the fullest first; empty for a monster with a single place on the map) |
@@ -77,8 +79,10 @@ for monsters, items or NPCs this realm does not have. Only the `drop` lines go o
   grown to whole cells of a fiftieth of the map and with the ones on the same cells added up, so the points cannot be read back. A monster with a single
   place is left out of the spots, and so is every area where it appears with others: the guards would give a boss away. Here a single place is the same cells
   every time; in `places` it is a single point. It is the choice of who runs the server, and what is published cannot be taken back.
-- **Items and skills no player can get,** by the exported data: an item that no exported monster or quest drops, no shop sells and no possible upgrade gives; a skill that is
-  not of a class, takes no points and has no book that can be had. The tool says how many. What refers to them goes too: an item whose upgrade stays in says it has none.
+- **Items and skills no player can get,** by the exported data: an item that no exported monster or quest drops, no shop sells, no quest or dungeon gives as a
+  prize, and that cannot be made or got out of items that can be had (the blacksmith, brewing, chests, the bag of spirit stones, fishing, mining, the
+  Alchemist, the rings of an engagement). What the staff hands out (the prize of a quiz, a command) does not count. A skill that is
+  not of a class, takes no points and has no book that can be had; a ward or a boost whose manual cannot be had. The tool says how many. What refers to them goes too: an item whose upgrade stays in says it has none.
 - **Monsters that no exported map and no dungeon has,** with their drops, and shops whose keeper is nowhere: content still to come, or leftovers.
 - **Doors, portals and the marks of areas,** which are in the table of monsters.
 - Folder names of maps and models, the internal names of items and monsters, monster skills and the settings against cheating.
