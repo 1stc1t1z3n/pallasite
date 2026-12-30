@@ -121,6 +121,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public IQuickSlotBar QuickSlotBar { get; }
     public IPlayerSkills Skills { get; private set; }
     public IQuest? CurrentQuest { get; set; }
+
+    /// <summary>A staff member's /cooltime: the skills do not wait, until the logout</summary>
+    internal bool NoSkillWaits { get; set; }
     public Dictionary<string, IQuest> Quests { get; } = new();
 
     /// <summary>The life in whole percent of the maximum: 0 only when dead, 1 at least while alive (the party's list and the target window show it)</summary>
@@ -6111,6 +6114,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         AssertReadOnTick("HasAffect read outside the tick"); // Debug only: a walk of a list the tick changes
         return _activeAffects.Exists(a => a.Type == type && (applyOn is null || a.ApplyOn == applyOn));
     }
+
+    /// <summary>For the staff: one line for each affect on him, as <c>type: apply value</c></summary>
+    internal List<string> AffectsNow() =>
+        _activeAffects.Where(a => !a.IsPassive).Select(a => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{a.Type}: {a.ApplyOn} {a.Value}")).ToList();
 
     /// <summary>Remove every non-passive affect of the given type (e.g. all buffs of one skill).</summary>
     /// <returns>True if at least one affect was removed.</returns>

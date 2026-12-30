@@ -473,9 +473,26 @@ public sealed class MarriageWeddingTests
         await FollowReadAsync(server, "conviva3", guest, "Conviva3", ct);
         foreach (var line in new[] { "PlayMusic 1 wedding.mp3", "DayMode dark", "xmas_snow 1" }) await SaidAsync(guest, line, ct);
 
-        // he leaves: normal again before he goes
-        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Conviva3")).LeaveCopy());
-        foreach (var line in new[] { "PlayMusic 0 wedding.mp3", "DayMode light", "xmas_snow 0" }) await SaidAsync(guest, line, ct);
+        // the staff's day over the whole world does not reach into the hall: the next thing the guest reads is what is said after it
+        await server.OnTheTickAsync(() => server.Player("Neve1").Groups.Add(PermGroup.OperatorGroup));
+        await c.A.ChatAsync("/eclipse 0", ct);
+        await SaidAsync(c.A, Pt(Texts.Gm.FlagValue, "night", 0L), ct);
+        await server.OnTheTickAsync(() => server.Player("Conviva3").SendChatCommand("marker"));
+        var heard = await guest.WaitForAsync<ChatOutcoming>(m => m.Message is "marker" or "DayMode light", Timeout, ct);
+        heard.Message.Should().Be("marker");
+
+        // he leaves while it is night over the world: the hall's music and snow stop, the night is the world's
+        await c.A.ChatAsync("/eclipse 1", ct);
+        await SaidAsync(c.A, Pt(Texts.Gm.FlagValue, "night", 1L), ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var leaving = (PlayerEntity)server.Player("Conviva3");
+            leaving.LeaveCopy();
+        });
+        await SaidAsync(guest, "PlayMusic 0 wedding.mp3", ct);
+        (await guest.WaitForAsync<ChatOutcoming>(m => m.Message is "xmas_snow 0" or "DayMode light", Timeout, ct)).Message.Should().Be("xmas_snow 0");
+        await FollowReadAsync(server, "conviva3", guest, "Conviva3", ct);
+        await SaidAsync(guest, "DayMode dark", ct); // the world's, told on the way in
     }
 
     [Fact]

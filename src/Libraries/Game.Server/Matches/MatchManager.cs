@@ -67,6 +67,16 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
 
     public int Count => _matches.Count;
 
+    internal IReadOnlyList<Match> Running => _matches;
+
+    /// <summary>The match of the character ends now, with no winner, and everybody in it is freed; false when in none</summary>
+    internal bool End(uint characterId)
+    {
+        if (registry.Of(characterId) is not { } match) return false;
+        Close(match, aborted: true);
+        return true;
+    }
+
     /// <summary>The match of a character, and the most rounds it has</summary>
     internal Match? Of(uint characterId) => registry.Of(characterId);
 
