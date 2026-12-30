@@ -457,6 +457,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// The logout save committed the player. The quick slots are apart: when only they fail, the way out goes on
     /// </summary>
     private bool _saved;
+    private bool _closeAsked;
 
     /// <summary>Saved for the destination of a warp: this entity queues no row of it any more</summary>
     private bool _handedOver;
@@ -2043,6 +2044,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// </summary>
     internal void CloseConnection()
     {
+        _closeAsked = true;
         if (_simulation?.IsCurrent == true)
         {
             ThreadPool.UnsafeQueueUserWorkItem(static c => c.Close(), Connection, preferLocal: false);
