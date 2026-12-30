@@ -90,7 +90,7 @@ Each says why it has no off switch.
   bound to him with the falls he has used; he comes back in if there is room, else he is told and stays home. Who had reached the Holy Land comes back there,
   though his kingdom's gate is open. Who stands idle on a ground keeps his place
   for now: open, to settle with the measurements (KW-8).
-- **Uneven kingdoms** are not evened: no page does it. Each kingdom has the same limit, `Places`, 66 (our choice): three of them are 198, about the 200 measured.
+- **Uneven kingdoms** are not evened: no page does it. Each kingdom has the same limit, `Places`, 100 (our choice): three of them are the 300 of the measurement below.
 - **A server that stops:** the war is lost, nobody gets a bonus, everybody logs in where he came from (the saved position is the way out, as in a dungeon).
   A bonus already won stays.
 - **The load.** The quiz measurement ([quiz-event.md](quiz-event.md)) is the only start: 200 players all in view, walking, about 5 MB/s in all and 25 KB/s each;
@@ -98,7 +98,9 @@ Each says why it has no off switch.
   numbers, monsters and falls, none measured. Every mass move (the gate, the removals, the end) is 20 players a tick, as the quiz does.
   The quiz measured walking, not fighting.
   **To measure (KW-8) before the event is switched on for players:** 300 players in one view fighting with skills, the tick (median and longest) and the bytes;
-  100 moved through a gate with their reconnections; round two's monsters appearing with both kingdoms there. `Places` goes to 100 only after that.
+  100 moved through a gate with their reconnections; round two's monsters appearing with both kingdoms there. `Places` went from 66 to 100 once
+  300 players, 100 a kingdom, were measured ([quiet hour](../perf/quiet-hour.md)): the tick stands it. That fight is Sword Spin only, and no real client
+  was tried.
 
 **How to run it**, on a quiet machine, from `src` (it starts its own server on 127.0.0.1, with a temporary database, and stops it at the end):
 

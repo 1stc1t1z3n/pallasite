@@ -11,7 +11,7 @@ public class KingdomWarOptions
     public int MaxLevel { get; set; } = 99;
 
     /// <summary>The most characters of one kingdom in a war</summary>
-    public int Places { get; set; } = 66;
+    public int Places { get; set; } = 100;
 
     /// <summary>Who is away from the grounds this long loses his place to the next one</summary>
     public int AwayMinutes { get; set; } = 10;
