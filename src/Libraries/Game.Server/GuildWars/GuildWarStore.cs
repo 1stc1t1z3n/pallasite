@@ -156,14 +156,28 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
         return AcceptResult.Done;
     }
 
-    /// <summary>The state of a war now, or <c>null</c> if it is gone (what another core did to it)</summary>
-    public async Task<(GuildWarStatus Status, int ScoreA, int ScoreB)?> StateAsync(uint id, CancellationToken token = default)
+    /// <summary>
+    /// The state of a war now, or <c>null</c> if it is gone (what another core did to it). An ended one comes with its result; the points are the
+    /// ladder's as they are now
+    /// </summary>
+    public async Task<(GuildWarStatus Status, int ScoreA, int ScoreB, uint Winner, int WinnerPoints, int LoserPoints)?> StateAsync(uint id,
+        CancellationToken token = default)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-        var row = await db.GuildWars.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.Status, x.ScoreA, x.ScoreB })
-            .FirstOrDefaultAsync(token);
-        return row is null ? null : (row.Status, row.ScoreA, row.ScoreB);
+        var row = await db.GuildWars.AsNoTracking().Where(x => x.Id == id)
+            .Select(x => new { x.Status, x.ScoreA, x.ScoreB, x.GuildAId, x.GuildBId, x.WinnerId }).FirstOrDefaultAsync(token);
+        if (row is null) return null;
+
+        var (winnerPoints, loserPoints) = (0, 0);
+        if (row.WinnerId is { } winner)
+        {
+            var loser = winner == row.GuildAId ? row.GuildBId : row.GuildAId;
+            winnerPoints = await db.Guilds.Where(x => x.Id == winner).Select(x => x.LadderPoints).FirstOrDefaultAsync(token);
+            loserPoints = await db.Guilds.Where(x => x.Id == loser).Select(x => x.LadderPoints).FirstOrDefaultAsync(token);
+        }
+
+        return (row.Status, row.ScoreA, row.ScoreB, row.WinnerId ?? 0, winnerPoints, loserPoints);
     }
 
     /// <summary>Waiting to running; <c>false</c> if the war is gone</summary>

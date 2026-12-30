@@ -477,6 +477,25 @@ public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClass
     }
 
     [Fact]
+    public async Task AHostThatOthersEndedWithAWinner_TellsWhoWonAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Elsew1", "Elsew2", "ElsewA", "ElsewB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+
+        // as the others would, the first fighter's guild having won
+        var mine = Server.Player("Elsew1").Player.GuildId;
+        var store = new GuildWarStore(Server.Services.GetRequiredService<IServiceScopeFactory>());
+        await store.EndAsync(war.Id, war.A == mine ? 7 : 0, war.A == mine ? 0 : 7, 0, 0, 0, DateTime.UtcNow, TimeSpan.FromHours(12),
+            outcome: war.A == mine ? 1 : -1, token: ct);
+        await Server.OnTheTickAsync(() => war.LastLook = default);
+
+        // the start of the line: what follows the score is the ladder's
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("A tua Guild ganhou a guerra contra ElsewB: 7 a 0.", StringComparison.Ordinal), Timeout, ct);
+    }
+
+    [Fact]
     public async Task TheWayIn_IsRefused_AndACancelTakesWhoIsInsideBackAsync()
     {
         var ct = TestContext.Current.CancellationToken;

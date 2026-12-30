@@ -30,7 +30,6 @@ internal sealed class War(StoredWar stored)
     public Dictionary<(uint Guild, uint Victim), (DateTime At, int Times)> Recent { get; } = [];
     public bool Dirty { get; set; }
     public bool Busy { get; set; }
-    public int EndMisses { get; set; }
 
     /// <summary>The copy of the war's map, on the process that serves the map (null for a field war)</summary>
     public World.Map? Copy { get; set; }
