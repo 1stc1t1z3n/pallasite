@@ -68,6 +68,10 @@ Section: `Game:Skills`
 |`ExtraTargets`|`map byte to text`|`{47: "2 + floor(6 * k)", 140: "5"}`|`false`|`{"47": "2 + floor(6 * k)"}`|The extra targets (`AddFlyTargeting`) one shot of the skill may add: a formula of the skill's power `k`. A skill not listed takes none|
 |`MotionRepeats`|`map byte to text`|`{46: "2 + floor(6 * k)"}`|`false`|`{"46": "2 + floor(6 * k)"}`|The most loops the move packet of the skill may carry (at most 15; more are cut to this). A skill not listed: no check|
 |`Leaps`|`map byte to int`|`{32:100, 36:100}`|`false`|`{"32": 0}`|Skills that end behind their victim (the ninja's 32 and 36 in the classic), with the units past the victim. When one is used on a victim it may hurt, the server puts the player there once, on ground the straight line allows (else on this side of the victim), and tells the clients as it does a push; a victim farther than 1000 units, a wall on the line or a cell without PvP gives no leap. Not listed: the skill does not move its user. The settings are added to the built-in ones, so an empty list turns nothing off: give a skill `0` to turn its leap off. The skill's range and wait bound how far and how often|
+|`WardAndBoost:Enabled`|`bool`|`false`|`false`|`false`|The seventh and eighth skills (`docs/design/ward-and-boost.md`), against players only. Skill numbers 221 to 228 (ward) and 231 to 238 (boost): the start fails if `skilltable.txt` uses one. Read at start|
+|`WardAndBoost:WardMaxPercent`|`int`|`30`|`false`|`30`|What a ward at P takes off its skill, 0 to 100|
+|`WardAndBoost:BoostMaxPercent`|`int`|`20`|`false`|`20`|What a boost at P adds to its skill, 0 to 100|
+|`WardAndBoost:WardManualId, BoostManualId, WardBookId, BoostBookId, SoulStonePlusId, RemovingScrollId`|`uint`|`0`|`false`|`0`|The realm's items: the two manuals, the two books, the Soul Stone+ and the removing scroll. 0: none. Each number once|
 |`HitsPerTarget`|`map byte to int`|`{1:3, 33:3, 46:7, 139:10, 140:5}`|`false`|`{"1": 3}`|Hits one use of the skill (its number) may land on the same victim, by attack packet, shot or area. Any skill not listed: `1`|
 |`DefaultMaxHit`|`int`|`12`|`false`|`8`|Hits one use lands over all its victims when the skill table gives no `MaxHit` (`0`). Never unlimited|
 |`MaxTargetsPerCast`|`int`|`16`|`false`|`10`|Most different victims one use may reach|
@@ -202,6 +206,16 @@ A full example (the item numbers are an example: write the ones of your item dat
   }
 }
 ```
+
+### Belts
+
+Section: `Game:Belts`. Belts and their own bag, not classic (design: `docs/design/belts.md`).
+
+|Key|Type|Default|Required|Example|Description|
+|-|-|-|-|-|-|
+|`Enabled`|`bool`|`false`|`false`|`true`|Whether belts can be worn. Read when the item table loads|
+|`Cells`|list of numbers|empty (then `[0,1,2,4,6,9,12,16]`)|`false`|`[0,2,4,8]`|Open cells of the belt's bag by the grade of the belt; the last entry counts for every higher grade. Each 0 to 16|
+|`BagStart`|`int`|`242`|`false`|`224`|The first item position of the belt's bag. 242 is our choice: set it to the value of the client in use, and do not change it on a running realm. 212 to 1000; the quick bar reaches positions up to 255|
 
 ### Sash
 
@@ -602,6 +616,7 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, or of one that is once `each time`, all its payments together. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
 |`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file, or of one that is once `each time`, may give, all its payments together, with what a shop pays for their items. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
 |`Game:Quests:Limits:LastingBonuses`|`map of string to int`|`{}`|`false`|`{ "life": 1000, "attack_speed": 5 }`|The bonuses that scripts may give for good (`bonus life 100`), by their names in [the language](../Guides/writing-quests.md), each with the most that all the scripts of the realm give together, 1 to 100000. A bonus that is not named here is a fault and stops the start. Taking a name away later stops the start too, until the script no longer gives it|
+|`Game:Quests:Limits:TimedBonuses`|`map of string to int`|`{}`|`false`|`{ "attack": 50 }`|The bonuses a quest prize may give for a time (`boost attack 50 for 30 minutes`), each with the most of it in one prize. The names are those of `LastingBonuses`. Empty, as it comes, no script gives one|
 |`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|
 |`Game:Quests:Limits:NpcsNeverUsed`|`uint[]`|`[]`|`false`|`[20001]`|NPCs no quest from a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons). The realm may add, never take away|
 |`Game:Quests:Limits:MaxItemsPerReward`|`int`|`6`|`false`|`6`|The most items in one reward of a quest from a file|
@@ -854,13 +869,17 @@ exists keeps what he learned with the option off, and cannot use it. K is the sk
 | 174 | Crimson Wolf Soul (himself) | attack +7 + (4 INT + 13) K, piercing 1 + 0.4 INT K 0.24 %; 45 + 60 K seconds, and SP each second (3, 13, 20, 30); ends without SP | 32, 140, 216, 320 | 2 | |
 | 175 | Indigo Wolf Soul (himself and the party members in reach) | attack speed +20 K %, arrows miss 1 + 10 K %; 200 seconds | 91, 190, 260, 355 | 300 | |
 
-Bleeding bites like poison, ten times 5 % of the maximum HP every `Skills:StatusIntervalSeconds`; it stops natural recovery, kills a monster but never a player,
+Bleeding bites like poison, ten times every `Skills:StatusIntervalSeconds`, each bite at the rate of our poison (our choice; the page gives 5 %): on a monster by
+its rank (`Skills:PoisonRateByRank`), on a player `Skills:PoisonRatePlayer`. With the shipped rates one bleeding takes at most 80 % of an ordinary monster, **25 % of a
+boss** (rank 4) and 1 % of a king (rank 5); a player loses at most 50 % and is never killed.
+It it stops natural recovery, kills a monster but never a player,
 never runs together with poison, takes once on a monster and not on one more than 7 levels above. The cure of bad states ends it, the antidote does not (our choice).
 
 Sources: the skill pages of https://de-wiki.metin2.gameforge.com (Zerreißen, Atem_des_Wolfes, Wolfsklaue, Wolfssprung, Purpurwolfseele, Indigowolfseele) and its page of states.
-**Our choice** (no public source): the numbers 170 to 175; the reach (3, 5, 3 and 8 metres); the waits read as seconds; a wait of 2 for the crimson soul at its first
+**Our choice** (no public source): the rate of the bleeding on monsters; the numbers 170 to 175; the reach (3, 5, 3 and 8 metres); the waits read as seconds; a wait of 2 for the crimson soul at its first
 level; the chance to bleed (5 + 15 K %) and to faint (5 + 10 K %) and the 2 seconds of the faint; the claw's effects landing on every hit for 10 seconds; the bleeding
-drawn as poison (the client has no mark for it). The shield penetration the page gives the indigo soul from G2 has no number and is not there. No claw is asked for
+drawn as poison (the client has no mark for it); the jump of Wolf Pounce: for 2 seconds after the skill the movement check takes a way of up to the skill's reach, also with
+nothing saved of the walking budget, never on top of it. The shield penetration the page gives the indigo soul from G2 has no number and is not there. No claw is asked for
 yet: claws and the Lycan's armour come later.
 
 ## Movements

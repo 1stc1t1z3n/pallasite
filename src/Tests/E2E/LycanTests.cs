@@ -169,6 +169,105 @@ public sealed class LycanTests
         await server.OnTheTickAsync(() => player.Dead.Should().BeFalse());
     }
 
+    /// <summary>Wolf's Breath makes a monster faint, and the crimson soul's piercing is on his blows</summary>
+    [Fact]
+    public async Task HisBreathFaints_AndTheCrimsonSoulPiercesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("lobo5", "Lobo5", ct, EPlayerClassGendered.LYCAN_MALE);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Lobo5");
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.WOLF_BREATH, ESkillLevel.PERFECT_MASTER_P);
+            player.Skills.SetLevel(ESkill.CRIMSON_WOLF_SOUL, ESkillLevel.PERFECT_MASTER_P);
+            player.NoSkillWaits = true;
+        });
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        // 17 % a blow at the last level
+        var fainted = false;
+        for (var i = 0; i < 150 && !fainted; i++)
+        {
+            await server.OnTheTickAsync(() => (dog.Health, player.Mana) = (1_000_000, 10_000));
+            await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.WOLF_BREATH, TargetVid = (int)dog.Vid }, ct);
+            await bot.SendAsync(new Attack { Vid = dog.Vid, SkillMotion = ESkill.WOLF_BREATH }, ct);
+            await bot.SyncAsync(ct);
+            await server.OnTheTickAsync(() => fainted = dog.IsStunned);
+        }
+
+        fainted.Should().BeTrue();
+
+        // the points of piercing are what the soul gives: with INT 90 at the last level, the page's 11
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.IQ, 90);
+            player.Mana = 10_000;
+        });
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.CRIMSON_WOLF_SOUL }, ct);
+        await bot.SyncAsync(ct);
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.PENETRATE_PERCENTAGE).Should().Be(11u));
+
+        // and a plain blow does pierce with them
+        var pierced = false;
+        for (var i = 0; i < 150 && !pierced; i++)
+        {
+            await server.OnTheTickAsync(() =>
+            {
+                dog.Health = 1_000_000;
+                var before = dog.Health;
+                dog.Damage(player, EDamageType.NORMAL, 100);
+            });
+            await bot.SyncAsync(ct);
+            pierced = bot.PacketLog.Any(e => e.Packet is DamageInfo info && info.Vid == dog.Vid && info.DamageFlags.HasFlag(EDamageFlags.PIERCING));
+        }
+
+        pierced.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The jump of Wolf Pounce, with nothing left of the walking budget: put back without the skill, accepted up to its reach right after it, and
+    /// a second one on top of it put back
+    /// </summary>
+    [Fact]
+    public async Task ThePounce_MayCoverItsReach_AndNoMoreAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Lycan.Enabled = true };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("lobo6", "Lobo6", ct, EPlayerClassGendered.LYCAN_MALE);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Lobo6");
+        var (x, y, drain) = (0, 0, 0);
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.WOLF_POUNCE, ESkillLevel.PERFECT_MASTER_P);
+            player.Mana = 10_000;
+            (x, y, drain) = (player.PositionX, player.PositionY, (int)(player.FootSpeed * 3000) + 200);
+        });
+
+        async Task<int> MoveToAsync(int to)
+        {
+            await bot.SendAsync(new CharacterMove { MovementType = CharacterMovementType.ATTACK, PositionX = to, PositionY = y }, ct);
+            await bot.SyncAsync(ct);
+            var at = 0;
+            await server.OnTheTickAsync(() => at = player.PositionX);
+            return at;
+        }
+
+        (await MoveToAsync(x + drain)).Should().Be(x + drain, "a standing character has three seconds saved");
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.WOLF_POUNCE }, ct);
+        (await MoveToAsync(x + drain + 800)).Should().Be(x + drain + 800, "the skill's reach");
+        (await MoveToAsync(x + drain + 1600)).Should().Be(x + drain + 800, "the reach is used up: put back");
+    }
+
     /// <summary>The crimson soul ends whole when the SP runs out; the indigo one reaches the party</summary>
     [Fact]
     public async Task HisSouls_OneForHimselfOneForTheParty_Async()

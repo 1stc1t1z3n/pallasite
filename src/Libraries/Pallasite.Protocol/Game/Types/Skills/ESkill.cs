@@ -106,5 +106,24 @@ public enum ESkill : byte
     CRIMSON_WOLF_SOUL = 174,
     INDIGO_WOLF_SOUL = 175,
 
+    // Seventh and eighth skills (Game:Skills:WardAndBoost): the server's own numbers, listed with what each is for in WardAndBoost
+    WARD_SWORD_SPIN = 221,
+    WARD_SPIRIT_STRIKE = 222,
+    WARD_AMBUSH = 223,
+    WARD_FIRE_ARROW = 224,
+    WARD_FINGER_STRIKE = 225,
+    WARD_DARK_STRIKE = 226,
+    WARD_SHOOTING_DRAGON = 227,
+    WARD_SUMMON_LIGHTNING = 228,
+
+    BOOST_SWORD_SPIN = 231,
+    BOOST_SPIRIT_STRIKE = 232,
+    BOOST_AMBUSH = 233,
+    BOOST_FIRE_ARROW = 234,
+    BOOST_FINGER_STRIKE = 235,
+    BOOST_DARK_STRIKE = 236,
+    BOOST_SHOOTING_DRAGON = 237,
+    BOOST_SUMMON_LIGHTNING = 238,
+
     SKILL_MAX = 255
 }

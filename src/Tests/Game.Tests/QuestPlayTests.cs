@@ -74,6 +74,50 @@ public sealed class QuestPlayTests : IDisposable
         }
         """;
 
+    /// <summary>A bonus for a time has no place in the window's prizes: the last page of the offer names it, and the chat says it when it is paid</summary>
+    [Theory]
+    [InlineData("pt", "30 minutes", "Bónus: Ataque +50, 30 min")]
+    [InlineData("en", "30 minutes", "Bonus: Attack +50, 30 min")]
+    [InlineData("pt", "2 hours", "Bónus: Ataque +50, 2 h")]
+    [InlineData("en", "90 minutes", "Bonus: Attack +50, 1 h 30 min")]
+    public async Task ABonusForATime_IsNamedInTheOffer_AndWhenItIsPaidAsync(string language, string time, string line)
+    {
+        var file = Write("boost.quest", """
+            // One dog, one bonus.
+            quest boost "Reforço" | "Boost"
+
+            npc captain = 20355
+            monster dog = 101
+
+            start {
+                from captain
+                offer {
+                    captain: "Um cão?" | "A dog?"
+                }
+            }
+
+            step hunt {
+                goal dogs: kill 1 dog "Cães" | "Dogs"
+                back to captain "Volta" | "Back"
+
+                on talk captain {
+                    if done {
+                        finish {
+                            boost attack 50 for TIME
+                        }
+                        captain: "Toma." | "Here."
+                    }
+                }
+            }
+            """.Replace("TIME", time, StringComparison.Ordinal));
+        var config = Write("appsettings.json", """{ "Game": { "Quests": { "Limits": { "TimedBonuses": { "attack": 50 } } } } }""");
+
+        var (code, told) = await RunAsync(QuestPlayTool.Option, file, QuestPlayTool.CommandsOption, Write("commands.txt", "talk captain\n0\nkill dog\ntalk captain\n"), "--language", language, "--config", config);
+
+        code.Should().Be(0, told);
+        told.Split(line).Length.Should().Be(3, "once in the offer and once when it is paid: " + told);
+    }
+
     /// <summary>
     /// The day after, a daily quest is offered again only from its level on. To a player under it the person says what <c>otherwise</c> has, and with no
     /// <c>otherwise</c> he is silent, as before the first time: no empty window

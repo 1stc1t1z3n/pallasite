@@ -44,6 +44,9 @@ public class GameOptions
     /// <summary>The two special equipment places and the items that sit there (docs/design/special-slots.md)</summary>
     public SpecialItemsOptions Special { get; set; } = new();
 
+    /// <summary>Belts and their own bag (docs/design/belts.md). Not classic: off</summary>
+    public BeltOptions Belts { get; set; } = new();
+
     /// <summary>Mining (docs/design/mining.md)</summary>
     public Mining.MiningOptions Mining { get; set; } = new();
 
@@ -1226,6 +1229,9 @@ public class DeltaChances
 
 public class SkillsOptions
 {
+    /// <summary>The seventh and eighth skills (docs/design/ward-and-boost.md). Off by default</summary>
+    public WardAndBoostOptions WardAndBoost { get; set; } = new();
+
     /// <summary>
     /// Skill book id that is used when creating a specific skill book for a skill
     /// </summary>
@@ -1411,6 +1417,42 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>The seventh (ward) and eighth (boost) skills (docs/design/ward-and-boost.md). Item numbers are the realm's: 0, the item does not exist</summary>
+public class WardAndBoostOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>The share of the warded skill's damage that a ward at P takes off, in percent (the official 30)</summary>
+    public int WardMaxPercent { get; set; } = 30;
+
+    /// <summary>What a boost at P adds to its skill's damage, in percent (the official 20)</summary>
+    public int BoostMaxPercent { get; set; } = 20;
+
+    public uint WardManualId { get; set; }
+    public uint BoostManualId { get; set; }
+    public uint WardBookId { get; set; }
+    public uint BoostBookId { get; set; }
+
+    /// <summary>Trains a ward or a boost from grand master up (Soul Stone+)</summary>
+    public uint SoulStonePlusId { get; set; }
+
+    /// <summary>Removes the ward and the boost (Scroll of Fluid Training)</summary>
+    public uint RemovingScrollId { get; set; }
+
+    /// <summary>A click on this item asks for a window: the two manuals, the Soul Stone+ and the removing scroll</summary>
+    internal bool IsWindowItem(uint id) => Enabled && id != 0 && (id == WardManualId || id == BoostManualId || id == SoulStonePlusId || id == RemovingScrollId);
+
+    /// <summary>For a book of these skills: whether it is the boost's; null for any other item</summary>
+    internal bool? BookOf(uint id) => !Enabled || id == 0 ? null : id == WardBookId ? false : id == BoostBookId ? true : null;
+
+    internal bool IsValid => WardMaxPercent is >= 0 and <= 100 && BoostMaxPercent is >= 0 and <= 100 &&
+                             Items.Where(i => i != 0).Distinct().Count() == Items.Count(i => i != 0);
+
+    private uint[] Items => [WardManualId, BoostManualId, WardBookId, BoostBookId, SoulStonePlusId, RemovingScrollId];
+
+    internal const string Error = "Game:Skills:WardAndBoost: WardMaxPercent and BoostMaxPercent go from 0 to 100 and each item number is used once (0: none)";
 }
 
 /// <summary>The PvP modes of the classic game (docs/design/pvp-modes.md)</summary>
@@ -2005,6 +2047,14 @@ public class QuestLimits
     /// </summary>
     public Dictionary<string, int> LastingBonuses { get; set; } = [];
 
+    /// <summary>The bonuses for a time that a prize may give (<c>boost attack 50 for 30 minutes</c>), each with the most of it in one prize. Empty, as it comes: a script that gives one is a fault</summary>
+    public Dictionary<string, int> TimedBonuses { get; set; } = [];
+
+    public static string TimedBonusesError =>
+        $"Game:Quests:Limits:TimedBonuses: a name and its highest value, 1 to 100000. The names are {string.Join(", ", Quest.Scripts.ScriptBonus.Names.Keys)}";
+
+    public bool TimedBonusesAreValid => TimedBonuses.All(b => Quest.Scripts.ScriptBonus.Names.ContainsKey(b.Key) && b.Value is >= 1 and <= 100_000);
+
     public static string LastingBonusesError =>
         $"Game:Quests:Limits:LastingBonuses: a name and its highest value, 1 to 100000. The names are {string.Join(", ", Quest.Scripts.ScriptBonus.Names.Keys)}";
 
@@ -2240,4 +2290,31 @@ public class StaminaOptions
 
     public bool IsValid => Base is >= 1 and <= 1_000_000 && PerVitality is >= 0 and <= 1000 && FallPerSecond is >= 1 and <= 10_000 &&
                            AfterAttackSeconds is >= 0 and <= 3600 && StandSeconds is >= 0 and <= 3600 && WalkSeconds is >= 0 and <= 3600;
+}
+
+/// <summary>Belts (docs/design/belts.md): the worn slot, and the small bag whose open cells the belt's grade (value 0 of the item) gives</summary>
+public class BeltOptions
+{
+    /// <summary>Whether belts can be worn. Off (the classic game has none): nothing of them changes</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The open cells by grade: entry 0 for grade 0, and the last for every higher one. Empty: <see cref="PublicWikiCells"/></summary>
+    public IReadOnlyList<int> Cells { get; set; } = [];
+
+    /// <summary>The counts of the public wiki's belt pages</summary>
+    public static readonly IReadOnlyList<int> PublicWikiCells = [0, 1, 2, 4, 6, 9, 12, 16];
+
+    /// <summary>The first item position of the belt's bag. 242 is our choice: set it to the value of the client in use</summary>
+    public int BagStart { get; set; } = 242;
+
+    public bool IsValid => BagStart is >= 212 and <= 1000 && Cells.All(c => c is >= 0 and <= PlayerUtils.Equipment.BeltCells);
+
+    public const string Error = "Game:Belts: BagStart goes from 212 to 1000 and each entry of Cells from 0 to 16";
+
+    /// <summary>The open cells of a belt of this grade</summary>
+    public int CellsOf(int grade)
+    {
+        var cells = Cells.Count > 0 ? Cells : PublicWikiCells;
+        return cells[Math.Clamp(grade, 0, cells.Count - 1)];
+    }
 }

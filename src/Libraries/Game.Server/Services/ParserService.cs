@@ -467,91 +467,42 @@ public partial class ParserService : IParserService
 
     private const byte MAX_COMMON_DROP_RANK = 3;
 
-    private static void ParseCommonDropAndAdd(ReadOnlySpan<char> line, List<CommonDropEntry> list)
+    /// <summary>Name, minimum level, maximum level, percent, item and one column that is not used</summary>
+    private const int COMMON_DROP_COLUMNS = 6;
+
+    /// <summary>
+    /// A line has one section for each rank: pawn, super pawn, knight and super knight. They are read by column, as an empty section is empty columns: a
+    /// line trimmed first gave each section to the rank before it
+    /// </summary>
+    private static void ParseCommonDropAndAdd(string line, List<CommonDropEntry> list)
     {
-        var trimmedLine = line.Trim();
-        if (trimmedLine.StartsWith("PAWN")) return; // skip if first line - headers
-        var totalRead = 0;
-        byte rank = 0;
-        CommonDropEntry? commonDrop;
-        do
+        if (line.TrimStart().StartsWith("PAWN", StringComparison.Ordinal)) return; // the line of headers
+        var columns = line.Split('\t');
+        // a line may begin with the level, with no column for a name
+        var at = columns[0].Length > 0 && columns[0].All(char.IsAsciiDigit) ? -1 : 0;
+        for (byte rank = 0; rank <= MAX_COMMON_DROP_RANK; rank++)
         {
-            if (trimmedLine.IsEmpty || totalRead >= trimmedLine.Length) return;
-            var startIndex = Math.Max(totalRead - 1, 0);
-            commonDrop = ParseCommonDropFromLine(trimmedLine[startIndex..], out var read);
-            totalRead += read;
-            if (commonDrop is { } found)
+            string Column(int i) => at + i >= 0 && at + i < columns.Length ? columns[at + i].Trim() : "";
+            var (min, max, percent, item) = (Column(1), Column(2), Column(3), Column(4));
+
+            // real tables write an empty section with two columns only: no minimum level, yet what follows is there already
+            if (min.Length == 0 && (max.Length > 0 || percent.Length > 0 || item.Length > 0))
             {
-                // sections past the super knight are not read, and a section without a level is empty
-                if (rank <= MAX_COMMON_DROP_RANK && found.MinLevel != 0) list.Add(found with { Rank = rank });
-                rank++;
+                at += 2;
+                continue;
             }
-        } while (commonDrop is not null);
-    }
 
-    private static CommonDropEntry? ParseCommonDropFromLine(ReadOnlySpan<char> line, out int read)
-    {
-        var startIndex = 0;
-        while (line.Length > startIndex && line[startIndex] == '\t')
-        {
-            startIndex++;
+            at += COMMON_DROP_COLUMNS;
+            if (min.Length == 0 || max.Length == 0 || percent.Length == 0 || item.Length == 0) continue;
+
+            var minLevel = byte.Parse(min, CultureInfo.InvariantCulture);
+            var chance = float.Parse(percent, CultureInfo.InvariantCulture);
+            if (minLevel == 0 || chance <= 0) continue; // never drops
+
+            list.Add(new CommonDropEntry(minLevel, byte.Parse(max, CultureInfo.InvariantCulture), uint.Parse(item, CultureInfo.InvariantCulture),
+                chance * 10000.0f) // the percent of the file, in the units of the draw
+            { Rank = rank });
         }
-
-        int minLevelStartIndex;
-        if (!line.IsEmpty && char.IsDigit(line[startIndex]))
-        {
-            minLevelStartIndex = startIndex;
-        }
-        else
-        {
-            // skip label if any
-            minLevelStartIndex = line[startIndex..].IndexOf('\t') + startIndex + 1;
-        }
-
-        var minLevelEndIndex = line[minLevelStartIndex..].IndexOf('\t') + minLevelStartIndex;
-
-        var maxLevelStartIndex = line[minLevelEndIndex..].IndexOf('\t') + minLevelEndIndex + 1;
-        var maxLevelEndIndex = line[maxLevelStartIndex..].IndexOf('\t') + maxLevelStartIndex;
-
-        var percentageStartIndex = line[maxLevelEndIndex..].IndexOf('\t') + maxLevelEndIndex + 1;
-        var percentageEndIndex = line[percentageStartIndex..].IndexOf('\t') + percentageStartIndex;
-
-        var itemIdStartIndex = line[percentageEndIndex..].IndexOf('\t') + percentageEndIndex + 1;
-        var itemIdEndIndex = line[itemIdStartIndex..].IndexOf('\t') + itemIdStartIndex;
-
-        // special handling for last item
-        var outOfStartIndex = line[itemIdEndIndex..].IndexOf('\t') + itemIdEndIndex + 1;
-        var relativeOutOfEndIndex = line[outOfStartIndex..].IndexOf('\t');
-        var outOfEndIndex = relativeOutOfEndIndex == -1
-            ? line.Length
-            : relativeOutOfEndIndex + outOfStartIndex;
-
-        // if any end gave -1 it will be less than their relative start
-        if (minLevelEndIndex < minLevelStartIndex ||
-            maxLevelEndIndex < maxLevelStartIndex ||
-            percentageEndIndex < percentageStartIndex ||
-            itemIdEndIndex < itemIdStartIndex ||
-            outOfEndIndex < outOfStartIndex)
-        {
-            // chunk invalid
-            read = 0;
-            return null;
-        }
-
-        var minLevel = byte.Parse(line[minLevelStartIndex..minLevelEndIndex]);
-        var maxLevel = byte.Parse(line[maxLevelStartIndex..maxLevelEndIndex]);
-        var percentage =
-            float.Parse(line[percentageStartIndex..percentageEndIndex],
-                CultureInfo.InvariantCulture); // math percentage
-        var itemId = uint.Parse(line[itemIdStartIndex..itemIdEndIndex]);
-        var outOf = uint.Parse(
-            line[outOfStartIndex..outOfEndIndex]); // TODO: what to do with this value? Doesnt seem to be used, needs confirmation
-
-        read = outOfEndIndex + 1;
-
-        percentage *= 10000.0f; // because percentage here is 1 - 1000
-
-        return new CommonDropEntry(minLevel, maxLevel, itemId, percentage);
     }
 
     private static bool IsEmptyOrContainsNewlineOrTab(string str)

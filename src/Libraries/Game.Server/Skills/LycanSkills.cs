@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Skills;
+using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.Skills;
 
@@ -12,7 +13,7 @@ namespace Pallasite.Game.Skills;
 /// Damage, SP, waits, targets and the values of the two souls are those of the public pages at https://de-wiki.metin2.gameforge.com (Zerreißen,
 /// Atem_des_Wolfes, Wolfsklaue, Wolfssprung, Purpurwolfseele, Indigowolfseele), written as formulas of the skill's power that give the pages' tables. Our
 /// choice: the numbers 170 to 175, the reach of each skill, the waits read as seconds, a wait of 2 for the crimson soul at its first level (the page has 48),
-/// the chance and length of the faint, the length of the claw's effects (and that both always land), and the chance of the bleeding.
+/// the chance and length of the faint, the length of the claw's effects (and that both always land), the chance of the bleeding and its rate on monsters.
 /// </para>
 /// </summary>
 internal static class LycanSkills
@@ -25,8 +26,15 @@ internal static class LycanSkills
     /// <summary>Critical chance, in points of percent, that Shred and the claw add to their own hits (public page)</summary>
     internal const int Critical = 20;
 
-    /// <summary>Bleeding: ten bites of 5 % of the maximum HP, not on a monster more than 7 levels above (https://de-wiki.metin2.gameforge.com states page)</summary>
-    internal const int BleedTicks = 10, BleedPerMille = 50, BleedLevelsAbove = 7;
+    /// <summary>Bleeding: ten bites, not on a monster more than 7 levels above (https://de-wiki.metin2.gameforge.com states page)</summary>
+    internal const int BleedTicks = 10, BleedLevelsAbove = 7;
+
+    /// <summary>
+    /// One bite: on a monster our poison's rate of its rank (our choice; the page gives a flat 5 %), on a player our poison's rate of a player, with
+    /// none of the reductions of poison
+    /// </summary>
+    internal static int Bite(long maxHp, int? rank, SkillsOptions options) =>
+        SkillDamage.PoisonPerTick(maxHp, rank is { } of ? options.PoisonRateByRank.ElementAtOrDefault(of) : options.PoisonRatePlayer);
 
     internal static readonly TimeSpan ClawTime = TimeSpan.FromSeconds(10);
 

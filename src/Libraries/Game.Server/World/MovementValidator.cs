@@ -94,7 +94,12 @@ internal sealed class MovementValidator
     /// <summary>Corrections (counter points) that close the connection</summary>
     public const double DisconnectScore = 5;
 
+    /// <summary>How long after a skill's jump was granted its reports may come, in ms</summary>
+    public const double LeapMs = 2000;
+
     private bool _started;
+    private double _leap;
+    private double _leapUntilMs = double.NegativeInfinity;
     private double _lastMs;
     private double _budget;
     private double _score;
@@ -135,7 +140,14 @@ internal sealed class MovementValidator
         AnchorX = x;
         AnchorY = y;
         _started = false;
+        _leap = 0;
     }
+
+    /// <summary>
+    /// A skill that jumps was used: for <see cref="LeapMs"/> the next reports may cover its reach even with nothing left of the budget. The reach is
+    /// the server's, it is not added to the budget, and walls count as always
+    /// </summary>
+    public void Leap(double units, double nowMs) => (_leap, _leapUntilMs) = (units, nowMs + LeapMs);
 
     /// <summary>After a push the client may still report positions from before it reached it: a refused one inside this window (ms) and near the line of the push is dropped without counting</summary>
     public const double PushGraceMs = 1500;
@@ -210,14 +222,16 @@ internal sealed class MovementValidator
         var dy = (double)y - AnchorY;
         var distance = Math.Sqrt(dx * dx + dy * dy);
         LastDistance = distance;
-        LastAllowed = Math.Min(MaxStepDistance, _budget + Slack);
+        var leap = nowMs < _leapUntilMs ? _leap : 0;
+        var saved = Math.Max(_budget, leap);
+        LastAllowed = Math.Min(MaxStepDistance, saved + Slack);
 
         var violation = MovementViolation.None;
         if (distance > MaxStepDistance)
         {
             violation = MovementViolation.TooFar;
         }
-        else if (distance > _budget + Slack)
+        else if (distance > saved + Slack)
         {
             violation = MovementViolation.TooFast;
         }
@@ -233,7 +247,9 @@ internal sealed class MovementValidator
         if (violation == MovementViolation.None)
         {
             // may go below zero by up to Slack: an overdraft paid back by the next refills, not a free step
-            _budget -= distance;
+            var jumped = Math.Min(distance, leap);
+            _leap = leap - jumped;
+            _budget -= distance - jumped;
             AnchorX = x;
             AnchorY = y;
             return MovementVerdict.Accepted;

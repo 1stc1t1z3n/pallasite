@@ -182,6 +182,7 @@ of its own.
 | `let lucky = chance 60%` | Rolls once and keeps the answer for this event: `if lucky { ... }`. Also `chance 60%, or 90% if helped` |
 | `pick { 50% { } 30% { } 20% { } }` | One of them. The sum must be 100 |
 | `finish { }` | Ends the quest and pays: `experience 3000`, `experience 5% of missing`, `experience 5% of level 20`, `yang 3000`, `yang 2000 to 4000` (drawn), `item 5 potion`, `item 1 bow for ninja path b`, `bonus life 100` (a lasting one, from a closed list of plain names), `add 1 to bells`, `notice text` |
+| `boost attack 50 for 30 minutes` | In `finish` and `pay`: a bonus of `bonus`'s names for a time, 24 hours at most. A new one of the same name replaces the old. Allowed by `Limits:TimedBonuses`, empty as it comes (our choice) |
 | `pay helmet { }` | The same in the middle, **once ever**: its name is the saved mark `paid_helmet`. `saved as` gives the mark another name, `was` says how the payment was called before |
 | `together { }` | Changes with no payment that must hold together: `take 1 claw`, `set`, `add`, `go`. All or nothing |
 | `spawn old_grey at mill for 10 minutes with 60% life` | The quest's own boss (section 4). While his stands, does nothing |

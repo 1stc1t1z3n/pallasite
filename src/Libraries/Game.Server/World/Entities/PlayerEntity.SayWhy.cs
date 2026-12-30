@@ -37,8 +37,9 @@ public partial class PlayerEntity
     /// </summary>
     internal Text? WhyNotTakeOff(ItemInstance item)
     {
-        if (item.Window != WindowType.INVENTORY || item.Position < Inventory.Size) return null;
-        return IsPolymorphed ? Texts.Polymorph.NotNow : IsHeld(item) ? null : Texts.Items.WeaponCostumeFirst;
+        if (item.Window != WindowType.INVENTORY || !IsWornPosition(item.Position)) return null;
+        return IsPolymorphed ? Texts.Polymorph.NotNow : IsHeld(item) ? null
+            : IsWornBelt(item) ? Texts.Items.EmptyBeltFirst : Texts.Items.WeaponCostumeFirst;
     }
 
     /// <summary>Why the item does not go to this place, after <see cref="IsSpaceAvailable"/> said no. Null: the place is not for such an item, which the client shows</summary>

@@ -247,7 +247,7 @@ public abstract class Quest : IQuest
     private protected string Plain(WrappedLine line) => QuestMarks.RenderPlain(line.Pieces, new QuestNames(this, Files?.Names), []);
 
     /// <summary>The names of a quest's marks: the game's for items and monsters, and a count by the step it names (<c>{count:wolves}</c> is the step <c>wolves.step</c>)</summary>
-    private sealed class QuestNames(Quest owner, IMarkNames? inner) : IMarkNames
+    private protected sealed class QuestNames(Quest owner, IMarkNames? inner) : IMarkNames
     {
         private QuestStep? StepOf(string arg) => owner.Steps?.Cast<QuestStep?>().FirstOrDefault(s => s!.Value.Key == arg + ".step");
 

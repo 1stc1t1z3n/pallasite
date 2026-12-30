@@ -56,7 +56,7 @@ internal static class GrandMasterTraining
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var waiting = Waiting(player, now);
         if (player.Skills is not PlayerSkills skills || chosen.Cost is not { } cost || !Usable(player, stone) ||
-            skills[chosen.Skill]?.Level != chosen.Level || !skills.GrandMasterSkills().Contains(chosen.Skill) ||
+            skills[chosen.Skill]?.Level != chosen.Level || !skills.SoulStoneTrains(chosen.Skill) ||
             waiting && !player.HasAffect(PlayerSkills.NoBookDelayAffect) || Alignment.Cost(player, chosen.Level) != cost)
         {
             return null;

@@ -535,6 +535,8 @@ public partial class PlayerSkills
 
         damage = Mitigate(proto, damage, victim, weapon, ignoreDefence);
         damage = Entity.SkillElementResist(damage, flags, victim);
+        // the one place a skill's hit on a player is settled: every kind of skill hit passes here (poison and fire left behind are not touched)
+        if (victim is PlayerEntity defender && _skillsOptions.WardAndBoost.Enabled) damage = WardedAndBoosted(damage, proto.Id, defender);
         var shares = 1;
         if (SharesDamage(proto.Id))
         {
@@ -748,7 +750,7 @@ public partial class PlayerSkills
         if (cast.Proto.Id != ESkill.SHRED || _player.Random.Next(1, 101) > LycanSkills.BleedChance(cast.K)) return;
         if (victim is MonsterEntity && (victim.BledBefore ||
                                         victim.GetPoint(EPoint.LEVEL) > _player.GetPoint(EPoint.LEVEL) + LycanSkills.BleedLevelsAbove)) return;
-        victim.StartBleeding(_player, SkillDamage.PoisonPerTick(victim.GetPoint(EPoint.MAX_HP), LycanSkills.BleedPerMille), LycanSkills.BleedTicks,
+        victim.StartBleeding(_player, LycanSkills.Bite(victim.GetPoint(EPoint.MAX_HP), (victim as MonsterEntity)?.Proto.Rank, _skillsOptions), LycanSkills.BleedTicks,
             TimeSpan.FromSeconds(_skillsOptions.StatusIntervalSeconds));
     }
 

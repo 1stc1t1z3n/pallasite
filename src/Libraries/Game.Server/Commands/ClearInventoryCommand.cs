@@ -15,6 +15,7 @@ public class ClearInventoryCommand : ICommandHandler
     {
         // every worn slot, not a hand-made list (it had left the shield out)
         var items = ctx.Player.Inventory.Items
+            .Concat(((PlayerUtils.Equipment)ctx.Player.Inventory.EquipmentWindow).Belt.ToArray())
             .Concat(Enum.GetValues<EquipmentSlot>().Select(ctx.Player.Inventory.EquipmentWindow.GetItem))
             .OfType<ItemInstance>()
             .ToArray();

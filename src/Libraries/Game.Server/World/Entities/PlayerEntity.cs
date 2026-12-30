@@ -521,6 +521,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _partyOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Party ?? new PartyOptions();
         _pvpOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp ?? new PvpOptions();
         _questOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests ?? new QuestOptions();
+        _belts = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Belts ?? new BeltOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _protectSeconds = Math.Max(0, restart.ProtectSeconds);
@@ -529,7 +530,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
-            InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES);
+            InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES, _belts.Enabled ? _belts.BagStart : 0);
+        ((Inventory)Inventory).BeltAccepts = BeltTakes;
         Inventory.OnSlotChanged += Inventory_OnSlotChanged;
         ((Inventory)Inventory).Written = LookAtQuickBar;
         Player = player;
@@ -2670,6 +2672,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// Puts the character back at a position and shows it again there to itself and to the players around, like
     /// the original does (a client ignores move packets about its own character)
     /// </summary>
+    /// <summary>A skill of his that jumps was used and paid for: the movement check takes its reach (see <see cref="MovementValidator.Leap"/>)</summary>
+    internal void AllowLeap(int units) => _movement.Leap(units, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+
     private void PutBack(int x, int y)
     {
         Stop();
@@ -3632,6 +3637,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         foreach (var slot in WornSlots)
         {
             if (Inventory.EquipmentWindow.GetItem(slot) is { } item) CheckExpiry(item, now, true);
+        }
+
+        foreach (var item in ((Equipment)Inventory.EquipmentWindow).Belt)
+        {
+            if (item is not null) CheckExpiry(item, now, false);
         }
     }
 
@@ -5251,11 +5261,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public bool IsSpaceAvailable(ItemInstance item, WindowType window, ushort position)
     {
+        ArgumentNullException.ThrowIfNull(item);
         (window, position) = ToInternalItemPosition(window, position);
 
         switch (window)
         {
             case WindowType.INVENTORY:
+                if (Bag.IsBeltCell(position)) return !Bag.Sealed && BeltTakes(item, position) && Inventory.EquipmentWindow.GetItem(position) is null;
+
                 if (position >= Inventory.Size)
                 {
                     // Equipment
@@ -5312,7 +5325,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// The worn weapon can't come off while a weapon costume is worn; everything else can
     /// </summary>
     internal bool CanUnequip(ItemInstance item) =>
-        !(IsPolymorphed && item.Window == WindowType.INVENTORY && item.Position >= Inventory.Size) && // the equipment stays on in a form
+        !(IsPolymorphed && item.Window == WindowType.INVENTORY && IsWornPosition(item.Position)) && // the equipment stays on in a form
+        !(IsWornBelt(item) && !BeltKeepsAll(null)) &&
         (Inventory.EquipmentWindow.CostumeWeapon is null || item != Inventory.EquipmentWindow.Weapon ||
          !LooksLikeTheWeapon(_itemManager.GetItem(item.ItemId))) && !IsHeld(item);
 
@@ -5414,7 +5428,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 if (item.Position >= Inventory.Size)
                 {
                     // Equipment
+                    var worn = IsWornPosition(item.Position);
                     Inventory.RemoveEquipment(item);
+                    if (!worn) break;
                     this.SendCharacterUpdate();
                     this.SendPoints();
                 }
@@ -5454,7 +5470,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         try
         {
             await SetItemAtAsync(item, window, position);
-            if (position >= Inventory.Size && from < Inventory.Size) ShowAmulet(item); // only the handlers put items on: never at login
+            if (IsWornPosition(position) && from < Inventory.Size) ShowAmulet(item); // only the handlers put items on: never at login
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
@@ -5528,7 +5544,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         switch (window)
         {
             case WindowType.INVENTORY:
-                if (position >= Inventory.Size)
+                // a cell of the belt's bag is past the bag too, but is placed like one of the bag
+                if (IsWornPosition(position))
                 {
                     // Equipment
                     if (Inventory.EquipmentWindow.GetItem(position) is null)
@@ -5555,6 +5572,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                     {
                         _logger.LogWarning("Failed to place item {ItemId} in inventory slot {Position}", item.ItemId,
                             position);
+                        // a cell of the belt may refuse the item itself: the caller took it out of its place, so it goes back
+                        if (Bag.IsBeltCell(position))
+                        {
+                            if (item.Position >= Inventory.Size && !Bag.IsBeltCell(item.Position)) Inventory.SetEquipment(item, (ushort)item.Position);
+                            else Bag.PutBack(item);
+                        }
                     }
                 }
 
@@ -5617,6 +5640,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The seconds an affect of this type has left (a very large number when it has no end), or null when he has none</summary>
     internal int? AffectSecondsLeft(uint type, EApplyType applyOn) =>
         _activeAffects.Find(a => a.Type == type && a.ApplyOn == applyOn) is { } existing ? SecondsLeftOf(existing) : null;
+
+    /// <summary>Whether the affect of this kind that is on is better than one of this value and length: more, or as much for as long or longer</summary>
+    internal bool Outdoes(uint type, EApplyType applyOn, int value, int seconds) =>
+        _activeAffects.Find(a => a.Type == type && a.ApplyOn == applyOn) is { } on && (on.Value > value || (on.Value == value && SecondsLeftOf(on) >= seconds));
+
+    /// <summary>
+    /// For a write unit that gives affects: the rows as they will be with them, in the unit. They go on the player only once the write is made, so a
+    /// refused one leaves neither
+    /// </summary>
+    internal void QueueAffectsWith(AffectData[] added) =>
+        QueueAffects([.. AffectsToSave().Where(a => !Array.Exists(added, b => b.Type == a.Type && b.ApplyOn == a.ApplyOn)), .. added]);
 
     /// <summary>Add or replace an affect. Duration &lt;= 0 means infinite (no EventSystem event).
     /// For passive skill bonuses use isPassive=true so they are batch-cleared on re-apply.</summary>
@@ -5934,11 +5968,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return rows;
     }
 
+    internal const uint QuestBoostAffect = 600; // ours; outside what death leaves (KeptOnDeath): as a potion's
     private const uint ReviveInvisibleAffect = 215, WarFlagAffect = 222; // the original's affect numbers, named in our words
     private const uint PremiumAffectFirst = 500, PremiumAffectLast = 509;
     internal const uint StunAffect = 210, PolymorphAffect = 220, ChatBlockAffect = 223;
     private const uint PoisonAffect = 209, SlowAffect = 211, BurningAffect = 216;
-    private const uint BleedAffect = 224; // our own number
+    private const uint BleedAffect = 217; // our own number (not a skill's: 221 to 238 are the wards and boosts)
 
     private protected override bool SlowsTheSpeed => false;
 

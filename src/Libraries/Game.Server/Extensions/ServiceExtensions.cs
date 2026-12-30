@@ -76,9 +76,11 @@ public static class ServiceExtensions
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
             .Validate(o => o.Periods.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Periods is not valid") // the text says which entry
             .Validate(o => o.Polymorph.IsValid, PolymorphOptions.Error)
+            .Validate(o => o.Skills.WardAndBoost.IsValid, WardAndBoostOptions.Error)
             .Validate(o => o.Pvp.IsValid, PvpOptions.Error)
             .Validate(o => o.NewCharacter.IsValid, NewCharacterOptions.Error)
             .Validate(o => o.Storage.IsValid, StorageOptions.Error)
+            .Validate(o => o.Belts.IsValid, BeltOptions.Error)
             .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
             .Validate(o => o.Logout.IsValid, "Game:Logout:Seconds and FightSeconds go from 0 to 600")
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
@@ -139,6 +141,7 @@ public static class ServiceExtensions
             .Validate(o => o.Quests.SameMonsterIsValid, QuestOptions.SameMonsterError)
             .Validate(o => o.Quests.PlacesAreValid, QuestOptions.PlacesError)
             .Validate(o => o.Quests.Limits.LastingBonusesAreValid, QuestLimits.LastingBonusesError)
+            .Validate(o => o.Quests.Limits.TimedBonusesAreValid, QuestLimits.TimedBonusesError)
             .Validate(o => o.Quests.LettersAreValid, QuestOptions.LettersError)
             .Validate(o => o.Quests.DailyResetIsValid, QuestOptions.DailyResetError)
             .ValidateOnStart();
@@ -282,6 +285,7 @@ public static class ServiceExtensions
         services.AddSingleton<Microsoft.Extensions.Options.IOptions<SkillsOptions>>(provider =>
             Microsoft.Extensions.Options.Options.Create(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Skills));
         services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
+        services.AddLoadable<Skills.WardAndBoostNumbers, Skills.WardAndBoostNumbers>();
         services.AddLoadable<IQuestManager, QuestManager>();
         services.AddSingleton<ServerFlags>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<ServerFlags>());

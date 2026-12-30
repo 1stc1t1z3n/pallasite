@@ -2,6 +2,7 @@ using System.Text;
 using AwesomeAssertions;
 using Pallasite.API;
 using Core.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
@@ -78,6 +79,73 @@ public partial class ItemDropPersistenceTests
         quest.Init();
         player.Quests[REWARD_ID] = quest; // his lasting bonuses are asked of his quests
         return (() => quest.NpcClickEvents.Single().Callback(player, 1), state);
+    }
+
+    private static string Boosting(int value, string time) => PaysTwice.Replace("item 1 potion", $"boost attack {value} for {time}\n            item 1 potion", StringComparison.Ordinal);
+
+    private async Task<AffectData[]> SavedAffectsAsync()
+    {
+        await Queue.FlushAsync();
+        using var scope = _services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IDbPlayerRepository>().GetAffectsAsync(PLAYER_ID);
+    }
+
+    /// <summary>A bonus for a time is part of the payment's write: with it refused, neither a row nor the player has it, and the step is still to pay</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AScript_BonusForATime_IsInThePaymentsWriteAsync(bool refused)
+    {
+        _player.RestoreAffects();
+        var (talk, state) = NewScriptQuest(_player, text: Boosting(50, "30 minutes"));
+        await Queue.FlushAsync();
+        if (refused) await FailOnAsync(FAIL_INSERT); // the potion of the same payment
+
+        try
+        {
+            await talk();
+        }
+        catch (Exception e) when (refused && e is not OperationCanceledException)
+        {
+            // the session ends with the write that was refused
+        }
+
+        _writeFailures.Stop();
+        var saved = await SavedAffectsAsync();
+        var on = _player.AffectSecondsLeft(PlayerEntity.QuestBoostAffect, EApplyType.ATT_GRADE_BONUS);
+        if (refused)
+        {
+            saved.Should().BeEmpty("the row is in the write that was refused");
+            on.Should().BeNull("he has it only once it is written");
+            state.Name.Should().Be("first");
+        }
+        else
+        {
+            saved.Should().ContainSingle().Which.Should().Match<AffectData>(a => a.Type == PlayerEntity.QuestBoostAffect && a.Value == 50);
+            on.Should().BeInRange(1, 1800);
+        }
+    }
+
+    /// <summary>A smaller or shorter prize does not cut a bigger one that runs</summary>
+    [Theory]
+    [InlineData(40, "2 hours", 50, false)]
+    [InlineData(50, "10 minutes", 50, false)]
+    [InlineData(50, "2 hours", 50, true)]
+    [InlineData(60, "1 minute", 60, true)]
+    public async Task AScript_BonusForATime_DoesNotCutABetterOneAsync(int value, string time, int kept, bool replaced)
+    {
+        _player.RestoreAffects();
+        _player.AddAffect(PlayerEntity.QuestBoostAffect, EApplyType.ATT_GRADE_BONUS, 50, 0, 1800, 0);
+        var (talk, _) = NewScriptQuest(_player, text: Boosting(value, time));
+
+        await talk();
+
+        var row = (await SavedAffectsAsync()).Should().ContainSingle().Subject;
+        row.Value.Should().Be(kept);
+        _player.GetAffectBonus(EApplyType.ATT_GRADE_BONUS).Should().Be(kept);
+        var left = _player.AffectSecondsLeft(PlayerEntity.QuestBoostAffect, EApplyType.ATT_GRADE_BONUS);
+        if (!replaced) left.Should().BeInRange(1700, 1800);
+        else left.Should().NotBeInRange(1700, 1800);
     }
 
     [Fact]
