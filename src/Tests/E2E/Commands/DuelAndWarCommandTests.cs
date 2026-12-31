@@ -109,6 +109,7 @@ public sealed class DuelAndWarCommandTests
         await server.WaitOnTheTickAsync(() => wars.Wars.Count == 0, "the war gone", ct);
         await WarAsync();
         await RunAsync("/gwcancel AlfaG BetaG", Texts.Gm.WarEnding.Format(Language.Pt, "AlfaG", "BetaG"));
+        await SaysAsync(a, Texts.War.MapCancelled.Format(Language.Pt, "AlfaG", "BetaG"), ct);
         await server.WaitOnTheTickAsync(() => wars.Wars.Count == 0, "the war gone", ct);
 
         await TestServer.WaitUntilAsync(async () => (await GmCommandChangeTests.LinesAsync(server, ct)).Exists(l => l.Detail == "war AlfaG against BetaG cancelled"), "the last line", ct);
