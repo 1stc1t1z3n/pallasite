@@ -52,7 +52,9 @@ quest) goes on on the tick after the await, so it may touch the world there. `Co
 it, for work that must not touch the world (hashing a password, a read from the database whose answer comes back as a message).
 A blocking wait on the tick's thread (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`) hangs the whole server: the task it
 waits for needs the tick to finish, and the tick is the thread that waits. The posted work has a share of each tick (5 ms):
-at least one piece runs in each tick, in strict order, and a closing server runs everything left.
+at least one piece runs in each tick, in strict order, and a closing server runs everything left. What goes on
+after the last tick (a purchase whose write was under way, the players who log out) has no tick to come back to: one thread at a
+time runs it, in the same order, so the world never has two.
 
 ## Consequences
 
