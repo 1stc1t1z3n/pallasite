@@ -6,7 +6,7 @@ using Pallasite.Game.Quest.Files;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// The item numbers the realm already gives, asks for or uses up: none of them may be a key of a dungeon (docs/design/dungeon-pieces.md, P2), or a
+/// The item numbers the realm already gives, asks for or uses up: none of them may be a key of a dungeon (docs/design/dungeons/dungeon-pieces.md, P2), or a
 /// key would count as that item and the item would pass for a key
 /// </summary>
 internal static class KeyItems

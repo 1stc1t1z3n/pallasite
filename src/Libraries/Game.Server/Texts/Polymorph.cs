@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The polymorph balls (docs/design/polymorph.md)</summary>
+    /// <summary>The polymorph balls (docs/design/characters/polymorph.md)</summary>
     public static class Polymorph
     {
         public static readonly Text NoMonster = new("polymorph.no-monster", "Esta bola não tem nenhum monstro.", "This ball holds no monster.");

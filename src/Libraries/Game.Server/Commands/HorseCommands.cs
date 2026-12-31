@@ -4,7 +4,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
-/// <summary>The keys of the client (docs/design/horse.md): mount; Ctrl+G or Ctrl+H send one of these</summary>
+/// <summary>The keys of the client (docs/design/characters/horse.md): mount; Ctrl+G or Ctrl+H send one of these</summary>
 [Command("user_horse_ride", "Get on your horse")]
 [CommandNoPermission]
 public class HorseRideCommand : ICommandHandler

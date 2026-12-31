@@ -5,7 +5,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// The keys and the objects of a phase (docs/design/dungeon-pieces.md, P2). A key is a cell of a bag in memory and never a row. The keys of a phase end
+/// The keys and the objects of a phase (docs/design/dungeons/dungeon-pieces.md, P2). A key is a cell of a bag in memory and never a row. The keys of a phase end
 /// with it: on the ground and in the bags.
 /// </summary>
 internal sealed partial class DungeonRun : IKeyKeeper

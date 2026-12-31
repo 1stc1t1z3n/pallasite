@@ -2,7 +2,7 @@ using Pallasite.Game.Marriages;
 
 namespace Pallasite.Game.Quiz;
 
-/// <summary>The quiz event (docs/design/quiz-event.md): <c>Game:Quiz</c>. The ground is the operator's: nothing of it has a default</summary>
+/// <summary>The quiz event (docs/design/events/quiz-event.md): <c>Game:Quiz</c>. The ground is the operator's: nothing of it has a default</summary>
 public class QuizOptions
 {
     /// <summary>False: the server has no quiz</summary>

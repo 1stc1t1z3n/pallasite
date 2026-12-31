@@ -18,7 +18,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Lands;
 
 /// <summary>
-/// Guild land (docs/design/guild-land.md): the plots of <c>lands.json</c>, who owns them and the agents on the free ones. Without the file there
+/// Guild land (docs/design/guilds/guild-land.md): the plots of <c>lands.json</c>, who owns them and the agents on the free ones. Without the file there
 /// is nothing: no agent, no packet. The database row decides who owns a plot; what is here is read from it and changes only after a commit.
 /// Tick only, but for the start.
 /// </summary>

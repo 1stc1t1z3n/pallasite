@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>More losers than one tick moves to the stands (docs/design/quiz-event.md, section 1)</summary>
+/// <summary>More losers than one tick moves to the stands (docs/design/events/quiz-event.md, section 1)</summary>
 public partial class QuizTests
 {
     [Theory]

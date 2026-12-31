@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>Marriage (docs/design/marriage.md): the Old Lady and the engagement</summary>
+    /// <summary>Marriage (docs/design/social/marriage.md): the Old Lady and the engagement</summary>
     public static class Marriage
     {
         public static readonly Text Closed = new("marriage.closed",

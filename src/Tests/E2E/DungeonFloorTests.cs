@@ -15,7 +15,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>An open first floor, left through an object (docs/design/catacomb-pieces.md, M8)</summary>
+/// <summary>An open first floor, left through an object (docs/design/dungeons/catacomb-pieces.md, M8)</summary>
 public sealed class DungeonFloorTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

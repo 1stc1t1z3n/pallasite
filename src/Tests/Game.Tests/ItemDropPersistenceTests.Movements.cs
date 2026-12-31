@@ -26,7 +26,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>
-/// The movement log (docs/design/item-history.md): one test per flow that moves an item or yang, each checking
+/// The movement log (docs/design/items/item-history.md): one test per flow that moves an item or yang, each checking
 /// the reason, who gave and who got, the operation that joins the lines, and that no line has no reason.
 /// </summary>
 public partial class ItemDropPersistenceTests
@@ -554,7 +554,7 @@ public partial class ItemDropPersistenceTests
         (await log.GetPlayerItemMovementsAsync([me], new MovementPage(BeforeId: 1006), ct)).Select(x => x.Id).Should().Equal(1005, 1002, 1004, 1003, 1001);
     }
 
-    /// <summary>The copy an operator runs before the retention (docs/design/item-history.md), as the page has it, on each database</summary>
+    /// <summary>The copy an operator runs before the retention (docs/design/items/item-history.md), as the page has it, on each database</summary>
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task TheArchiveCopyOfThePage_TakesALineThatArrivesLate_AndNeverTwiceAsync(DatabaseProvider provider)
@@ -562,9 +562,9 @@ public partial class ItemDropPersistenceTests
         var ct = TestContext.Current.CancellationToken;
         await ClearLogAsync();
         var page = new DirectoryInfo(AppContext.BaseDirectory);
-        while (page is not null && !File.Exists(Path.Combine(page.FullName, "docs", "design", "item-history.md"))) page = page.Parent;
+        while (page is not null && !File.Exists(Path.Combine(page.FullName, "docs", "design", "items", "item-history.md"))) page = page.Parent;
         var name = provider switch { DatabaseProvider.MYSQL => "MySQL", DatabaseProvider.POSTGRESQL => "PostgreSQL", _ => "SQLite" };
-        var block = (await File.ReadAllTextAsync(Path.Combine(page!.FullName, "docs", "design", "item-history.md"), ct)).ReplaceLineEndings("\n")
+        var block = (await File.ReadAllTextAsync(Path.Combine(page!.FullName, "docs", "design", "items", "item-history.md"), ct)).ReplaceLineEndings("\n")
             .Split("```sql\n").Single(x => x.StartsWith($"-- {name}\n", StringComparison.Ordinal)).Split("```")[0];
         var statements = block[block.IndexOf('\n', StringComparison.Ordinal)..].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var copy = statements[^1];

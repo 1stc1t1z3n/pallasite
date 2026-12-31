@@ -6,7 +6,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.KingdomWar;
 
-// Round two on the Holy Land, with its monsters, and the last boss the winner has to kill (docs/design/kingdom-war.md). All on the tick
+// Round two on the Holy Land, with its monsters, and the last boss the winner has to kill (docs/design/combat/kingdom-war.md). All on the tick
 internal sealed partial class KingdomWarService
 {
     internal const int Waiting = 0, RoundOne = 1, RoundTwo = 2, BossRound = 3, BossDown = 4;

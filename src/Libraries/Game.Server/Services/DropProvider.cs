@@ -306,7 +306,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var dropRange = DropRange * 100 / (100 + empireBonusDrop + itemDropBonus);
 
         // The server rate (Game:Rates:Item) multiplies the chance last, after the player's own bonuses: the one place for every
-        // item a monster or a stone drops by chance (docs/design/drop-rates.md)
+        // item a monster or a stone drops by chance (docs/design/items/drop-rates.md)
         // yangDelta: the same chance without that rate, for an item number 1 in a table (see TableDelta)
         return (Delta(deltaPercentage, _rates.Item), dropRange, Delta(deltaPercentage, 100));
     }

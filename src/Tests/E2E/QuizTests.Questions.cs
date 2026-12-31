@@ -18,7 +18,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The questions of the quiz (docs/design/quiz-event.md, section 1) and what the start asks of its ground</summary>
+/// <summary>The questions of the quiz (docs/design/events/quiz-event.md, section 1) and what the start asks of its ground</summary>
 public partial class QuizTests
 {
     private sealed class Clock : TimeProvider

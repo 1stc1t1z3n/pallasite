@@ -13,7 +13,7 @@ namespace E2E;
 
 /// <summary>
 /// S1-15: the dispatcher only hands a packet to its handler in the phase it belongs to (SEC-15 of
-/// docs/qa/security-e2e-matrix.md). After login, a packet of another phase is dropped and the connection stays.
+/// docs/project/security-e2e-matrix.md). After login, a packet of another phase is dropped and the connection stays.
 /// </summary>
 public sealed class PhaseFilterTests(TestServer server) : IClassFixture<TestServer>
 {

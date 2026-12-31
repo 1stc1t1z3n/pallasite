@@ -18,7 +18,7 @@ using Xunit;
 #pragma warning disable CA2000 // the server and the bot are disposed with the scene
 namespace E2E;
 
-/// <summary>The energy crystal (docs/design/alchemist.md): made at the Alchemist from fragments and yang, used for a share of the worn bonuses</summary>
+/// <summary>The energy crystal (docs/design/items/alchemist.md): made at the Alchemist from fragments and yang, used for a share of the worn bonuses</summary>
 public sealed class EnergyCrystalTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);

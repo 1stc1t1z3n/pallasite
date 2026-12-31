@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 /// <summary>
 /// The experience of a monster kill shared by a party (BAL-05). Pure sums, no state: the caller picks who is eligible
-/// and the bonus (see <c>docs/design/party-experience.md</c>).
+/// and the bonus (see <c>docs/design/social/party-experience.md</c>).
 /// </summary>
 internal static class PartyExperience
 {

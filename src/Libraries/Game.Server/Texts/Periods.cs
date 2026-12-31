@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The periods of the configuration (docs/design/event-periods.md)</summary>
+    /// <summary>The periods of the configuration (docs/design/events/event-periods.md)</summary>
     public static class Periods
     {
         public static readonly Text Began = new("periods.began",

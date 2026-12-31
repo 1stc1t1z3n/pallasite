@@ -28,7 +28,7 @@ public class Equipment : IEquipment
 
     private long _offset;
 
-    /// <summary>The cells of the belt's own bag, open or not (docs/design/belts.md)</summary>
+    /// <summary>The cells of the belt's own bag, open or not (docs/design/items/belts.md)</summary>
     internal const int BeltCells = 16;
 
     private readonly ItemInstance?[] _belt = new ItemInstance?[BeltCells];

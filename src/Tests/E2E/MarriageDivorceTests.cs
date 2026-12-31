@@ -15,7 +15,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>CG-10, part M4: the village guardian ends a pair, together or alone, and takes a leftover Wedding Ring (docs/design/marriage.md)</summary>
+/// <summary>CG-10, part M4: the village guardian ends a pair, together or alone, and takes a leftover Wedding Ring (docs/design/social/marriage.md)</summary>
 public sealed class MarriageDivorceTests
 {
     private const uint Guardian = 102, Wedding = TestServer.UselessItem, Ring = TestServer.StrengthFood;

@@ -27,8 +27,8 @@ internal sealed partial class QuestManager
         var realm = await ReadDefinitionsAsync(files, "quests", report, token);
         if (report.HasErrors) throw Stop(report);
         // players may be in a ride, or have bonuses, that only the old file knew: without the realm's script they would lose them
-        Replaced("horse_tests.json", "horse_training", "its rides, hunts and big tests stand in quests/horse_training.quest now (docs/docs/Guides/horse-training.md)");
-        Replaced("biologist.json", "biologist", "its levels stand in quests/biologist.quest now (docs/docs/Guides/biologist.md)");
+        Replaced("horse_tests.json", "horse_training", "its rides, hunts and big tests stand in quests/horse_training.quest now (docs/guide/guides/horse-training.md)");
+        Replaced("biologist.json", "biologist", "its levels stand in quests/biologist.quest now (docs/guide/guides/biologist.md)");
 
         void Replaced(string old, string quest, string now)
         {

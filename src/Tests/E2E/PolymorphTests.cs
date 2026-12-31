@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The polymorph balls in the game (docs/design/polymorph.md): the ball is used up, the others see a monster, the form ends by the clock and survives a relog</summary>
+/// <summary>The polymorph balls in the game (docs/design/characters/polymorph.md): the ball is used up, the others see a monster, the form ends by the clock and survives a relog</summary>
 public sealed class PolymorphTests
 {
     private static MonsterData Dog(TestServer server) => server.Services.GetRequiredService<IMonsterManager>().GetMonster(TestServer.WildDog)!;

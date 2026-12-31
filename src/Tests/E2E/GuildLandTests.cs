@@ -23,7 +23,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>CG-14, the first step (docs/design/guild-land.md): a guild buys a plot from the Land Agent. The plots and the agent are the test's own</summary>
+/// <summary>CG-14, the first step (docs/design/guilds/guild-land.md): a guild buys a plot from the Land Agent. The plots and the agent are the test's own</summary>
 public sealed partial class GuildLandTests
 {
     private const uint Agent = 9107, Price = 1_000_000, Yang = 1_500_000;

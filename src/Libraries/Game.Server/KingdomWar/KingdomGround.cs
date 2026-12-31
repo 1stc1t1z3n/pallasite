@@ -7,7 +7,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.KingdomWar;
 
 /// <summary>
-/// A kingdom's access ground in a war (docs/design/kingdom-war.md): the monsters and the boss that gives the key, the seal that takes it,
+/// A kingdom's access ground in a war (docs/design/combat/kingdom-war.md): the monsters and the boss that gives the key, the seal that takes it,
 /// and whether its gate is shut, open, or the kingdom is out. All on the tick
 /// </summary>
 internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file, KingdomWarService war, KingdomWarOptions options) : WarGroundRules(options), IKeyKeeper

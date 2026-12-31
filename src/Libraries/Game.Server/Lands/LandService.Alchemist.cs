@@ -18,7 +18,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Lands;
 
-// The guild's alchemist (docs/design/guild-land.md): a building of the kind alchemist with its NPC, who stands as the smiths do. His ore is
+// The guild's alchemist (docs/design/guilds/guild-land.md): a building of the kind alchemist with its NPC, who stands as the smiths do. His ore is
 // the one of mining.json whose smelter is that NPC; the smelting is the town's, at the guild's fee
 internal sealed partial class LandService
 {

@@ -47,7 +47,7 @@ public sealed class RefineOffTests(NoRefineDataServer fixture) : IClassFixture<N
     }
 }
 
-/// <summary>A refine file that is wrong (docs/design/item-upgrading.md)</summary>
+/// <summary>A refine file that is wrong (docs/design/items/item-upgrading.md)</summary>
 public sealed class BadRefineScrollTests
 {
     /// <summary>A scroll read wrong changes what an item is risked at: the host does not start, and says which line</summary>

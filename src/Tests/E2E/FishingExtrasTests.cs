@@ -9,7 +9,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The Fishing Marble, the Fishing Book and the campfire (docs/design/fishing.md)</summary>
+/// <summary>The Fishing Marble, the Fishing Book and the campfire (docs/design/items/fishing.md)</summary>
 [Collection("E2E")]
 public sealed class FishingExtrasTests
 {

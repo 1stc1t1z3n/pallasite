@@ -10,7 +10,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>An action that does nothing says why, and a key held down does not fill the chat (docs/design/why-not-now.md, "What is said")</summary>
+/// <summary>An action that does nothing says why, and a key held down does not fill the chat (docs/design/client/why-not-now.md, "What is said")</summary>
 public sealed class SayWhyTests(TestServer server) : IClassFixture<TestServer>
 {
     [Fact]

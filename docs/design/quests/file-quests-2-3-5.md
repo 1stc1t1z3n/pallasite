@@ -1,6 +1,6 @@
 # Quests 2, 3 and 5 as files: what each step kind must read and count
 
-Status: **replaced**, kept as the record of a plan. These quests are scripts and no quest is in JSON ([ADR-011](../../plan/ADR-011-quest-language.md)). What follows is the plan as it was. Quests 2 (`sino_02`, Well Equipped), 3 (`sino_03`, The Two Paths) and 5 (`sino_05`, The Fallen Stone) are classes today
+Status: **replaced**, kept as the record of a plan. These quests are scripts and no quest is in JSON ([ADR-011](../../decisions/ADR-011-quest-language.md)). What follows is the plan as it was. Quests 2 (`sino_02`, Well Equipped), 3 (`sino_03`, The Two Paths) and 5 (`sino_05`, The Fallen Stone) are classes today
 (`WellEquippedQuest`, `TwoPathsQuest`, `FallenStoneQuest`). Quests 4 and 6 are already files. These three need step kinds the reader does not have.
 Each new kind is one object behind `IQuestStepKind` with its own test (the four existing kinds, `kill`, `deliver`, `duel` and `all`, become objects first).
 The texts stay in `content/quests/sino_0N.json`; only the rules move to `sino_0N.quest.json`. The drafts below use kind names that do not exist yet.

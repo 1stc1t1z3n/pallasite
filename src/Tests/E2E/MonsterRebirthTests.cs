@@ -8,7 +8,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A monster with a resurrection number, seen by the bot that kills it (docs/design/monster-rebirth.md). Its own server: the dog's data changes</summary>
+/// <summary>A monster with a resurrection number, seen by the bot that kills it (docs/design/monsters/monster-rebirth.md). Its own server: the dog's data changes</summary>
 public sealed class MonsterRebirthTests(TestServer server) : IClassFixture<TestServer>
 {
     [Fact]

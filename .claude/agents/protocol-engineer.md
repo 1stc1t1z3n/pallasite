@@ -14,6 +14,6 @@ by `src/Libraries/Pallasite.Protocol.Generators`.
 - The server validates sizes and limits of all incoming packets before queueing them:
   strings with a maximum length, arrays with a limit, defined enums.
 - You are responsible for the `src/Tools/Pallasite.HeadlessClient` project (see
-  `docs/plan/HEADLESS-TESTS.md`): a library that speaks the protocol like the real client
+  `docs/project/HEADLESS-TESTS.md`): a library that speaks the protocol like the real client
   (handshake, login on auth with XTEA, selection and entering the game, sequences), reusing the
   server's packet classes with the direction reversed.

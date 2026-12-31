@@ -9,7 +9,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>BAL-05 (party half): the experience of a kill is shared by the party members near it (docs/design/party-experience.md)</summary>
+/// <summary>BAL-05 (party half): the experience of a kill is shared by the party members near it (docs/design/social/party-experience.md)</summary>
 public sealed class PartyExperienceTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

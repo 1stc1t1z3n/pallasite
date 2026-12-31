@@ -1,6 +1,6 @@
 namespace Pallasite.Features.Arena;
 
-/// <summary>The points of a match (docs/design/arenas.md, section 5): the formula of chess, at most <see cref="K"/> a match. Pure, so a table tests it</summary>
+/// <summary>The points of a match (docs/design/combat/arenas.md, section 5): the formula of chess, at most <see cref="K"/> a match. Pure, so a table tests it</summary>
 internal static class ArenaRating
 {
     public const int K = 32;

@@ -13,7 +13,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PlayerUtils;
 
-/// <summary>Why a trade ends without being done, for the player that did not cause it (docs/design/trades.md)</summary>
+/// <summary>Why a trade ends without being done, for the player that did not cause it (docs/design/economy/trades.md)</summary>
 internal enum TradeEnd
 {
     Died,
@@ -22,7 +22,7 @@ internal enum TradeEnd
 
 /// <summary>
 /// One trade between two players, with the rules of the original's trade (4 x 3 window, 12 items at most, yang,
-/// both accept) and the guarantees of docs/design/trades.md. Everything here runs on the tick and never waits:
+/// both accept) and the guarantees of docs/design/economy/trades.md. Everything here runs on the tick and never waits:
 /// the window is only a proposal, and <see cref="Complete"/> looks at the real inventories again, changes the memory
 /// of both players in one step and queues one write unit with both characters (ADR-004).
 /// </summary>

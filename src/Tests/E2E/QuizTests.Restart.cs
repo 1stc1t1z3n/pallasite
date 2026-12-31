@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A server that stops with a run on, and the prizes that did not fit (docs/design/quiz-event.md, sections 1 and 5)</summary>
+/// <summary>A server that stops with a run on, and the prizes that did not fit (docs/design/events/quiz-event.md, sections 1 and 5)</summary>
 public partial class QuizTests
 {
     /// <summary>Opens, takes the players in, closes the entry and asks a question; they stand on the right answer</summary>

@@ -6,7 +6,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.PartyFinding;
 
 /// <summary>
-/// The packets of the party finder (docs/design/party-finder.md, section 6, PF-02): what the window asks and does. The handlers are always
+/// The packets of the party finder (docs/design/social/party-finder.md, section 6, PF-02): what the window asks and does. The handlers are always
 /// registered; with the switch off they answer "closed", because an unknown header would close the connection. The server sends these packets only
 /// on a connection that already sent one (the original client never does), and nothing without a question except the end of an ask.
 /// An invalid packet counts on the abuse counter of the connection; a refusal by the rules, or a late click on a listing that ended less than a minute ago, does not.

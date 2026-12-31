@@ -7,7 +7,7 @@ using Xunit;
 namespace Core.Tests;
 
 /// <summary>
-/// The party finder packets (docs/design/party-finder.md, section 6, PF-02): the sizes of the table with no entries and with the most, none above
+/// The party finder packets (docs/design/social/party-finder.md, section 6, PF-02): the sizes of the table with no entries and with the most, none above
 /// 4,096 (the read buffer), the size field the whole packet, and nothing in the headers 0xED to 0xEF.
 /// </summary>
 public class FinderPacketSizeTests

@@ -80,12 +80,12 @@ jobs:
         run: dotnet build --verbosity minimal -warnaserror Pallasite.slnx
 
       # Benchmarks run in Release (the solution build above is Debug): compile them like that so they cannot
-      # break unnoticed. Only compiled, never run here: CI timings are noise (docs/perf/ has the reference)
+      # break unnoticed. Only compiled, never run here: CI timings are noise (docs/reports/ has the reference)
       - name: Build benchmarks
         working-directory: src
         run: dotnet build --verbosity minimal -warnaserror -c Release Game.Benchmarks
 
-      # each name of the default of the benchmark workflow names a case, or every run of it stops (docs/docs/Guides/benchmarks.md)
+      # each name of the default of the benchmark workflow names a case, or every run of it stops (docs/guide/guides/benchmarks.md)
       - name: The default cases of the benchmark exist
         working-directory: src
         run: |
@@ -207,6 +207,8 @@ jobs:
       - name: Build
         working-directory: src
         run: dotnet build --verbosity minimal -warnaserror Libraries/Game.Server/Game.Server.csproj
+      - name: Links and docs paths lead somewhere
+        run: python3 .github/scripts/check-doc-links.py
       - name: Blocking waits do not build
         run: bash .github/scripts/check-blocking-waits.sh
 

@@ -1,7 +1,7 @@
 # Items proposed for the BACKLOG: quests
 
 From the `quest-designer` to the `producer`. The ids `QM-xx` (engine) and `QC-xx` (chain 01) are
-provisional: the `producer` gives the sprint ids when putting them in `docs/plan/BACKLOG.md`.
+provisional: the `producer` gives the sprint ids when putting them in `docs/project/BACKLOG.md`.
 Estimates: S ≤ 1 day, M 2–3 days, L 1 week. The context is in `README.md` and the content of the
 quests in `chain-01-the-village-bell.md`.
 

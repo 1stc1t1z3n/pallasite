@@ -3,7 +3,7 @@ using Pallasite.Game.Extensions;
 namespace Pallasite.Game.Skills;
 
 /// <summary>
-/// The classic bosses with skills and where each skill hits (docs/design/monster-skills.md). The moments of the hits, the distances ahead, the two slots and
+/// The classic bosses with skills and where each skill hits (docs/design/monsters/monster-skills.md). The moments of the hits, the distances ahead, the two slots and
 /// the 50 % are classic defaults (no public source); the radius, cooldown, damage percent and push are our choice. Units are the map's (100 a metre).
 /// </summary>
 internal static class ClassicRows

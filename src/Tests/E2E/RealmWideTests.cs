@@ -24,7 +24,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>C4: what counts once for the realm, on two channels with one cache and one database (docs/design/channels.md)</summary>
+/// <summary>C4: what counts once for the realm, on two channels with one cache and one database (docs/design/world/channels.md)</summary>
 public sealed class RealmWideTests : IAsyncLifetime
 {
     private const string Arena = "metin2_map_arena";

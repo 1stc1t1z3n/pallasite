@@ -17,7 +17,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.PacketHandlers.Game.Guild;
 
 /// <summary>
-/// The guild's money (docs/design/guild-land.md): any member deposits, only the owner withdraws. The player's yang and the guild's money are
+/// The guild's money (docs/design/guilds/guild-land.md): any member deposits, only the owner withdraws. The player's yang and the guild's money are
 /// written together (<c>WriteBehindQueue.MoveGuildMoneyAsync</c>): both or neither
 /// </summary>
 public class GuildMoneyHandler : IGamePacketHandler<GuildDepositMoney>, IGamePacketHandler<GuildWithdrawMoney>

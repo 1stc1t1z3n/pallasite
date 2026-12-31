@@ -11,7 +11,7 @@ Files in this folder:
 - `persistent-state.md`: the quest state (QM-03): API, limits, saving and all-or-nothing reward.
 - `quests-from-files.md`: the quests from JSON files (ADR-010), which the scripts replaced. Its limits on what a file may give still hold.
 - `quest-language.md`: the written language for quests (ADR-011), with three examples.
-- [`writing-quests.md`](../../docs/Guides/writing-quests.md), in the guides: how to write or change a quest script, for people who do not program, with four examples that run.
+- [`writing-quests.md`](../../guide/guides/writing-quests.md), in the guides: how to write or change a quest script, for people who do not program, with four examples that run.
 
 ## 1. The engine we have
 

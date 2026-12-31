@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The small rules of the emotions (docs/design/emotions.md)</summary>
+/// <summary>The small rules of the emotions (docs/design/social/emotions.md)</summary>
 public class EmoteRulesTests
 {
     [Fact]

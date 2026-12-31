@@ -7,7 +7,7 @@ using Xunit;
 namespace Core.Tests;
 
 /// <summary>
-/// docs/design/client-packets.md, "Packets only a newer client knows": the one place where a client's author reads the headers that the original client
+/// docs/design/client/client-packets.md, "Packets only a newer client knows": the one place where a client's author reads the headers that the original client
 /// does not have. It fails when a packet of the headers 0xE0 to 0xEF is not in the table, when a (header, direction) is used twice, when a class or a
 /// size of the table is not the code's, and when a header is used inside a reserved range.
 /// </summary>
@@ -23,9 +23,9 @@ public class NewerClientPacketsDocTests
     private static List<Row> Table()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "design", "client-packets.md"))) dir = dir.Parent;
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "design", "client", "client-packets.md"))) dir = dir.Parent;
         dir.Should().NotBeNull("the page is in the repository");
-        var text = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "design", "client-packets.md"));
+        var text = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "design", "client", "client-packets.md"));
         var start = text.IndexOf("<!-- newer-packets:start -->", StringComparison.Ordinal);
         var end = text.IndexOf("<!-- newer-packets:end -->", StringComparison.Ordinal);
         (start >= 0 && end > start).Should().BeTrue("the table has its markers");

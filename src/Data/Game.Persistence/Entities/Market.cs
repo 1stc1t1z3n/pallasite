@@ -7,7 +7,7 @@ using Pallasite.API.Game.Types.Items;
 
 namespace Pallasite.Game.Persistence.Entities;
 
-/// <summary>Where a listing of the player market is (docs/design/player-market.md)</summary>
+/// <summary>Where a listing of the player market is (docs/design/economy/player-market.md)</summary>
 public enum MarketState : byte
 {
     /// <summary>For sale</summary>

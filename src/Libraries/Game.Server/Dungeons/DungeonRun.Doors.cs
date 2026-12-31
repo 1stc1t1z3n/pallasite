@@ -4,7 +4,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Dungeons;
 
-/// <summary>One-way doors (docs/design/catacomb-pieces.md, M6): who steps on one is at its other end, in the same copy</summary>
+/// <summary>One-way doors (docs/design/dungeons/catacomb-pieces.md, M6): who steps on one is at its other end, in the same copy</summary>
 internal sealed partial class DungeonRun
 {
     /// <summary>How near a door takes him (units)</summary>

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>CG-10, part M1: the rules of marriage as functions of data (docs/design/marriage.md). Both characters are read again at every last answer</summary>
+/// <summary>CG-10, part M1: the rules of marriage as functions of data (docs/design/social/marriage.md). Both characters are read again at every last answer</summary>
 public class MarriageRulesTests
 {
     private static readonly DateTime Now = new(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);

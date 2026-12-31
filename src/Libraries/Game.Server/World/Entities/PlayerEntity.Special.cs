@@ -12,7 +12,7 @@ using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.World.Entities;
 
-// The two special equipment places (docs/design/special-slots.md): what may be put on, and the time of the items that run out
+// The two special equipment places (docs/design/items/special-slots.md): what may be put on, and the time of the items that run out
 public partial class PlayerEntity
 {
     private SpecialGains _specialGains;

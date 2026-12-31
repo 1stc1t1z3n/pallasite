@@ -18,7 +18,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>DG-03, the part that needs no packet: the place of a character on a copy, its saves, its lookup and its end (docs/design/instances.md)</summary>
+/// <summary>DG-03, the part that needs no packet: the place of a character on a copy, its saves, its lookup and its end (docs/design/dungeons/instances.md)</summary>
 public sealed class PlacesTests : IDisposable
 {
     private const int EXIT_X = 60_000, EXIT_Y = 60_000;

@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>Guild land (docs/design/guild-land.md)</summary>
+    /// <summary>Guild land (docs/design/guilds/guild-land.md)</summary>
     public static class Lands
     {
         public static readonly Text AgentButton = new("lands.agent-button", "Terreno", "Land");

@@ -8,7 +8,7 @@ using Pallasite.Game.Quest;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The hair dyes and the bleach (docs/design/hair-dye.md)</summary>
+/// <summary>The hair dyes and the bleach (docs/design/items/hair-dye.md)</summary>
 public partial class PlayerEntity
 {
     private const string ColorFlag = "color", NextDyeFlag = "next";

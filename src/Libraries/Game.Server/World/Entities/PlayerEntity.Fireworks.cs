@@ -3,7 +3,7 @@ using Pallasite.API.Packets;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The fireworks (docs/design/fireworks.md): a sight for those around, with no effect in the game</summary>
+/// <summary>The fireworks (docs/design/items/fireworks.md): a sight for those around, with no effect in the game</summary>
 public partial class PlayerEntity
 {
     private TimeSpan? _fireworkAt;

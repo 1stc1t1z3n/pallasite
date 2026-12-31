@@ -3,7 +3,7 @@ using Pallasite.Game.GuildWars;
 
 namespace Game.Tests;
 
-/// <summary>The arithmetic of a guild war (docs/design/guild-wars.md): who wins, and what the ladder does</summary>
+/// <summary>The arithmetic of a guild war (docs/design/guilds/guild-wars.md): who wins, and what the ladder does</summary>
 public class LadderRulesTests
 {
     [Theory]

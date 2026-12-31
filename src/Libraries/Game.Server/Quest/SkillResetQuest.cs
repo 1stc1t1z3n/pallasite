@@ -6,7 +6,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Quest;
 
 /// <summary>
-/// The window of the Skill Reset Document (docs/design/skill-reset-document.md): which skill, and two questions. It listens to nothing; its
+/// The window of the Skill Reset Document (docs/design/items/skill-reset-document.md): which skill, and two questions. It listens to nothing; its
 /// state keeps the promise a reset leaves (<c>master</c>: the next skill raised to 17 with a point is a Master)
 /// </summary>
 [Quest("skill_reset")]

@@ -8,7 +8,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Quest;
 
 /// <summary>
-/// The question that stays while a war of the player's guild runs on a map of its own (docs/design/guild-war-maps.md): a line of the quest page,
+/// The question that stays while a war of the player's guild runs on a map of its own (docs/design/guilds/guild-war-maps.md): a line of the quest page,
 /// whose click asks yes or no. It saves nothing
 /// </summary>
 [Quest(Id)]

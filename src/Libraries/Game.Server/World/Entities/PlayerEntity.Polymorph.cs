@@ -13,7 +13,7 @@ using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
 
-// The polymorph balls (docs/design/polymorph.md): the form is the affect 220 whose value is the monster's vnum. The monster gives the look, the motions and the
+// The polymorph balls (docs/design/characters/polymorph.md): the form is the affect 220 whose value is the monster's vnum. The monster gives the look, the motions and the
 // speeds; everything else (level, life, defence, id, quests, the target window) stays the player's. His own attack value counts, with the form's percent on top
 public partial class PlayerEntity
 {

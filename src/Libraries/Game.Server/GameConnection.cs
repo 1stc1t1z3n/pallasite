@@ -335,7 +335,7 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
     }
 
     /// <summary>
-    /// The packets of a staff member who watches (docs/design/visibility.md): he looks, walks, whispers, types commands and uses his storage and
+    /// The packets of a staff member who watches (docs/design/world/visibility.md): he looks, walks, whispers, types commands and uses his storage and
     /// inventory windows. The player commands of the chat are refused after this, where the command is read
     /// </summary>
     internal static bool PassesWhileWatching(IPacketSerializable packet, bool war = false) => packet switch

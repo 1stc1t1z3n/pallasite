@@ -20,7 +20,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>WM-7: the flag war (docs/design/guild-war-maps.md, section 8)</summary>
+/// <summary>WM-7: the flag war (docs/design/guilds/guild-war-maps.md, section 8)</summary>
 public sealed partial class GuildWarMapTests
 {
     private const uint FlagAffect = 222;

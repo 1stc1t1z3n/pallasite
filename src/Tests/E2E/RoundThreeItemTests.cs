@@ -16,7 +16,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The scrolls of the stones, the stone bag and the consumables told by their numbers (docs/design/items-use.md)</summary>
+/// <summary>The scrolls of the stones, the stone bag and the consumables told by their numbers (docs/design/items/items-use.md)</summary>
 public sealed class RoundThreeItemTests
 {
     private const int BROKEN = 28960;

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Pallasite.Game.Persistence.Entities.Guilds;
 
 /// <summary>
-/// A plot a guild owns (docs/design/guild-land.md). The key decides that a plot has one owner, the unique guild id that a guild has one
+/// A plot a guild owns (docs/design/guilds/guild-land.md). The key decides that a plot has one owner, the unique guild id that a guild has one
 /// plot. It goes with its guild (cascade), so a disbanded guild blocks nothing.
 /// </summary>
 public class GuildLand

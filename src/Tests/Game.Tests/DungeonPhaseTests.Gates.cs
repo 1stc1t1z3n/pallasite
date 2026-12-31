@@ -5,7 +5,7 @@ using Pallasite.Game.World;
 
 namespace Game.Tests;
 
-/// <summary>Gates and the list in <c>killed</c> (docs/design/catacomb-pieces.md, M2)</summary>
+/// <summary>Gates and the list in <c>killed</c> (docs/design/dungeons/catacomb-pieces.md, M2)</summary>
 public sealed partial class DungeonPhaseTests
 {
     /// <summary>The gate stands on x = 100, from y = 0 to y = 100</summary>

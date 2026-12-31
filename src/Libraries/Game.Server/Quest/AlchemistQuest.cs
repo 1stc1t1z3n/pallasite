@@ -9,7 +9,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Quest;
 
 /// <summary>
-/// The Alchemist's questions (docs/design/alchemist.md): a crystal on a click, and (docs/design/alchemist.md): a piece dragged onto him, one page, take it apart or not now. The last option is the one Esc answers, so
+/// The Alchemist's questions (docs/design/items/alchemist.md): a crystal on a click, and (docs/design/items/alchemist.md): a piece dragged onto him, one page, take it apart or not now. The last option is the one Esc answers, so
 /// it changes nothing. The work is in <see cref="AlchemistService"/>. A click is heard only when the file has a crystal; his shop, if the realm gives him
 /// one, is then a line of the same menu.
 /// </summary>

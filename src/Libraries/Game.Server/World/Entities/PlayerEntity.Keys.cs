@@ -3,7 +3,7 @@ using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The keys of a dungeon or of the kingdom war in the bag (docs/design/dungeon-pieces.md, P2): cells in memory, never rows. All on the tick</summary>
+/// <summary>The keys of a dungeon or of the kingdom war in the bag (docs/design/dungeons/dungeon-pieces.md, P2): cells in memory, never rows. All on the tick</summary>
 public partial class PlayerEntity
 {
     /// <summary>The keys in the bag and who keeps each, by reference: a mark on the item alone could be lost by a copy of it. Null until the first</summary>

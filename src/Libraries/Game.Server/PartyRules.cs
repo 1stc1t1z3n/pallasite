@@ -50,7 +50,7 @@ internal static class PartyRules
             parties.GetPartyByMemberId(guest.Player.Id) is not null, parties.GetPartyByMemberId(leader.Player.Id)?.Members.Count ?? 0);
     }
 
-    /// <summary>The same rules on plain facts, so that the party finder asks them without a player (docs/design/party-finder.md)</summary>
+    /// <summary>The same rules on plain facts, so that the party finder asks them without a player (docs/design/social/party-finder.md)</summary>
     public static PartyJoinError CheckJoin(EEmpire leaderEmpire, byte leaderLevel, EEmpire guestEmpire, byte guestLevel, bool guestInParty, int leaderMembers)
     {
         if (leaderEmpire != guestEmpire) return PartyJoinError.DifferentEmpire;

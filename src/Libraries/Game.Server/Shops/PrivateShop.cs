@@ -45,7 +45,7 @@ internal sealed class ShopPace
 }
 
 /// <summary>
-/// The stall of a player (S2-62, docs/design/private-shops.md). The items never leave the seller's bag until they are
+/// The stall of a player (S2-62, docs/design/economy/private-shops.md). The items never leave the seller's bag until they are
 /// sold: they stay in it, held (<see cref="Holds"/>), so closing the shop gives nothing back because nothing was taken.
 /// Everything here runs on the tick and never waits. A sale is one write unit with both characters (the item, the
 /// yang of both, the movement log lines), made with the same steps as a trade (<see cref="Trade"/>): nothing of it is

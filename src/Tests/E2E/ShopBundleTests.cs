@@ -14,7 +14,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The bundle: a double-click has the client open its shop window (docs/design/private-shops.md)</summary>
+/// <summary>The bundle: a double-click has the client open its shop window (docs/design/economy/private-shops.md)</summary>
 public sealed class ShopBundleTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

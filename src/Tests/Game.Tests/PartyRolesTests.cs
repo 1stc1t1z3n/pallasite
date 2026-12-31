@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>CG-19: the roles of a party, their power and limits, and the attack bonus (docs/design/party-roles.md)</summary>
+/// <summary>CG-19: the roles of a party, their power and limits, and the attack bonus (docs/design/social/party-roles.md)</summary>
 public class PartyRolesTests
 {
     // What a role gives is base + factor x k, k being OUR class-skill table at the leader's level (CG-19: the table is our own choice, not a copy)

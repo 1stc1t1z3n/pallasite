@@ -11,7 +11,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.KingdomWar;
 
-// The gates of the access grounds: the key that opens one, the move to the Holy Land and the access time (docs/design/kingdom-war.md)
+// The gates of the access grounds: the key that opens one, the move to the Holy Land and the access time (docs/design/combat/kingdom-war.md)
 internal sealed partial class KingdomWarService
 {
     internal ItemInstance NewKey() => new() { ItemId = File!.KeyItem, Count = 1, IsKey = true };

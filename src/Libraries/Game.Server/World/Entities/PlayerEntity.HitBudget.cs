@@ -109,7 +109,7 @@ public partial class PlayerEntity
 
     /// <summary>
     /// The longer chain of the Combo, switched by using the skill. It is this entity's alone: a map change and a new login make a new one, off
-    /// (docs/qa/classic-parity.md)
+    /// (docs/project/classic-parity.md)
     /// </summary>
     internal bool ComboOn { get; private set; }
 

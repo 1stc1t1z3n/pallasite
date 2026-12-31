@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// A step of a dungeon (docs/design/instances.md section 5). <c>At</c> is where the floor starts (units of 100, as <c>/goto</c>): a phase whose <c>At</c> is not the
+/// A step of a dungeon (docs/design/dungeons/instances.md section 5). <c>At</c> is where the floor starts (units of 100, as <c>/goto</c>): a phase whose <c>At</c> is not the
 /// one before moves the players there. <c>Spawn</c> is put when the phase begins; <c>Waves</c> are put again and again until it ends. It ends by <c>Until</c>:
 /// <c>{"killed":"all"}</c> (what it put at the start), <c>{"killed":vnum}</c> (every monster of that vnum), or <c>{"kills":[min,max]}</c> (any kills,
 /// the number drawn when the phase begins). <c>TrueOne</c> instead of <c>Spawn</c> ends by <c>{"killed":"true"}</c>. With <c>LimitSeconds</c>
@@ -209,7 +209,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 }
 
 /// <summary>
-/// What a monster of <c>spawn</c> does for the boss, once for each one standing, or with <c>fallen</c> for each one that is not (docs/design/dungeon-pieces.md, P15)
+/// What a monster of <c>spawn</c> does for the boss, once for each one standing, or with <c>fallen</c> for each one that is not (docs/design/dungeons/dungeon-pieces.md, P15)
 /// </summary>
 /// <param name="Shields">While one stands a blow does nothing to the boss</param>
 /// <param name="LifeBackPercent">Of his whole life, given back every 5 seconds</param>
@@ -218,11 +218,11 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 internal sealed record PhaseBossAid(uint Monster, bool Fallen = false, bool Shields = false, int LifeBackPercent = 0, int DefencePercent = 0, int DamagePercent = 0,
     int LifeBackSooner = 0, int LifeBackPlus = 0, int StrengthOf = 0);
 
-/// <summary>Each living one of this kind that has been hurt gets <c>Percent</c> of its whole life back every <c>Every</c> seconds (docs/design/dungeon-pieces.md, P18)</summary>
+/// <summary>Each living one of this kind that has been hurt gets <c>Percent</c> of its whole life back every <c>Every</c> seconds (docs/design/dungeons/dungeon-pieces.md, P18)</summary>
 internal sealed record PhaseLifeBack(uint Monster, int Percent, int Every);
 
 /// <summary>A rest phase: the NPC at (x, y) asks whether to go on; only who has <c>minLevel</c> may say (0: anybody)</summary>
-/// <param name="Takes">Taken from each member who goes up; who has none leaves (docs/design/catacomb-pieces.md, M4). Null: nothing is asked</param>
+/// <param name="Takes">Taken from each member who goes up; who has none leaves (docs/design/dungeons/catacomb-pieces.md, M4). Null: nothing is asked</param>
 /// <param name="NoClock">The rest has no clock of its own (and no <c>restSeconds</c>): only the NPC, or the end of the copy's time</param>
 internal sealed record PhaseGoOn(uint Npc, int X, int Y, int MinLevel = 0, DungeonTakes? Takes = null, bool NoClock = false);
 
@@ -238,7 +238,7 @@ internal sealed record PhaseSmith(uint Npc, string? Takes);
 /// <summary>An NPC of the copy that takes keys (a seal), at (x, y)</summary>
 internal sealed record PhaseObject(uint Npc, int X, int Y);
 
-/// <summary>A one-way door at X and Y (docs/design/catacomb-pieces.md, M6): <c>To</c> has its other end in each layout</summary>
+/// <summary>A one-way door at X and Y (docs/design/dungeons/catacomb-pieces.md, M6): <c>To</c> has its other end in each layout</summary>
 internal sealed record PhaseDoor(int X, int Y, IReadOnlyList<DungeonPoint> To);
 
 /// <summary>A key: an item that falls from the monsters of <c>from</c>, after a number of their kills drawn between the two of <c>everyKills</c></summary>

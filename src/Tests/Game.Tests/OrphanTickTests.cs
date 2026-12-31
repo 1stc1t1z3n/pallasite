@@ -12,7 +12,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>A tick of poison or fire with nobody behind it (docs/design/damage-split.md)</summary>
+/// <summary>A tick of poison or fire with nobody behind it (docs/design/combat/damage-split.md)</summary>
 public class OrphanTickTests
 {
     [Theory]

@@ -7,7 +7,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
-// Why an action of his did nothing (docs/design/why-not-now.md, "What is said"): his own state and his own items only, never another player's
+// Why an action of his did nothing (docs/design/client/why-not-now.md, "What is said"): his own state and his own items only, never another player's
 public partial class PlayerEntity
 {
     private Dictionary<string, long>? _saidWhy;

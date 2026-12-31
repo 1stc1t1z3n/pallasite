@@ -13,7 +13,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Belts (docs/design/belts.md): a bot wears one, keeps a potion in its bag, drinks from it, logs back in; and with belts off nothing of it works</summary>
+/// <summary>Belts (docs/design/items/belts.md): a bot wears one, keeps a potion in its bag, drinks from it, logs back in; and with belts off nothing of it works</summary>
 public sealed class BeltTests
 {
     private const ushort Worn = 180 + 26, Cell = 242, SecondCell = 243;

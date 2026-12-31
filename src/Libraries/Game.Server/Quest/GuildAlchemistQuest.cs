@@ -6,7 +6,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest;
 
-/// <summary>The dialogues of a guild's alchemist (docs/design/guild-land.md). The work is in <see cref="LandService"/></summary>
+/// <summary>The dialogues of a guild's alchemist (docs/design/guilds/guild-land.md). The work is in <see cref="LandService"/></summary>
 [Quest]
 public class GuildAlchemistQuest : Quest
 {

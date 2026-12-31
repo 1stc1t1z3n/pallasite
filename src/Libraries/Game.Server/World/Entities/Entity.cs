@@ -430,7 +430,7 @@ public abstract partial class Entity : IEntity
     /// <summary>
     /// Hit rate of a normal hit, 0.7 to 1.0 for the attacker minus the victim's evasion. Like the original
     /// (the attack rating), the victim's part uses the victim's DX with the attacker's level: the victim's own level
-    /// does not count. Kept on purpose, so the balance is the original's (docs/design/game-loop-and-balance.md).
+    /// does not count. Kept on purpose, so the balance is the original's (docs/design/characters/game-loop-and-balance.md).
     /// </summary>
     internal double AttackRating(IEntity victim, bool ignoreTargetRating = false)
     {
@@ -452,7 +452,7 @@ public abstract partial class Entity : IEntity
         return attack < 3 ? Random.Next(1, 6) : attack;
     }
 
-    /// <summary>The flat damage the party's attacker role adds to a physical hit (docs/design/game-loop-and-balance.md 4.5); players override it</summary>
+    /// <summary>The flat damage the party's attacker role adds to a physical hit (docs/design/characters/game-loop-and-balance.md 4.5); players override it</summary>
     protected virtual int PartyAttackBonus() => 0;
 
     /// <summary>
@@ -672,9 +672,9 @@ public abstract partial class Entity : IEntity
     /// <item>a monster's hit on a player: first its event rate (<see cref="GetMobDamageRate"/>, as the original before
     /// the bonuses), at the end less 0.3 % per point of the player's resistance to the monster's element.</item>
     /// </list>
-    /// As the original in everything (Hélder's decision, docs/design/client-systems.md, F2-03): an element
+    /// As the original in everything (the owner's decision, docs/design/client/client-systems.md, F2-03): an element
     /// monster that is also an animal gets only the element; the fire and ice elements give no attack bonus; no limit on any
-    /// point; no elements in PvP. A lovers' item adds its attack first, against monsters only (docs/design/marriage.md).
+    /// point; no elements in PvP. A lovers' item adds its attack first, against monsters only (docs/design/social/marriage.md).
     /// </summary>
     internal int CalculateAttackBonus(IEntity victim, int attack)
     {
@@ -747,7 +747,7 @@ public abstract partial class Entity : IEntity
         return (int)Math.Max(0, value);
     }
 
-    /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/party-experience.md)</summary>
+    /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/social/party-experience.md)</summary>
     internal void GiveKillExperience(PlayerEntity killer)
     {
         var experience = this is MonsterEntity called ? called.ExperienceForPlayers() : (int)Math.Min(int.MaxValue, GetPoint(EPoint.EXPERIENCE));
@@ -923,7 +923,7 @@ public abstract partial class Entity : IEntity
         }
 
         // S2-37: a normal melee hit can be blocked and a normal ranged one dodged, by the victim's point, before
-        // anything else of the hit (docs/design/dodge-and-block.md). Rolled only with a point: no draw otherwise.
+        // anything else of the hit (docs/design/combat/dodge-and-block.md). Rolled only with a point: no draw otherwise.
         var missFlag = damageType switch
         {
             EDamageType.NORMAL => EDamageFlags.BLOCKED,
@@ -940,7 +940,7 @@ public abstract partial class Entity : IEntity
             }
         }
 
-        // Fear (docs/design/berserk-fear.md): arrows miss the one who holds it; it and Berserk change the plain hits and arrows below
+        // Fear (docs/design/combat/berserk-fear.md): arrows miss the one who holds it; it and Berserk change the plain hits and arrows below
         var fear = normal && this is PlayerEntity fearful ? fearful.FearPercentNow() : 0;
         if (damageType == EDamageType.NORMAL_RANGE && fear > 0 && Random.Next(1, 101) <= fear)
         {
@@ -948,7 +948,7 @@ public abstract partial class Entity : IEntity
             return 0;
         }
 
-        // a boss that others hold up (docs/design/dungeon-pieces.md, P15), asked at this blow: it reads as a block, and it still turns on who hit
+        // a boss that others hold up (docs/design/dungeons/dungeon-pieces.md, P15), asked at this blow: it reads as a block, and it still turns on who hit
         if (this is MonsterEntity { AidedBy: { } held } && held.Shielded())
         {
             SendDamageInfo(attacker as PlayerEntity, 0, EDamageFlags.BLOCKED);
@@ -1035,7 +1035,7 @@ public abstract partial class Entity : IEntity
         if (this is MonsterEntity { AidedBy: { } aided }) damage = aided.Taken(damage, (MonsterEntity)this);
         if (monsterAttacker?.AidedBy is { } striking) damage = striking.Dealt(damage, monsterAttacker);
 
-        // the states of a monster short of life and its death blow (docs/design/monster-states.md)
+        // the states of a monster short of life and its death blow (docs/design/monsters/monster-states.md)
         if (damage > 1 && this is MonsterEntity { StoneSkinned: true }) damage /= 2; // a hit that did damage still does 1
         if (monsterAttacker is not null && this is PlayerEntity blown && damageType is not (EDamageType.POISON or EDamageType.FIRE))
         {
@@ -1101,7 +1101,7 @@ public abstract partial class Entity : IEntity
         // only the life moved: its own packet, not all the points (1 KB on each hit)
         victimPlayer?.SendPointChange(EPoint.HP, Health - before);
 
-        // what comes after the damage, in this order (docs/design/item-bonuses.md, "One plain hit"): the attacker's steal and mana burn on the life the hit took, the spirit
+        // what comes after the damage, in this order (docs/design/items/item-bonuses.md, "One plain hit"): the attacker's steal and mana burn on the life the hit took, the spirit
         // the victim gets back, the afflictions of the attacker's bonuses, the reflection (last, so a reflected kill finds everything of this hit done)
         // steal, burn and the spirit when hit come from plain hits and shots only: not from skills, from the ticks of poison and fire, nor from a reflected hit
         if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)Math.Min(damage, before)); // the burn is of the damage, not of what the steal took on top

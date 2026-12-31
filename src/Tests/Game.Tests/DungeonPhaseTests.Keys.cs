@@ -21,7 +21,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>Key items and seals (docs/design/dungeon-pieces.md, P2 and tests 4 to 11d and 33)</summary>
+/// <summary>Key items and seals (docs/design/dungeons/dungeon-pieces.md, P2 and tests 4 to 11d and 33)</summary>
 public sealed partial class DungeonPhaseTests
 {
     private const uint Seal = 50;

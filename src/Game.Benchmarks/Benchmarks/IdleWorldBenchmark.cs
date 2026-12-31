@@ -5,7 +5,7 @@ namespace Game.Benchmarks.Benchmarks;
 
 /// <summary>
 /// One tick at the server's 100 Hz of a whole realm, 30 maps with 4000 monsters each: with nobody on it, and with 10 players together on
-/// one map (the other 29 empty). What the maps without players cost (docs/design/idle-maps.md)
+/// one map (the other 29 empty). What the maps without players cost (docs/design/world/idle-maps.md)
 /// </summary>
 [MemoryDiagnoser]
 #pragma warning disable CA1063 // implement IDisposable correctly - not requried here

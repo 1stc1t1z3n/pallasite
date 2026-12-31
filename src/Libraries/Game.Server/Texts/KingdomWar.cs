@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The kingdom war (docs/design/kingdom-war.md)</summary>
+    /// <summary>The kingdom war (docs/design/combat/kingdom-war.md)</summary>
     public static class KingdomWar
     {
         public static readonly Text Off = new("kingdom-war.off", "Este servidor não tem guerra dos reinos.", "This server has no kingdom war.");

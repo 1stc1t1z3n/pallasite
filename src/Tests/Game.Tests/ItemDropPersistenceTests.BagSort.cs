@@ -173,7 +173,7 @@ public partial class ItemDropPersistenceTests
 
     // The flows that take an item out of its cell, or reserve a cell for one that is coming in, before their write ends: the
     // sort must not start while any of them is in flight (it would give the cell away, or plan a cell that is reserved). Each is
-    // listed in docs/design/trades.md. A refused write then leaves the item where it was.
+    // listed in docs/design/economy/trades.md. A refused write then leaves the item where it was.
     private async Task<(ItemInstance Piece, ItemInstance Other)> BagForInFlightAsync()
     {
         Ready();

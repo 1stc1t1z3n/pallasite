@@ -13,7 +13,7 @@ using Pallasite.Networking;
 
 namespace Game.Tests;
 
-/// <summary>What a line of one kingdom reads as to another: the pure rule of docs/design/kingdom-languages.md</summary>
+/// <summary>What a line of one kingdom reads as to another: the pure rule of docs/design/social/kingdom-languages.md</summary>
 public class KingdomLanguageTests
 {
     private static string Read(string text, int share = 0, EEmpire kingdom = EEmpire.SHINSOO) =>

@@ -7,7 +7,7 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>
-/// Monsters recover life out of combat (docs/design/monster-regeneration.md): the test monster has 1000 life, 5 % every 3 s.
+/// Monsters recover life out of combat (docs/design/monsters/monster-regeneration.md): the test monster has 1000 life, 5 % every 3 s.
 /// The monster's part of the tick is called by hand (<c>RegenTick</c>), so its AI does not answer the hits.
 /// </summary>
 public class MonsterRegenTests

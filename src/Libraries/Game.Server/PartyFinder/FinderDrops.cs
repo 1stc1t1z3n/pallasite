@@ -8,7 +8,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.PartyFinding;
 
-/// <summary>A row of the drops of a target as it goes in a packet (docs/design/party-finder.md, section 6): the chance is in millionths of 1 %</summary>
+/// <summary>A row of the drops of a target as it goes in a packet (docs/design/social/party-finder.md, section 6): the chance is in millionths of 1 %</summary>
 /// <param name="Rule">0 each, 1 one of these, 2 from a level (<paramref name="FromLevel"/>)</param>
 internal readonly record struct FinderDropRow(uint Monster, uint Item, uint Count, uint Chance, byte Rule, byte FromLevel);
 

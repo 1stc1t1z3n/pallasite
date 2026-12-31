@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>CG-12: the six guild skills, their points and the guild's spirit (docs/design/guilds.md): the tables, then the one owner of the rows</summary>
+/// <summary>CG-12: the six guild skills, their points and the guild's spirit (docs/design/guilds/guilds.md): the tables, then the one owner of the rows</summary>
 public class GuildSkillsTests
 {
     // percent of each skill at levels 1 to 7: life, spirit, defence, the two speeds, the critical chance, the casting speed

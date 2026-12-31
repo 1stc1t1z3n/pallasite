@@ -18,7 +18,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Mining (docs/design/mining.md): a pickaxe in the hand, a click on a vein, strokes, one roll, ore on the ground; the pickaxe NPC and the smelter</summary>
+/// <summary>Mining (docs/design/items/mining.md): a pickaxe in the hand, a click on a vein, strokes, one roll, ore on the ground; the pickaxe NPC and the smelter</summary>
 public sealed class MiningTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);

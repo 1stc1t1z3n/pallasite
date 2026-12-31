@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Hair dyes and the bleach (docs/design/hair-dye.md)</summary>
+/// <summary>Hair dyes and the bleach (docs/design/items/hair-dye.md)</summary>
 public sealed class HairDyeTests
 {
     private const uint Bleach = 70201, WhiteDye = 70202, RedDye = 70204;

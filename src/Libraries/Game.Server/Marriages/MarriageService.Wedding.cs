@@ -17,7 +17,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Marriages;
 
 /// <summary>
-/// The wedding ceremony (docs/design/marriage.md, part M8). A ceremony is one copy of the wedding map, open for at most
+/// The wedding ceremony (docs/design/social/marriage.md, part M8). A ceremony is one copy of the wedding map, open for at most
 /// <see cref="MarriageOptions.CeremonySeconds"/>, held in memory on the process that made it: only the pair's row (<c>CeremonyUntil</c>) is saved. So a
 /// row with a ceremony and no copy (a restart, an hour that ended with nobody there) is annulled when one of the two is next seen
 /// (<see cref="SettleAsync"/>), with what is owed to each written in the same unit. Only the tick reads and writes this.

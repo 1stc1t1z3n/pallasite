@@ -10,7 +10,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>What stands in the rooms of a floor (docs/design/catacomb-pieces.md, M9 to M12)</summary>
+/// <summary>What stands in the rooms of a floor (docs/design/dungeons/catacomb-pieces.md, M9 to M12)</summary>
 public sealed class DungeonRoomTests
 {
     private const uint Keeper = 21_112, Boss = 9902;

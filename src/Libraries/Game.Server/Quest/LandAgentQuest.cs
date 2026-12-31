@@ -5,7 +5,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest;
 
-/// <summary>The Land Agent of a free plot offers it (docs/design/guild-land.md). The work is in <see cref="LandService"/></summary>
+/// <summary>The Land Agent of a free plot offers it (docs/design/guilds/guild-land.md). The work is in <see cref="LandService"/></summary>
 [Quest]
 public class LandAgentQuest : Quest
 {

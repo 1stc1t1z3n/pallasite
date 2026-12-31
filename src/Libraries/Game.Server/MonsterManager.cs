@@ -116,14 +116,14 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
 
     /// <summary>
     /// One warning, at the start, when no monster at all gives yang (the min and max gold of every monster are 0): the server runs in
-    /// silence and nobody earns yang from kills. The guide says what to do (docs/design/drop-tables.md, the <c>--yang</c> option).
+    /// silence and nobody earns yang from kills. The guide says what to do (docs/design/items/drop-tables.md, the <c>--yang</c> option).
     /// </summary>
     internal static bool WarnIfNoYang(ILogger logger, ImmutableArray<MonsterData> monsters)
     {
         ArgumentNullException.ThrowIfNull(logger);
         if (monsters.IsDefaultOrEmpty || monsters.Any(m => m.MaxGold > 0 || m.MinGold > 0)) return false;
         logger.LogWarning("No monster in mob_proto gives yang (min and max gold are 0 for all {Count}): kills will not drop yang. " +
-                          "See docs/design/drop-tables.md (option --yang) for what to do", monsters.Length);
+                          "See docs/design/items/drop-tables.md (option --yang) for what to do", monsters.Length);
         return true;
     }
 

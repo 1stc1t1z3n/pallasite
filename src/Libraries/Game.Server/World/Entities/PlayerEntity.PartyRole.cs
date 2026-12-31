@@ -5,7 +5,7 @@ using Pallasite.API.Core.Timekeeping;
 
 namespace Pallasite.Game.World.Entities;
 
-// The role a leader gave this player (CG-19, docs/design/party-roles.md). The bonus is worked out again every RoleLookInterval, on the tick, and
+// The role a leader gave this player (CG-19, docs/design/social/party-roles.md). The bonus is worked out again every RoleLookInterval, on the tick, and
 // each hit and each point reads what was kept: nothing here allocates
 public partial class PlayerEntity
 {

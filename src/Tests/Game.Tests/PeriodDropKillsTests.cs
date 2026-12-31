@@ -16,7 +16,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>Which kills roll the drops of a period (docs/design/event-periods.md): the real kill, the real drop provider</summary>
+/// <summary>Which kills roll the drops of a period (docs/design/events/event-periods.md): the real kill, the real drop provider</summary>
 public sealed class PeriodDropKillsTests : IDisposable
 {
     private const uint Box = 101, Monster = 42, Stone = 44;

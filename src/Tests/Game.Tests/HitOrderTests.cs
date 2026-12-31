@@ -13,7 +13,7 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>
-/// The order of everything in one plain hit (docs/design/item-bonuses.md, "One plain hit"), all the bonuses together on one hit, and the reflection of a hit in a duel, a
+/// The order of everything in one plain hit (docs/design/items/item-bonuses.md, "One plain hit"), all the bonuses together on one hit, and the reflection of a hit in a duel, a
 /// match and a safe zone
 /// </summary>
 public sealed class HitOrderTests : IDisposable

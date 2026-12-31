@@ -8,7 +8,7 @@ using Pallasite.Game.Persistence.Entities.Guilds;
 
 namespace Pallasite.Game.Lands;
 
-// The loss of a plot by a guild whose members stay away (docs/design/guild-land.md). A disbanded guild's plot goes with its row (cascade)
+// The loss of a plot by a guild whose members stay away (docs/design/guilds/guild-land.md). A disbanded guild's plot goes with its row (cascade)
 // and is taken from the world by RefreshAsync, like any change of the owners
 internal sealed partial class LandService
 {

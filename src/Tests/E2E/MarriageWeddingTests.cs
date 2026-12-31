@@ -21,7 +21,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>CG-10, part M8: the wedding, with bots, on a copy of a map of the test set (docs/design/marriage.md, section 2)</summary>
+/// <summary>CG-10, part M8: the wedding, with bots, on a copy of a map of the test set (docs/design/social/marriage.md, section 2)</summary>
 public sealed class MarriageWeddingTests
 {
     private const uint OldLady = 9101, Planner = 9102, Guardian = 9103, Ring = TestServer.StrengthFood, Wedding = TestServer.UselessItem;

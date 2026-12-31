@@ -7,7 +7,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
-// The belt and its own bag (docs/design/belts.md). The cells are kept by Equipment; here is what may go in and what keeps the belt on
+// The belt and its own bag (docs/design/items/belts.md). The cells are kept by Equipment; here is what may go in and what keeps the belt on
 public partial class PlayerEntity
 {
     // the order the cells open in, so that what is open is a growing rectangle of a 4 x 4 grid

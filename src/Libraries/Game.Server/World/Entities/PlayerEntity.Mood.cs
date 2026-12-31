@@ -4,7 +4,7 @@ using Pallasite.Game.Marriages;
 
 namespace Pallasite.Game.World.Entities;
 
-// The music, night and snow (docs/design/marriage.md, section 5): command lines the client obeys. In a wedding hall the hall's mood
+// The music, night and snow (docs/design/social/marriage.md, section 5): command lines the client obeys. In a wedding hall the hall's mood
 // stands; anywhere else it is the sky the staff set over the whole world (server flags, so it outlives a restart)
 public partial class PlayerEntity
 {

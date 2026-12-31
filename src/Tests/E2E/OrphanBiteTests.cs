@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A fire whose giver walks away: on another map it is still his, out of the game it is nobody's (docs/design/damage-split.md)</summary>
+/// <summary>A fire whose giver walks away: on another map it is still his, out of the game it is nobody's (docs/design/combat/damage-split.md)</summary>
 public sealed class OrphanBiteTests
 {
     private const string Other = "metin2_map_b1";

@@ -6,7 +6,7 @@ WORKDIR /src/Executables/Single
 # no .git in the context for GitVersion to read: the image tag says the version
 RUN dotnet publish -c Release -o /src/bin/core -r linux-musl-x64 --no-self-contained -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:DisableGitVersionTask=true
 
-# auth and game in one process, SQLite and in-memory cache (docs/docs/Getting Started/docker.md)
+# auth and game in one process, SQLite and in-memory cache (docs/guide/getting-started/docker.md)
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine
 RUN apk add --no-cache icu-libs icu-data-full tzdata # korean locale; time zones, that Alpine does not bring
 COPY --from=0 /src/bin/core /app

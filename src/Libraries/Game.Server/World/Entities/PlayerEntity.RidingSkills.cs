@@ -6,7 +6,7 @@ using Pallasite.Game.Skills;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The riding skills (137 to 140) and the Horse Riding Manual that gives their points (docs/design/horse.md)</summary>
+/// <summary>The riding skills (137 to 140) and the Horse Riding Manual that gives their points (docs/design/characters/horse.md)</summary>
 public partial class PlayerEntity
 {
     private bool _readingManual;

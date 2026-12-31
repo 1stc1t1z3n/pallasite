@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The Biologist of the guide (docs/docs/Guides/biologist.md) with a real queue: a unit the database refuses takes nothing and writes nothing</summary>
+/// <summary>The Biologist of the guide (docs/guide/guides/biologist.md) with a real queue: a unit the database refuses takes nothing and writes nothing</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint BIO_PIECE = 27541, BIO_STONE = 27542, BIO_BOX = 27543;
@@ -15,7 +15,7 @@ public partial class ItemDropPersistenceTests
     {
         if (_time.GetUtcNow().Year < 2026) _time.Advance(new DateTimeOffset(2030, 3, 1, 12, 0, 0, TimeSpan.Zero) - _time.GetUtcNow()); // the times of a quest begin in 2026
         _player.RollInclusive = (min, _) => min; // every piece is accepted
-        var script = File.ReadAllText(Path.Combine(QuestScriptTests.Repository(), "docs", "docs", "Guides", "biologist.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0]
+        var script = File.ReadAllText(Path.Combine(QuestScriptTests.Repository(), "docs", "guide", "guides", "biologist.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0]
             .Replace("quest biologist", $"quest {REWARD_ID}", StringComparison.Ordinal).Replace("30001", $"{BIO_PIECE}", StringComparison.Ordinal).Replace("30002", $"{BIO_STONE}", StringComparison.Ordinal)
             .Replace("30003", $"{BIO_BOX}", StringComparison.Ordinal).Replace("hand 3 sample_30", "hand 1 sample_30", StringComparison.Ordinal);
         var (_, state) = NewScriptQuest(_player, new QuestStateData(REWARD_ID, step, []), text: script);

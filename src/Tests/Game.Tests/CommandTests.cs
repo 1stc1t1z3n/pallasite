@@ -1825,7 +1825,7 @@ public class CommandTests : IAsyncLifetime
     [Fact]
     public void SkillUp_TheChanceToBecomeMaster_IsOneInFourThreeTwo_ThenCertain()
     {
-        // docs/qa/classic-parity.md, no public source: 1 in 4 at 17 points, 1 in 3 at 18, 1 in 2 at 19, certain at 20
+        // docs/project/classic-parity.md, no public source: 1 in 4 at 17 points, 1 in 3 at 18, 1 in 2 at 19, certain at 20
         _skillManager.GetSkill(ESkill.THREE_WAY_CUT).Returns(new SkillData
         {
             Id = ESkill.THREE_WAY_CUT, Type = ESkillCategoryType.WARRIOR_SKILLS, Flags = ESkillFlags.ATTACK

@@ -5,7 +5,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game.Guild;
 
-/// <summary>The cast of a guild skill (docs/design/guilds.md): the target of the packet is not used, the effect falls on the guild's members</summary>
+/// <summary>The cast of a guild skill (docs/design/guilds/guilds.md): the target of the packet is not used, the effect falls on the guild's members</summary>
 public class GuildUseSkillHandler : IGamePacketHandler<GuildUseSkill>
 {
     public async Task ExecuteAsync(GamePacketContext<GuildUseSkill> ctx, CancellationToken token = default)

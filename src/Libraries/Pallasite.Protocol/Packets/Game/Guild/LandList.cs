@@ -13,7 +13,7 @@ public class LandElement
     [Field(5)] public uint GuildId { get; set; }
 }
 
-/// <summary>The plots of a map and who owns them (GC 130): header, total size, 24 bytes a plot (docs/design/guild-land.md)</summary>
+/// <summary>The plots of a map and who owns them (GC 130): header, total size, 24 bytes a plot (docs/design/guilds/guild-land.md)</summary>
 [Packet(0x82, EDirection.OUTGOING)]
 [PacketGenerator]
 public partial class LandList

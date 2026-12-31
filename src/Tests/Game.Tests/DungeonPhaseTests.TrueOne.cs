@@ -11,7 +11,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The true one among false ones, and a phase with a clock (docs/design/instances.md section 5)</summary>
+/// <summary>The true one among false ones, and a phase with a clock (docs/design/dungeons/instances.md section 5)</summary>
 public sealed partial class DungeonPhaseTests
 {
     private static string Places(params int[] xs) => string.Join(", ", xs.Select(x => $"{{ \"x\": {x}, \"y\": 500 }}"));

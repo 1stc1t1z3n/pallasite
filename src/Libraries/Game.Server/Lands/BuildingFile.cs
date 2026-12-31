@@ -13,7 +13,7 @@ internal sealed record Material(uint Item, int Count);
 internal sealed record Building(uint Number, string? Kind, Ground? Ground, uint Yang, IReadOnlyList<Material?>? Materials = null, string? Group = null,
     string? NeedsGroup = null, int AltarLevel = 0, int TurnX = 0, int TurnY = 0, bool Players = false, IReadOnlyList<Ground?>? Walls = null, uint Npc = 0);
 
-/// <summary><c>buildings.json</c> (docs/docs/Configuration/guild-land.md): what a guild may put on its plot</summary>
+/// <summary><c>buildings.json</c> (docs/guide/configuration/guild-land.md): what a guild may put on its plot</summary>
 internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
 {
     /// <summary>The movement check lets half a metre of blocked path pass, so a wall is twice that or more</summary>

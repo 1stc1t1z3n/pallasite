@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>CG-10, part M1: the table of the pairs, on each provider the migrations are written for (docs/design/marriage.md)</summary>
+/// <summary>CG-10, part M1: the table of the pairs, on each provider the migrations are written for (docs/design/social/marriage.md)</summary>
 public class MarriageDataTests(TestDatabases databases)
 {
     private static readonly DateTime Now = new(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);

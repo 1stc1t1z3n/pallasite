@@ -20,7 +20,7 @@ public static class GuildConstants
 
     /// <summary>
     /// How many members a guild takes: 32 at level 1 and 2 more for each level, 70 at most, and on top of that what the altar of power on its
-    /// land adds. The one place for the number: whatever shows or checks it asks here (docs/design/guilds.md)
+    /// land adds. The one place for the number: whatever shows or checks it asks here (docs/design/guilds/guilds.md)
     /// </summary>
     public static ushort MaxMembers(byte level, int altar = 0) =>
         (ushort)(Math.Min(MEMBERS_MAX, MEMBERS_MAX_DEFAULT + 2 * Math.Max(level - 1, 0)) + MEMBERS_PER_ALTAR_LEVEL * Math.Clamp(altar, 0, ALTAR_MAX_LEVEL));

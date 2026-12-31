@@ -2,7 +2,7 @@ namespace Pallasite.Game;
 
 /// <summary>
 /// What a special item (the two special places) does besides its own applies: the closed list an entry of <c>Game:Special:Kinds</c> picks from by name
-/// (docs/design/special-slots.md)
+/// (docs/design/items/special-slots.md)
 /// </summary>
 internal enum SpecialItemEffect
 {
@@ -32,10 +32,10 @@ internal enum SpecialItemEffect
     /// <summary>Movement speed, Percent points more (the original's wind shoes give 30)</summary>
     MoveSpeed,
 
-    /// <summary>The Fishing Book: the fish at a bite is told, and a place's list with the Book is used (docs/design/fishing.md)</summary>
+    /// <summary>The Fishing Book: the fish at a bite is told, and a place's list with the Book is used (docs/design/items/fishing.md)</summary>
     FishingBook,
 
-    /// <summary>The Feather of Lovers: a married or engaged pair's love points grow faster (docs/design/marriage.md)</summary>
+    /// <summary>The Feather of Lovers: a married or engaged pair's love points grow faster (docs/design/social/marriage.md)</summary>
     LoveFeather,
 
     /// <summary>The Earrings of Harmony: piercing hit chance, for a married pair, against monsters; the number is <c>Game:Marriage:Tiers</c>, as for the five below</summary>
@@ -56,16 +56,16 @@ internal enum SpecialItemEffect
     /// <summary>The Necklace of Harmony: defence</summary>
     LoversDefence,
 
-    /// <summary>The Emotion Mask: with a kind of this effect in the list, the emotions ask for it (docs/design/emotions.md)</summary>
+    /// <summary>The Emotion Mask: with a kind of this effect in the list, the emotions ask for it (docs/design/social/emotions.md)</summary>
     EmotionMask,
 
-    /// <summary>The Language Ring: whoever wears it reads every kingdom's language, and every kingdom reads him (docs/design/kingdom-languages.md)</summary>
+    /// <summary>The Language Ring: whoever wears it reads every kingdom's language, and every kingdom reads him (docs/design/social/kingdom-languages.md)</summary>
     LanguageRing,
 
     /// <summary>The Fugitive's Cape: the rank shows as neutral, and it is the shown rank that says who may hit whom and what a killer loses</summary>
     HideRank,
 
-    /// <summary>The running stamina falls Percent less (docs/design/running-stamina.md)</summary>
+    /// <summary>The running stamina falls Percent less (docs/design/characters/running-stamina.md)</summary>
     StaminaSaver,
 }
 

@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>Potion brewing (docs/design/potion-brewing.md) with a real queue</summary>
+/// <summary>Potion brewing (docs/design/items/potion-brewing.md) with a real queue</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint HERB_ITEM = 27621, JUICE_ITEM = 27624;

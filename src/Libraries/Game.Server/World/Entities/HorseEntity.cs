@@ -10,7 +10,7 @@ using Pallasite.API.Packets;
 namespace Pallasite.Game.World.Entities;
 
 /// <summary>
-/// The horse a player called with his seal (docs/design/horse.md): a creature of type HORSE that follows its owner and cannot be hit,
+/// The horse a player called with his seal (docs/design/characters/horse.md): a creature of type HORSE that follows its owner and cannot be hit,
 /// targeted, pushed or blocked. It costs nothing while the owner stands: <see cref="Follow"/> runs on his tick and
 /// walks it only when he is a few metres away (never for a horse that is close).
 /// </summary>

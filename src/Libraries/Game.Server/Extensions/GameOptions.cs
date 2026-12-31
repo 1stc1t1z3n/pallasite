@@ -23,7 +23,7 @@ public class GameOptions
     public uint ZenBeanItem { get; set; } = 70102;
 
     public NameChangeOptions NameChange { get; set; } = new();
-    /// <summary>The stamina of running (docs/design/running-stamina.md)</summary>
+    /// <summary>The stamina of running (docs/design/characters/running-stamina.md)</summary>
     public StaminaOptions Stamina { get; set; } = new();
 
     public SkillsOptions Skills { get; set; } = new SkillsOptions();
@@ -38,16 +38,16 @@ public class GameOptions
 
     public RestartOptions Restart { get; set; } = new();
 
-    /// <summary>The experience a monster takes when it kills a character (docs/design/game-loop-and-balance.md, section 2.5)</summary>
+    /// <summary>The experience a monster takes when it kills a character (docs/design/characters/game-loop-and-balance.md, section 2.5)</summary>
     public DeathOptions Death { get; set; } = new();
 
-    /// <summary>The two special equipment places and the items that sit there (docs/design/special-slots.md)</summary>
+    /// <summary>The two special equipment places and the items that sit there (docs/design/items/special-slots.md)</summary>
     public SpecialItemsOptions Special { get; set; } = new();
 
-    /// <summary>Belts and their own bag (docs/design/belts.md). Not classic: off</summary>
+    /// <summary>Belts and their own bag (docs/design/items/belts.md). Not classic: off</summary>
     public BeltOptions Belts { get; set; } = new();
 
-    /// <summary>Mining (docs/design/mining.md)</summary>
+    /// <summary>Mining (docs/design/items/mining.md)</summary>
     public Mining.MiningOptions Mining { get; set; } = new();
 
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
@@ -65,7 +65,7 @@ public class GameOptions
 
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
-    /// <summary>Named periods and what only drops in them (docs/design/event-periods.md)</summary>
+    /// <summary>Named periods and what only drops in them (docs/design/events/event-periods.md)</summary>
     public Periods.PeriodsOptions Periods { get; set; } = new();
 
     public KingdomWar.KingdomWarOptions KingdomWar { get; set; } = new();
@@ -74,22 +74,22 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
-    /// <summary>The Lycan (docs/docs/Configuration/game.md)</summary>
+    /// <summary>The Lycan (docs/guide/configuration/game.md)</summary>
     public PlayerUtils.LycanOptions Lycan { get; set; } = new();
 
-    /// <summary>What a character is given when it is made (docs/docs/Configuration/game.md)</summary>
+    /// <summary>What a character is given when it is made (docs/guide/configuration/game.md)</summary>
     public NewCharacterOptions NewCharacter { get; set; } = new();
 
-    /// <summary>How the data files are read (docs/docs/Configuration/game.md)</summary>
+    /// <summary>How the data files are read (docs/guide/configuration/game.md)</summary>
     public DataOptions Data { get; set; } = new();
 
     /// <summary>The quests (QM-10)</summary>
     public QuestOptions Quests { get; set; } = new();
 
-    /// <summary>The party finder (docs/design/party-finder.md)</summary>
+    /// <summary>The party finder (docs/design/social/party-finder.md)</summary>
     public PartyFinderOptions PartyFinder { get; set; } = new();
 
-    /// <summary>The leader's call of a member (docs/design/party-roles.md)</summary>
+    /// <summary>The leader's call of a member (docs/design/social/party-roles.md)</summary>
     public PartyOptions Party { get; set; } = new();
 
     /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
@@ -97,7 +97,7 @@ public class GameOptions
     public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
 
     /// <summary>
-    /// <c>/channel N</c> changes channel inside the game (docs/design/channels.md). Off, as the classic game: one logs out and picks another
+    /// <c>/channel N</c> changes channel inside the game (docs/design/world/channels.md). Off, as the classic game: one logs out and picks another
     /// </summary>
     public bool ChangeChannelInGame { get; set; }
 
@@ -118,27 +118,27 @@ public class GameOptions
 
     public PortalOptions Portals { get; set; } = new();
 
-    /// <summary>Guild land (docs/design/guild-land.md)</summary>
+    /// <summary>Guild land (docs/design/guilds/guild-land.md)</summary>
     public GuildLandOptions GuildLand { get; set; } = new();
 
-    /// <summary>The wait before a log out, a change of character or a quit (docs/design/logout-wait.md)</summary>
+    /// <summary>The wait before a log out, a change of character or a quit (docs/design/world/logout-wait.md)</summary>
     public LogoutOptions Logout { get; set; } = new();
 
     public MapsOptions Maps { get; set; } = new();
 
-    /// <summary>The horse (docs/design/horse.md)</summary>
+    /// <summary>The horse (docs/design/characters/horse.md)</summary>
     public HorseOptions Horse { get; set; } = new();
 
-    /// <summary>The polymorph balls (docs/design/polymorph.md)</summary>
+    /// <summary>The polymorph balls (docs/design/characters/polymorph.md)</summary>
     public PolymorphOptions Polymorph { get; set; } = new();
 
-    /// <summary>Fishing (docs/design/fishing.md)</summary>
+    /// <summary>Fishing (docs/design/items/fishing.md)</summary>
     public Fishing.FishingOptions Fishing { get; set; } = new();
 
-    /// <summary>Marriage (docs/design/marriage.md)</summary>
+    /// <summary>Marriage (docs/design/social/marriage.md)</summary>
     public Marriages.MarriageOptions Marriage { get; set; } = new();
 
-    /// <summary>The quiz event (docs/design/quiz-event.md)</summary>
+    /// <summary>The quiz event (docs/design/events/quiz-event.md)</summary>
     public Quiz.QuizOptions Quiz { get; set; } = new();
 
     /// <summary>
@@ -166,7 +166,7 @@ public class GameOptions
 }
 
 /// <summary>
-/// How fast the monsters of a map come back (docs/design/dynamic-respawn.md). With one channel for everybody, a place with many hunters
+/// How fast the monsters of a map come back (docs/design/monsters/dynamic-respawn.md). With one channel for everybody, a place with many hunters
 /// would run dry: when few of the map's monsters stand, the ones that die come back sooner.
 /// </summary>
 public class PolymorphOptions
@@ -275,7 +275,7 @@ public class ChannelEntry
                            MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100 && ReservedSeconds is >= 0 and <= 3600;
 }
 
-/// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
+/// <summary>The copies of a map that dungeons run in (DG-02, docs/design/dungeons/instances.md)</summary>
 public class DataOptions
 {
     /// <summary>The code page of the names the players read, <c>TranslatedName</c> in <c>item_proto</c> and <c>mob_proto</c> (the internal <c>Name</c> stays EUC-KR, the code page of the drop files): <c>windows-1252</c> (Western data, the default) or <c>EUC-KR</c> (Korean data)</summary>
@@ -326,7 +326,7 @@ public class DungeonOptions
 
     /// <summary>
     /// The share, in percent, of the life of the monsters put in a phase that one character must have dealt to monsters, taken from them, or given back to members
-    /// (a strengthening or a cleansing on a member counts half of it) for the phase to count as one he took part in (0 to 100). See docs/design/instances.md section 4
+    /// (a strengthening or a cleansing on a member counts half of it) for the phase to count as one he took part in (0 to 100). See docs/design/dungeons/instances.md section 4
     /// </summary>
     public int PhaseWorkPercent { get; set; } = 1;
 
@@ -354,7 +354,7 @@ public class DungeonOptions
     /// <summary>Percent of the phases that ran while a character was inside, in which he must have acted (damage, a heal or a blessing given), to have the prize and the experience of the win; at least one phase (0 to 100)</summary>
     public int PrizeActPercent { get; set; } = 50;
 
-    /// <summary>The hour the day of the prizes starts, <c>HH:mm</c> on the clock of <see cref="TimeZone"/> (docs/design/instances.md section 4)</summary>
+    /// <summary>The hour the day of the prizes starts, <c>HH:mm</c> on the clock of <see cref="TimeZone"/> (docs/design/dungeons/instances.md section 4)</summary>
     public string DayStart { get; set; } = "06:00";
 
     /// <summary>The time zone of the day of the prizes (an id of the system, <c>Europe/Lisbon</c>)</summary>
@@ -422,7 +422,7 @@ public class RatesOptions
 
     /// <summary>
     /// Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another
-    /// member (S2-68, docs/design/party-taking-part.md). One who has not shares no experience of a kill and does not count for the bonus.
+    /// member (S2-68, docs/design/social/party-taking-part.md). One who has not shares no experience of a kill and does not count for the bonus.
     /// 0 turns the rule off: every member alive and near shares, as in the original
     /// </summary>
     public int PartyTakePartSeconds { get; set; } = 120;
@@ -613,7 +613,7 @@ public class DeathOptions
     }
 }
 
-/// <summary>What a death takes of the bag and of what is worn when the rank is negative (<c>Game:Death:Items</c>, docs/design/pvp-modes.md)</summary>
+/// <summary>What a death takes of the bag and of what is worn when the rank is negative (<c>Game:Death:Items</c>, docs/design/combat/pvp-modes.md)</summary>
 public class DeathItemsOptions
 {
     /// <summary>False: a death never takes items</summary>
@@ -695,7 +695,7 @@ public class RestartOptions
     public int EntryProtectSeconds { get; set; } = 5;
 }
 
-/// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>
+/// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/project/reference-client-validation.md, S2-36)</summary>
 public enum AttackBroadcastMode
 {
     /// <summary>Every player in view, as before: an original client closes on it</summary>
@@ -788,7 +788,7 @@ public class BattleOptions
 
     /// <summary>
     /// Highest element apply (the attack bonus against an element, applies 94 to 99, and the six element resistances) an item proto may
-    /// have; above it the start logs a warning for the proto (docs/design/client-systems.md, section 1, risks).
+    /// have; above it the start logs a warning for the proto (docs/design/client/client-systems.md, section 1, risks).
     /// The original's protos go up to 10 and the dragon stones give 10.
     /// </summary>
     public int ElementApplyCap { get; set; } = 20;
@@ -819,7 +819,7 @@ public class BattleOptions
     public int MonsterEffectChancePercent { get; set; } = 100;
 
     /// <summary>
-    /// The most helpers a monster with a summon number calls in one fight (docs/design/monster-helpers.md); only the first 3 for each life of the caller give experience, yang and items.
+    /// The most helpers a monster with a summon number calls in one fight (docs/design/monsters/monster-helpers.md); only the first 3 for each life of the caller give experience, yang and items.
     /// Our own protection against farming. 0: none is called. Cannot be negative. Read at start
     /// </summary>
     public int MonsterHelpersPerFight { get; set; } = 10;
@@ -964,7 +964,7 @@ public class ChatOptions
 {
     /// <summary>
     /// The classic rule of the kingdoms' languages: an ordinary line or a whisper from another kingdom is read only as far as the reader knows that
-    /// language (docs/design/kingdom-languages.md). false: every line is read by everybody
+    /// language (docs/design/social/kingdom-languages.md). false: every line is read by everybody
     /// </summary>
     public bool KingdomLanguages { get; set; } = true;
 
@@ -1043,7 +1043,7 @@ public class GuildOptions
     /// </summary>
     public int DisbandDelayDays { get; set; } = 1;
 
-    /// <summary>The most yang a guild keeps: a deposit that would pass it is refused whole (docs/design/guild-land.md)</summary>
+    /// <summary>The most yang a guild keeps: a deposit that would pass it is refused whole (docs/design/guilds/guild-land.md)</summary>
     public uint MaxMoney { get; set; } = 2_000_000_000;
 
     /// <summary>When what was taken from a guild in 24 hours reaches this, the staff are told once and it is logged; nothing is stopped. 0: never</summary>
@@ -1072,7 +1072,7 @@ public class GuildOptions
     /// <summary>Seconds between the accept and the start of a war, so both guilds can gather</summary>
     public int WarStartSeconds { get; set; } = 60;
 
-    /// <summary>Wars on maps of their own (docs/design/guild-war-maps.md); each kind also needs its map. With several machines their clocks must
+    /// <summary>Wars on maps of their own (docs/design/guilds/guild-war-maps.md); each kind also needs its map. With several machines their clocks must
     /// agree: a difference near 10 minutes would end a healthy war as a draw</summary>
     public bool WarMapsEnabled { get; set; } = true;
 
@@ -1247,7 +1247,7 @@ public class DeltaChances
 
 public class SkillsOptions
 {
-    /// <summary>The seventh and eighth skills (docs/design/ward-and-boost.md). Off by default</summary>
+    /// <summary>The seventh and eighth skills (docs/design/combat/ward-and-boost.md). Off by default</summary>
     public WardAndBoostOptions WardAndBoost { get; set; } = new();
 
     /// <summary>
@@ -1263,7 +1263,7 @@ public class SkillsOptions
     /// <summary>The first of the three books of the Leadership, in the order of the grades: to M1, M1 to G1, G1 to P</summary>
     public uint LeadershipBookStartId { get; set; } = 50301;
 
-    /// <summary>The first of the three language books, in the order of the kingdoms: Shinsoo, Chunjo, Jinno (docs/design/kingdom-languages.md)</summary>
+    /// <summary>The first of the three language books, in the order of the kingdoms: Shinsoo, Chunjo, Jinno (docs/design/social/kingdom-languages.md)</summary>
     public uint LanguageBookStartId { get; set; } = 50311;
 
     /// <summary>The first of the three books of the Combo; any of them teaches either level</summary>
@@ -1437,7 +1437,7 @@ public class SkillsOptions
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
 }
 
-/// <summary>The seventh (ward) and eighth (boost) skills (docs/design/ward-and-boost.md). Item numbers are the realm's: 0, the item does not exist</summary>
+/// <summary>The seventh (ward) and eighth (boost) skills (docs/design/combat/ward-and-boost.md). Item numbers are the realm's: 0, the item does not exist</summary>
 public class WardAndBoostOptions
 {
     public bool Enabled { get; set; }
@@ -1473,7 +1473,7 @@ public class WardAndBoostOptions
     internal const string Error = "Game:Skills:WardAndBoost: WardMaxPercent and BoostMaxPercent go from 0 to 100 and each item number is used once (0: none)";
 }
 
-/// <summary>The PvP modes of the classic game (docs/design/pvp-modes.md)</summary>
+/// <summary>The PvP modes of the classic game (docs/design/combat/pvp-modes.md)</summary>
 public class PvpOptions
 {
     /// <summary>The modes are used. Off: in one kingdom only a duel or a war allows a hit, and every player is peaceful</summary>
@@ -1633,7 +1633,7 @@ public class PrivateShopOptions
 
 
 /// <summary>
-/// The skills of the monsters (docs/design/monster-skills.md), on by default. A monster uses them when it has a row, one of <see cref="Monsters"/> or else of
+/// The skills of the monsters (docs/design/monsters/monster-skills.md), on by default. A monster uses them when it has a row, one of <see cref="Monsters"/> or else of
 /// <see cref="ClassicRows"/>; which skill and at which level comes from its own slots in the mob_proto. Read at start.
 /// </summary>
 public class MonsterSkillsOptions
@@ -1727,7 +1727,7 @@ public class MonsterSkillHit
 }
 
 /// <summary>
-/// The player market (docs/design/player-market.md): off until the server settings turn it on.
+/// The player market (docs/design/economy/player-market.md): off until the server settings turn it on.
 /// </summary>
 public class MarketOptions
 {
@@ -1819,7 +1819,7 @@ public class MarketOptions
     public long MaxPrice { get; set; } = 1_999_999_999;
 }
 
-/// <summary>The leader's call of a member to his side (docs/design/party-roles.md)</summary>
+/// <summary>The leader's call of a member to his side (docs/design/social/party-roles.md)</summary>
 public class PartyOptions
 {
     /// <summary>The Leadership level from which the leader can call a member</summary>
@@ -1851,7 +1851,7 @@ public class PartyFinderOptions
     public bool Enabled { get; set; }
 }
 
-/// <summary>The horse (docs/design/horse.md); the numbers are those of docs/design/horse-numbers.md, section 1</summary>
+/// <summary>The horse (docs/design/characters/horse.md); the numbers are those of docs/design/characters/horse-numbers.md, section 1</summary>
 public class HorseOptions
 {
     /// <summary>Hours with the horse outside (ridden or following) for each point of health lost</summary>
@@ -1877,7 +1877,7 @@ public class HorseOptions
     /// <summary>The lowest character level that may hire a horse</summary>
     public int TicketMinLevel { get; set; } = 10;
 
-    /// <summary>Yang for one ticket (docs/design/horse-numbers.md: 2,000)</summary>
+    /// <summary>Yang for one ticket (docs/design/characters/horse-numbers.md: 2,000)</summary>
     public int TicketPrice { get; set; } = 2000;
 
     /// <summary>Seconds a ticket lasts, counted from the hire, ridden or not (600: ten minutes)</summary>
@@ -2088,7 +2088,7 @@ public class QuestLimits
 }
 
 /// <summary>
-/// The special items: what the two special places take, which items exclude each other and what each kind does (docs/design/special-slots.md). The
+/// The special items: what the two special places take, which items exclude each other and what each kind does (docs/design/items/special-slots.md). The
 /// bonuses that are plain applies (wind shoes, bone jewels) come from the item data and need no entry here; an entry gives an item a rule of the server
 /// </summary>
 public class SpecialItemsOptions
@@ -2101,7 +2101,7 @@ public class SpecialItemsOptions
     public IReadOnlyList<SpecialKind> Kinds { get; set; } = [];
 
     /// <summary>
-    /// The items that are fireworks and the kind of each (docs/design/fireworks.md). Empty (the default): the classic seven
+    /// The items that are fireworks and the kind of each (docs/design/items/fireworks.md). Empty (the default): the classic seven
     /// (<see cref="ClassicFireworks"/>). A list here replaces them
     /// </summary>
     public IReadOnlyList<FireworkItem> Fireworks { get; set; } = [];
@@ -2280,7 +2280,7 @@ public class LogoutOptions
     internal bool IsValid => Seconds is >= 0 and <= 600 && FightSeconds is >= 0 and <= 600 && AfterWindowSeconds is >= 0 and <= 600;
 }
 
-/// <summary>The stamina of running (docs/design/running-stamina.md)</summary>
+/// <summary>The stamina of running (docs/design/characters/running-stamina.md)</summary>
 public class StaminaOptions
 {
     /// <summary>Off: nothing falls and nobody is made to walk</summary>
@@ -2310,7 +2310,7 @@ public class StaminaOptions
                            AfterAttackSeconds is >= 0 and <= 3600 && StandSeconds is >= 0 and <= 3600 && WalkSeconds is >= 0 and <= 3600;
 }
 
-/// <summary>Belts (docs/design/belts.md): the worn slot, and the small bag whose open cells the belt's grade (value 0 of the item) gives</summary>
+/// <summary>Belts (docs/design/items/belts.md): the worn slot, and the small bag whose open cells the belt's grade (value 0 of the item) gives</summary>
 public class BeltOptions
 {
     /// <summary>Whether belts can be worn. Off (the classic game has none): nothing of them changes</summary>

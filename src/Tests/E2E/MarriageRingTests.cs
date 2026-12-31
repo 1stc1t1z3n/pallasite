@@ -16,7 +16,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>CG-10, part M7: the Wedding Ring takes the user to his partner; every refusal is asked before the MP is spent (docs/design/marriage.md)</summary>
+/// <summary>CG-10, part M7: the Wedding Ring takes the user to his partner; every refusal is asked before the MP is spent (docs/design/social/marriage.md)</summary>
 public sealed class MarriageRingTests
 {
     private const uint Wedding = TestServer.UselessItem, HideAffect = 9_001;

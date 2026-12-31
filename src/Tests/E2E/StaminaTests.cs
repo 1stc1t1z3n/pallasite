@@ -8,7 +8,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>docs/design/running-stamina.md</summary>
+/// <summary>docs/design/characters/running-stamina.md</summary>
 public sealed class StaminaTests
 {
     /// <summary>A hunter runs out after a fight: both he and the one beside him are told to walk, standing fills it, and the walk key is told too</summary>

@@ -10,7 +10,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Who comes back with a poison or a stun still has it: no bites, but the natural recovery stays stopped (docs/design/logout-wait.md)</summary>
+/// <summary>Who comes back with a poison or a stun still has it: no bites, but the natural recovery stays stopped (docs/design/world/logout-wait.md)</summary>
 public sealed class ReturnedEffectsTests(TestServer server) : IClassFixture<TestServer>
 {
     [Theory]

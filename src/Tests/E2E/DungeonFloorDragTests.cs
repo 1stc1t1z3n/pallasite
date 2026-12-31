@@ -25,7 +25,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Who drags the item to the object of an open floor, and when (docs/design/catacomb-pieces.md, M8)</summary>
+/// <summary>Who drags the item to the object of an open floor, and when (docs/design/dungeons/catacomb-pieces.md, M8)</summary>
 public sealed class DungeonFloorDragTests
 {
     private const uint Obelisk = 21_110;

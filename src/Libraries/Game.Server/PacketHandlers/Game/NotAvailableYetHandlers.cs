@@ -14,7 +14,7 @@ namespace Pallasite.Game.PacketHandlers.Game;
 // stays) and answered with one text, or with nothing. A system of the core that arrives removes its packets from here
 // and gets its own handler: the packet manager takes the last handler it finds, so two handlers for one packet would be
 // a silent choice. A feature (ADR-008) leaves them: these are placeholders, and its handler takes over while it is on.
-// docs/design/client-packets.md says where each feature goes.
+// docs/design/client/client-packets.md says where each feature goes.
 
 /// <summary>The item shop storage (the mall, S2-60): one line to the player. The safebox has its own handlers (<see cref="StorageHandlers"/>).</summary>
 [PlaceholderHandler]

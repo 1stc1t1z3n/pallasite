@@ -8,7 +8,7 @@ using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
 
-// The PvP mode and the mark (docs/design/pvp-modes.md). Changed on the tick only: the command, a hit, the update.
+// The PvP mode and the mark (docs/design/combat/pvp-modes.md). Changed on the tick only: the command, a hit, the update.
 public partial class PlayerEntity
 {
     private readonly PvpOptions _pvpOptions;

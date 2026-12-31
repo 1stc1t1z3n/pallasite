@@ -2,7 +2,7 @@ using Pallasite.API.Game.Types;
 
 namespace Pallasite.Game.KingdomWar;
 
-/// <summary>The points of the kingdom war (docs/design/kingdom-war.md)</summary>
+/// <summary>The points of the kingdom war (docs/design/combat/kingdom-war.md)</summary>
 public static class KingdomWarScore
 {
     /// <summary>What a victim of <paramref name="level"/> counts: the table's number, and at least 1 whatever it says</summary>

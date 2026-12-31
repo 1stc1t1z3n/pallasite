@@ -274,7 +274,7 @@ public partial class Map : IMap, IMovementTerrain
     /// <summary>A ground of the kingdom war</summary>
     internal bool ForWar { get; set; }
 
-    /// <summary>A copy for a war between two guilds (docs/design/guild-war-maps.md), with its own cap</summary>
+    /// <summary>A copy for a war between two guilds (docs/design/guilds/guild-war-maps.md), with its own cap</summary>
     internal bool ForGuildWar { get; set; }
 
     /// <summary>What the couple switched on in this wedding hall</summary>
@@ -298,7 +298,7 @@ public partial class Map : IMap, IMovementTerrain
     private readonly List<Portal> _portals = new();
 
     /// <summary>
-    /// A copy of <paramref name="original"/> (docs/design/instances.md): the same name, position, size and terrain (the same read-only
+    /// A copy of <paramref name="original"/> (docs/design/dungeons/instances.md): the same name, position, size and terrain (the same read-only
     /// object), its own entities, view and queues. It reads no file, takes no spawn point by itself (<see cref="FillWithPersons"/>), writes nothing to the cache and adds no
     /// gauge. The town of a copy is empty.
     /// </summary>
@@ -1589,7 +1589,7 @@ public partial class Map : IMap, IMovementTerrain
     private readonly Dictionary<uint, HashSet<(int X, int Y)>> _plotWalls = []; // the walls of a plot's buildings and what they seal
     private HashSet<(int, int)>? _walled;
 
-    /// <summary>The pieces of a building nobody walks through (docs/design/guild-land.md), on a plot <see cref="Cover"/> knows; tick only</summary>
+    /// <summary>The pieces of a building nobody walks through (docs/design/guilds/guild-land.md), on a plot <see cref="Cover"/> knows; tick only</summary>
     internal void Wall(uint building, Lands.Footprint[] pieces, uint plot = 0)
     {
         if (pieces.Length == 0) return;

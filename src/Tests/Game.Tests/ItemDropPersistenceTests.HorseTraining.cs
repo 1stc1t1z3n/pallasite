@@ -12,7 +12,7 @@ namespace Game.Tests;
 public partial class ItemDropPersistenceTests
 {
     /// <summary>The script of the guide, which has a ride, a hunt and the big tests</summary>
-    private static string Training(uint medal, uint seal) => File.ReadAllText(Path.Combine(QuestScriptTests.Repository(), "docs", "docs", "Guides", "horse-training.md")).ReplaceLineEndings("\n")
+    private static string Training(uint medal, uint seal) => File.ReadAllText(Path.Combine(QuestScriptTests.Repository(), "docs", "guide", "guides", "horse-training.md")).ReplaceLineEndings("\n")
         .Split("```quest\n")[1].Split("```")[0]
         .Replace("quest horse_training", $"quest {REWARD_ID}", StringComparison.Ordinal)
         .Replace("medal = 50050", $"medal = {medal}", StringComparison.Ordinal).Replace("picture = 50051", $"picture = {seal}", StringComparison.Ordinal);

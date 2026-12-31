@@ -8,7 +8,7 @@ using Pallasite.Game.World;
 namespace Pallasite.Game.Teleporters;
 
 /// <summary>
-/// The teleporters of the data folder (<c>teleporters/*.json</c>, docs/design/teleporters.md). With no file nothing of this exists for a player.
+/// The teleporters of the data folder (<c>teleporters/*.json</c>, docs/design/world/teleporters.md). With no file nothing of this exists for a player.
 /// The files are read once at the start; what the quest of each player asks is read only.
 /// </summary>
 internal sealed class TeleporterManager(ILogger<TeleporterManager> logger, IFileProvider files, IOnlyCopied? onlyCopied = null) : ILoadable

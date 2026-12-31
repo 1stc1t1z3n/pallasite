@@ -11,7 +11,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The grilled fish that give experience (docs/design/experience-fish.md)</summary>
+/// <summary>The grilled fish that give experience (docs/design/items/experience-fish.md)</summary>
 public sealed class ExperienceFishTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

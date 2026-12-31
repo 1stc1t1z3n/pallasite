@@ -9,7 +9,7 @@ using Pallasite.Game.Skills;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The Skill Reset Document: one class skill forgotten and its points back (docs/design/skill-reset-document.md)</summary>
+/// <summary>The Skill Reset Document: one class skill forgotten and its points back (docs/design/items/skill-reset-document.md)</summary>
 public partial class PlayerEntity
 {
     private const string MasterPromiseFlag = "master";

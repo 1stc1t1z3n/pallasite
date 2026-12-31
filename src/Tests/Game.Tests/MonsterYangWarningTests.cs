@@ -32,7 +32,7 @@ public class MonsterYangWarningTests
 
         var line = log.All.Should().ContainSingle().Which;
         line.Level.Should().Be(LogLevel.Warning);
-        line.Text.Should().Contain("docs/design/drop-tables.md").And.Contain("--yang").And.Contain("3");
+        line.Text.Should().Contain("docs/design/items/drop-tables.md").And.Contain("--yang").And.Contain("3");
     }
 
     [Theory]

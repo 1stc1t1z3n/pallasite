@@ -5,7 +5,7 @@ using Pallasite.Game.Skills;
 
 namespace Pallasite.Game.World.Entities;
 
-// What Berserk and Fear do besides the points their table rows give (docs/design/berserk-fear.md). Asked at every plain hit on a player, and by an
+// What Berserk and Fear do besides the points their table rows give (docs/design/combat/berserk-fear.md). Asked at every plain hit on a player, and by an
 // aggressive monster that looks at him: no allocation
 public partial class PlayerEntity
 {

@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 #pragma warning disable CA1002 // plain lists: the file is read once, then only read
 namespace Pallasite.Game.Fishing;
 
-/// <summary>How long after the bite a fish is best pulled, and how the chance falls away from that moment (docs/design/fishing.md, section 3)</summary>
+/// <summary>How long after the bite a fish is best pulled, and how the chance falls away from that moment (docs/design/items/fishing.md, section 3)</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<Timing>))]
 internal enum Timing
 {
@@ -93,7 +93,7 @@ internal sealed class BaitKind
 }
 
 /// <summary>
-/// <c>fishing.json</c> of the data folder (docs/design/fishing.md). Read once at the start and checked there: a mistake stops the start with
+/// <c>fishing.json</c> of the data folder (docs/design/items/fishing.md). Read once at the start and checked there: a mistake stops the start with
 /// the line that has it. The numbers of the rods are not here: they are the same for every server (<see cref="FishingRules"/>).
 /// </summary>
 internal sealed class FishingFile

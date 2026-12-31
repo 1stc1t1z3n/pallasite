@@ -4,7 +4,7 @@ using Pallasite.API.Game.Types.Monsters;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The dead that stand again (docs/design/monster-rebirth.md): the resurrection number and the reviver companion</summary>
+/// <summary>The dead that stand again (docs/design/monsters/monster-rebirth.md): the resurrection number and the reviver companion</summary>
 public partial class MonsterEntity
 {
     private const int LieIfLucky = 3, LieIfNot = 2; // seconds a body that may be revived lies before the draw that decides

@@ -952,7 +952,7 @@ public sealed class QuestScriptTests
     [Fact]
     public void ThePageForWriters_ListsEveryReservedWord()
     {
-        var page = File.ReadAllText(Path.Combine(Repository(), "docs", "docs", "Guides", "writing-quests.md")).ReplaceLineEndings("\n");
+        var page = File.ReadAllText(Path.Combine(Repository(), "docs", "guide", "guides", "writing-quests.md")).ReplaceLineEndings("\n");
         var listed = page.Split("**Words that cannot be a name**: ")[1].Split('\n')[0].Split('`').Where((_, i) => i % 2 == 1);
 
         listed.Should().BeEquivalentTo(ScriptCompiler.Reserved);
@@ -1126,7 +1126,7 @@ public sealed class QuestScriptTests
     }
 
     private static (string Name, string Script)[] Documented() =>
-        [.. File.ReadAllText(Path.Combine(Repository(), "docs", "docs", "Guides", "writing-quests.md")).ReplaceLineEndings("\n").Split("```quest\n").Skip(1).Select(b => b[..b.IndexOf("```", StringComparison.Ordinal)])
+        [.. File.ReadAllText(Path.Combine(Repository(), "docs", "guide", "guides", "writing-quests.md")).ReplaceLineEndings("\n").Split("```quest\n").Skip(1).Select(b => b[..b.IndexOf("```", StringComparison.Ordinal)])
             .Select(s => (System.Text.RegularExpressions.Regex.Match(s, "^quest (\\w+)", System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value + ".quest", s))];
 
     [Fact]
@@ -1146,7 +1146,7 @@ public sealed class QuestScriptTests
     [InlineData("horse-training")]
     public void TheWholeScriptOfAPage_IsRightAndInForm(string page)
     {
-        var script = File.ReadAllText(Path.Combine(Repository(), "docs", "docs", "Guides", $"{page}.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
+        var script = File.ReadAllText(Path.Combine(Repository(), "docs", "guide", "guides", $"{page}.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
 
         Compile(script, page.Replace("horse-", "horse_", StringComparison.Ordinal) + ".quest").Faults.Should().BeEmpty();
         ScriptTools.Format(script).Should().Be(script);

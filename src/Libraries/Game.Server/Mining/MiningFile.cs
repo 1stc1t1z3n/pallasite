@@ -51,7 +51,7 @@ internal sealed class OreKind
 }
 
 /// <summary>
-/// <c>mining.json</c> of the data folder (docs/design/mining.md). Read once at the start and checked there: a mistake stops the start with the line that has it.
+/// <c>mining.json</c> of the data folder (docs/design/items/mining.md). Read once at the start and checked there: a mistake stops the start with the line that has it.
 /// The numbers of the pickaxes are not here: they are the same for every server (<see cref="MiningRules"/>).
 /// </summary>
 internal sealed class MiningFile

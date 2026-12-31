@@ -4,7 +4,7 @@ using Pallasite.Features.Arena;
 
 namespace Game.Tests;
 
-/// <summary>AR-07: the formula, the ranks and what a result does to the table (docs/design/arenas.md, section 5). Numbers are invented</summary>
+/// <summary>AR-07: the formula, the ranks and what a result does to the table (docs/design/combat/arenas.md, section 5). Numbers are invented</summary>
 public class ArenaPointsTests
 {
     // Wednesday 23 December 2026, 21:30 in Lisbon (winter: UTC)

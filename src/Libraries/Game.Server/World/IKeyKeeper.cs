@@ -5,7 +5,7 @@ namespace Pallasite.Game.World;
 
 /// <summary>
 /// Who a key in a bag belongs to: a dungeon's phase, or an access ground of the kingdom war. A key is a cell of the bag in memory and never a
-/// row (docs/design/dungeon-pieces.md, P2); what may be done with it, its keeper says. All on the tick
+/// row (docs/design/dungeons/dungeon-pieces.md, P2); what may be done with it, its keeper says. All on the tick
 /// </summary>
 internal interface IKeyKeeper
 {

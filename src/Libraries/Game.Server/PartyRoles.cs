@@ -3,7 +3,7 @@
 namespace Pallasite.Game;
 
 /// <summary>
-/// The roles of a party (CG-19, docs/design/party-roles.md): the numbers of the party packets, the Leadership each opens at, how many a party
+/// The roles of a party (CG-19, docs/design/social/party-roles.md): the numbers of the party packets, the Leadership each opens at, how many a party
 /// may have, and what each gives. Only the leader's Leadership counts. The power by skill level comes from a small table of the Leadership's own (<see cref="K"/>):
 /// what a role gives is <c>base + factor x k</c>
 /// </summary>
@@ -63,7 +63,7 @@ internal static class PartyRoles
     /// <summary>
     /// The Leadership's own factor k, in ten-thousandths, by the leader's level (0 to 40; more is cut). Straight lines between the points:
     /// the levels 5, 10, 20 (M1), 30 (G1) and 40 (P) are known (the public wiki's attack of the attacker: 15, 20, 35, 50, 72); 0 is taken as 0, and the
-    /// levels in between are on the lines (docs/design/party-roles.md)
+    /// levels in between are on the lines (docs/design/social/party-roles.md)
     /// </summary>
     private static readonly (int Level, int K)[] KPoints = [(0, 0), (5, 834), (10, 1667), (20, 4167), (30, 6667), (40, 10334)];
 

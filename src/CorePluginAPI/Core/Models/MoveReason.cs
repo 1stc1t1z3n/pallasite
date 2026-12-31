@@ -102,25 +102,25 @@ public enum MoveReason : short
     /// <summary>A refine that failed and left the item as it was or one level down: the materials, the scroll and the yang are gone, the item is not. Not a success, and not a destruction of the item</summary>
     UpgradeKept = 36,
 
-    /// <summary>A fish caught (docs/design/fishing.md): the fish is made here, the bait on the rod is used up, in one operation. Counts in the economy (the fish is made here)</summary>
+    /// <summary>A fish caught (docs/design/items/fishing.md): the fish is made here, the bait on the rod is used up, in one operation. Counts in the economy (the fish is made here)</summary>
     Fished = 37,
 
     /// <summary>The yang a member pays to refill the guild's spirit: yang that leaves the game</summary>
     GuildSpirit = 38,
 
-    /// <summary>A stack of raw ore that a dig made on the ground (docs/design/mining.md). Counts in the economy: the ore is made here</summary>
+    /// <summary>A stack of raw ore that a dig made on the ground (docs/design/items/mining.md). Counts in the economy: the ore is made here</summary>
     Mined = 39,
 
-    /// <summary>A smelting (docs/design/mining.md): the ore, the spirit stone and the yang are used up and the refined ore is made, in one operation</summary>
+    /// <summary>A smelting (docs/design/items/mining.md): the ore, the spirit stone and the yang are used up and the refined ore is made, in one operation</summary>
     Smelted = 40,
 
-    /// <summary>From a player to the ground at his death, for his negative rank (docs/design/pvp-modes.md): all the items of a death in one operation</summary>
+    /// <summary>From a player to the ground at his death, for his negative rank (docs/design/combat/pvp-modes.md): all the items of a death in one operation</summary>
     DroppedAtDeath = 41,
 
-    /// <summary>The yang and the rings of an engagement or a divorce (docs/design/marriage.md): the yang leaves the game, the rings are made and used up here</summary>
+    /// <summary>The yang and the rings of an engagement or a divorce (docs/design/social/marriage.md): the yang leaves the game, the rings are made and used up here</summary>
     Marriage = 42,
 
-    /// <summary>A piece of equipment taken apart by the Alchemist (docs/design/alchemist.md): the piece is destroyed and the fragments, if any, are made, in one operation</summary>
+    /// <summary>A piece of equipment taken apart by the Alchemist (docs/design/items/alchemist.md): the piece is destroyed and the fragments, if any, are made, in one operation</summary>
     Dismantled = 43,
 
     /// <summary>The Alchemist made an energy crystal, or failed: the fragments and the yang go</summary>
@@ -129,19 +129,19 @@ public enum MoveReason : short
     /// <summary>Brewing: the herbs, the bottles and the yang go, the drinks come</summary>
     Brewed = 45,
 
-    /// <summary>The gift a guest gets at the end of a wedding (docs/design/marriage.md)</summary>
+    /// <summary>The gift a guest gets at the end of a wedding (docs/design/social/marriage.md)</summary>
     WeddingGift = 46,
 
-    /// <summary>The prize of the quiz event (docs/design/quiz-event.md)</summary>
+    /// <summary>The prize of the quiz event (docs/design/events/quiz-event.md)</summary>
     QuizPrize = 47,
 
-    /// <summary>The price of a plot of guild land (docs/design/guild-land.md): yang that leaves the game</summary>
+    /// <summary>The price of a plot of guild land (docs/design/guilds/guild-land.md): yang that leaves the game</summary>
     GuildLand = 48,
 
-    /// <summary>The yang and materials of a building on a guild's plot (docs/design/guild-land.md): they leave the game</summary>
+    /// <summary>The yang and materials of a building on a guild's plot (docs/design/guilds/guild-land.md): they leave the game</summary>
     GuildBuilding = 49,
 
-    /// <summary>A member's yang put into the guild's money (docs/design/guild-land.md); it stays in the game</summary>
+    /// <summary>A member's yang put into the guild's money (docs/design/guilds/guild-land.md); it stays in the game</summary>
     GuildDeposit = 50,
 
     /// <summary>The owner's withdrawal of the guild's money</summary>

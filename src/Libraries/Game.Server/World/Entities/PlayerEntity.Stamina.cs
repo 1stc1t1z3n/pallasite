@@ -11,7 +11,7 @@ using Pallasite.Game.Extensions;
 namespace Pallasite.Game.World.Entities;
 
 /// <summary>
-/// The stamina of running (docs/design/running-stamina.md). <see cref="PlayerData.Stamina"/> is the value, kept up to date on the tick while it
+/// The stamina of running (docs/design/characters/running-stamina.md). <see cref="PlayerData.Stamina"/> is the value, kept up to date on the tick while it
 /// falls, so every save has it. The client counts by itself between the two command texts: nothing is sent at each step
 /// </summary>
 public partial class PlayerEntity
@@ -77,7 +77,7 @@ public partial class PlayerEntity
         if (_falling) StartFall(); // the client's own count would win otherwise
     }
 
-    /// <summary>The Fruit Cake (docs/design/running-stamina.md): used up only when there is something to fill</summary>
+    /// <summary>The Fruit Cake (docs/design/characters/running-stamina.md): used up only when there is something to fill</summary>
     internal async Task EatFruitCakeAsync(ItemInstance cake)
     {
         if (Dead || !_stamina.Enabled || Player.Stamina >= MaxStamina) return;

@@ -9,7 +9,7 @@ using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.World.Entities;
 
-// What the client shows of a marriage (docs/design/marriage.md, section 5)
+// What the client shows of a marriage (docs/design/social/marriage.md, section 5)
 public partial class PlayerEntity
 {
     private enum Lover : byte

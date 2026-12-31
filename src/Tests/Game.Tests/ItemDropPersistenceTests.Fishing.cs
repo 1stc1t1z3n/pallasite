@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>Fishing (docs/design/fishing.md) with a real queue: the catch and the bait are one unit, and a unit the database refuses leaves the rod as it was</summary>
+/// <summary>Fishing (docs/design/items/fishing.md) with a real queue: the catch and the bait are one unit, and a unit the database refuses leaves the rod as it was</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint ROD_ITEM = 27401, BAIT_ITEM = 27410, FISH_ITEM = 27420;

@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>What a match refuses (docs/design/arenas.md, section 3)</summary>
+    /// <summary>What a match refuses (docs/design/combat/arenas.md, section 3)</summary>
     public static class Match
     {
         public static readonly Text NoRestart = new("match.no-restart",

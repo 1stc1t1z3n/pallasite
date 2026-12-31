@@ -4,7 +4,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.World;
 
-// The places of the characters on the copies (docs/design/instances.md). Tick thread only, as every piece of the world
+// The places of the characters on the copies (docs/design/dungeons/instances.md). Tick thread only, as every piece of the world
 public partial class World
 {
     private static readonly TimeSpan PlaceCheckEvery = TimeSpan.FromSeconds(1);

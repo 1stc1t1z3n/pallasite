@@ -15,7 +15,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A chest opened by dragging its key onto it (docs/design/item-boxes.md)</summary>
+/// <summary>A chest opened by dragging its key onto it (docs/design/items/item-boxes.md)</summary>
 public sealed class ChestKeyTests
 {
     private static readonly TimeSpan Wait = HeadlessClient.DefaultTimeout;

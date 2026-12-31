@@ -7,7 +7,7 @@ using Pallasite.Game.PlayerUtils;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// The smith of a rest floor, while the rest lasts (docs/design/dungeon-pieces.md, P10): who he takes and on what terms. The raise itself is the
+/// The smith of a rest floor, while the rest lasts (docs/design/dungeons/dungeon-pieces.md, P10): who he takes and on what terms. The raise itself is the
 /// ordinary one (<see cref="ItemRefinement"/>); the tries are the run's, by character, so a lost connection gives no second one
 /// </summary>
 internal sealed class DungeonSmith(PhaseSmiths rules, string takes, IEntity npc, Dictionary<uint, int> tries) : ISmithTerms

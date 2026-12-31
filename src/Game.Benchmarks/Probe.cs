@@ -18,7 +18,7 @@ internal sealed class ProbePeriodAttribute(int calls) : Attribute
 }
 
 /// <summary>
-/// The benchmarks of this project, measured to compare two builds (docs/docs/Guides/benchmarks.md): in instructions, where the machine
+/// The benchmarks of this project, measured to compare two builds (docs/guide/guides/benchmarks.md): in instructions, where the machine
 /// counts them, and in the CPU time of the thread, so what other processes do hardly counts. Many short runs in turns, by
 /// <c>.github/bench/measure.py</c>, say more than one long run. For the time and the memory of one build use BenchmarkDotNet.
 /// <code>

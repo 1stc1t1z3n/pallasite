@@ -210,7 +210,7 @@ public sealed class HitBonusTests : IDisposable
         (life - _target.Health).Should().Be(0, "a hit that kills reflects nothing");
     }
 
-    // ---- the order of a plain hit (the table in docs/design/classic-hit-order.md) ----
+    // ---- the order of a plain hit (the table in docs/design/combat/classic-hit-order.md) ----
 
     /// <summary>The average and the skill damage of a weapon may be below zero: the hit is less, not nothing added</summary>
     [Theory]

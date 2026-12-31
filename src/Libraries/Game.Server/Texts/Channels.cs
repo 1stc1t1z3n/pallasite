@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The channels of the realm: <c>/channel</c> (docs/design/channels.md)</summary>
+    /// <summary>The channels of the realm: <c>/channel</c> (docs/design/world/channels.md)</summary>
     public static class Channels
     {
         public static readonly Text Usage = new("channels.usage",

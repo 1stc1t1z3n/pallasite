@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-// the fees of a guild's smith (docs/design/guild-land.md): worked out in more than the 32 bits they are kept in
+// the fees of a guild's smith (docs/design/guilds/guild-land.md): worked out in more than the 32 bits they are kept in
 public class GuildSmithTests
 {
     [Theory]

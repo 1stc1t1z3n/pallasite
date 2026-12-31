@@ -9,7 +9,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>S2-53: who may be challenged, refusing, the wait per target, and what ends a duel (docs/design/pvp-duels.md)</summary>
+/// <summary>S2-53: who may be challenged, refusing, the wait per target, and what ends a duel (docs/design/combat/pvp-duels.md)</summary>
 public sealed class PvpRulesTests(TestServer server) : IClassFixture<TestServer>
 {
     private async Task<(HeadlessClient Red, HeadlessClient Blue, IPlayerEntity RedPlayer, IPlayerEntity BluePlayer)>

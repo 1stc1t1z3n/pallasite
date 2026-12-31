@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>Fishing (docs/design/fishing.md)</summary>
+    /// <summary>Fishing (docs/design/items/fishing.md)</summary>
     public static class Angling
     {
         public static readonly Text Disabled = new("fishing.disabled",

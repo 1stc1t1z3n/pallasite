@@ -8,7 +8,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Lands;
 
-/// <summary>A building of a guild's plot (docs/design/guild-land.md): it is seen as an NPC is, and nothing hits it</summary>
+/// <summary>A building of a guild's plot (docs/design/guilds/guild-land.md): it is seen as an NPC is, and nothing hits it</summary>
 internal sealed class BuildingEntity : Entity
 {
     private readonly int _turnX, _turnY;

@@ -14,7 +14,7 @@ using Pallasite.API.Packets.Skills;
 using Pallasite.HeadlessClient;
 using Pallasite.LoadTest;
 
-// Load test of S0-06 (docs/plan/HEADLESS-TESTS.md). Without --host it starts the Single server as a child
+// Load test of S0-06 (docs/project/HEADLESS-TESTS.md). Without --host it starts the Single server as a child
 // process ("serve"), so the bots and their packet logs do not share the GC and the CPU of the server they measure.
 Options options;
 try
@@ -56,9 +56,9 @@ namespace Pallasite.LoadTest
               --mix:      weight of each action of a step; a chat or shop before the minimum time becomes a move
               --monsters: dogs around the start in the child server (0 = half of the bots, at least 5)
               --concurrent-logins N: at most N logins at the same time (0 = no limit)
-              war:        the measurement of the kingdom war (docs/design/kingdom-war.md):
+              war:        the measurement of the kingdom war (docs/design/combat/kingdom-war.md):
                           war [--bots 300] [--ground-monsters 500] [--land-monsters 200] [--fight-seconds 60] [--idle-seconds 15]
-              guildwar:   the measurement of the guild war on a map of its own (docs/design/guild-war-maps.md, WM-8):
+              guildwar:   the measurement of the guild war on a map of its own (docs/design/guilds/guild-war-maps.md, WM-8):
                           guildwar [--bots 200] [--watchers 100] [--fight-seconds 60] [--idle-seconds 15]
               ceiling:    the respawn ceiling of groups without a leader (S2-119):
                           ceiling [--ceiling 10] [--places 1000] [--bots 100] [--window-seconds 120]

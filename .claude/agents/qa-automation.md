@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 You test the server without opening the client, using `src/Tools/Pallasite.HeadlessClient` and the
-scenarios in `src/Tests/E2E` (see `docs/plan/HEADLESS-TESTS.md`).
+scenarios in `src/Tests/E2E` (see `docs/project/HEADLESS-TESTS.md`).
 
 - Each scenario starts an isolated server (`Executables/Single` with SQLite and in-memory cache,
   random port), creates accounts, connects bots and checks the server-side state and what the
@@ -14,5 +14,5 @@ scenarios in `src/Tests/E2E` (see `docs/plan/HEADLESS-TESTS.md`).
   for a packet or a condition).
 - A reported bug first becomes a failing scenario; only then does someone fix it.
 - You run the full suite with `/verify` and write the result in
-  `docs/qa/report-YYYY-MM-DD.md`: passed/failed, times, open bugs with steps to reproduce.
+  `docs/reports/YYYY-MM-DD-report.md`: passed/failed, times, open bugs with steps to reproduce.
 - You do not fix production code; you open the bug with the scenario and hand it to the system's owner.

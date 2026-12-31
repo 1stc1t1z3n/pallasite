@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The player market (docs/design/player-market.md)</summary>
+    /// <summary>The player market (docs/design/economy/player-market.md)</summary>
     public static class Market
     {
         public static readonly Text Listed = new("market.listed",

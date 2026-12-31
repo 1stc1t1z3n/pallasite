@@ -7,7 +7,7 @@ if (currentDirectory.Contains(Path.DirectorySeparatorChar + "bin" + Path.Directo
     currentDirectory = Path.GetFullPath(Path.Combine(currentDirectory, "..", "..", ".."));
 }
 
-var targetDir = Path.Combine(currentDirectory, "..", "..", "..", "docs", "docs");
+var targetDir = Path.Combine(currentDirectory, "..", "..", "..", "docs", "guide");
 
 await Task.WhenAll(
     PacketDocsGenerator.GenerateAsync(targetDir),

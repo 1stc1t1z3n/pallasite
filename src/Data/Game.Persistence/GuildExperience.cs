@@ -12,7 +12,7 @@ namespace Pallasite.Game.Persistence;
 public sealed record GuildDonation(uint GuildId, uint Amount, uint SpentBefore,
     Func<byte, uint, uint, (byte Level, uint Experience, uint Used)> Absorb);
 
-/// <summary>The guild's level and experience (docs/design/guilds.md). The callers hold the lock of the guild's row in a transaction</summary>
+/// <summary>The guild's level and experience (docs/design/guilds/guilds.md). The callers hold the lock of the guild's row in a transaction</summary>
 public static class GuildExperience
 {
     /// <summary>

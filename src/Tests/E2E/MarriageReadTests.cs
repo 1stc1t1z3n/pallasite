@@ -16,7 +16,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A player's pair is read after he has entered: until then nothing takes him for unmarried (docs/design/marriage.md)</summary>
+/// <summary>A player's pair is read after he has entered: until then nothing takes him for unmarried (docs/design/social/marriage.md)</summary>
 public sealed class MarriageReadTests
 {
     private const uint OldLady = 101, Guardian = 102, Wedding = TestServer.UselessItem, Ring = TestServer.StrengthFood;

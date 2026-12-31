@@ -1,6 +1,6 @@
 namespace Pallasite.Game.Fishing;
 
-/// <summary>Fishing (docs/design/fishing.md): <c>Game:Fishing</c>. The fish, the rods and the baits are in the operator's file <c>fishing.json</c>; with no file nothing can be caught</summary>
+/// <summary>Fishing (docs/design/items/fishing.md): <c>Game:Fishing</c>. The fish, the rods and the baits are in the operator's file <c>fishing.json</c>; with no file nothing can be caught</summary>
 public class FishingOptions
 {
     /// <summary>False: the cast is read and answered with a line, nothing else</summary>

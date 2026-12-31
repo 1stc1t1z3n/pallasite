@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The bonuses a new item comes with (docs/design/item-bonuses.md)</summary>
+/// <summary>The bonuses a new item comes with (docs/design/items/item-bonuses.md)</summary>
 public class CreationBonusTests
 {
     private const int Draws = 200_000;

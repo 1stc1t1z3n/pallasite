@@ -6,7 +6,7 @@ using Pallasite.Game.World.AI;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The helpers a monster calls while it fights, by its summon number (docs/design/monster-helpers.md)</summary>
+/// <summary>The helpers a monster calls while it fights, by its summon number (docs/design/monsters/monster-helpers.md)</summary>
 public partial class MonsterEntity
 {
     private const int CallChance = 25, KindInGroup = 3, PayingCalls = 3, CallRange = 212; // 212 each way: within 3 m

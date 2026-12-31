@@ -8,7 +8,7 @@ namespace Pallasite.Networking;
 /// What is left here is not for the game server: the login of the auth server, the guild mark connection, the
 /// handshake of the original protocol, the foreign logins and the answers of the client's anti-cheat (S2-21: read,
 /// counted and dropped, never a proof of anything). Every game packet of the client is defined (S2-18,
-/// docs/design/client-packets.md); a header that is in neither place closes the connection, as does an unknown
+/// docs/design/client/client-packets.md); a header that is in neither place closes the connection, as does an unknown
 /// sub header of a defined header.
 /// </summary>
 public static class OriginalClientPackets

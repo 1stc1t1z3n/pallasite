@@ -18,7 +18,7 @@ namespace Pallasite.Game.Dungeons;
 
 /// <summary>
 /// The dungeons of the data folder (<c>dungeons/*.json</c>) and the way into them: the leader talks to the guard, every member is checked in one
-/// step of the tick, a copy is made, each one gets a place and a warp to the entry (docs/design/instances.md). With no file nothing of this exists
+/// step of the tick, a copy is made, each one gets a place and a warp to the entry (docs/design/dungeons/instances.md). With no file nothing of this exists
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
@@ -1310,7 +1310,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         _refusedUntil[leader.Player.Id] = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.RefusalWaitSeconds));
 
 
-    // The prize (docs/design/instances.md section 4). The win notes who took part and has a place; each of them is counted once, as soon as
+    // The prize (docs/design/dungeons/instances.md section 4). The win notes who took part and has a place; each of them is counted once, as soon as
     // he is online and can receive, until PrizeWaitOf after the win. Counting is one write unit (the experience, the day, the count,
     // the draw and the state "due"); giving is another (the items, the yang and the state "free"), and it is tried again at the guard
     // as long as it does not fit. A stop between the two leaves "due" saved, and nothing is counted twice because the count is in the first.

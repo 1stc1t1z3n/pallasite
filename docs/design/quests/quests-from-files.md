@@ -1,7 +1,7 @@
 # Quests from files
 
-Owner: `persistence-engineer`. Status: **replaced**. The server reads no quest in JSON: a quest is a script ([ADR-011](../../plan/ADR-011-quest-language.md), [quest-language.md](quest-language.md)), and
-[writing-quests.md](../../docs/Guides/writing-quests.md) says how to write an old file as one. What still holds for the scripts: section 4 (what a file may give, and what those limits do not look at), the kinds of faults that stop the start or leave a shipped quest
+Owner: `persistence-engineer`. Status: **replaced**. The server reads no quest in JSON: a quest is a script ([ADR-011](../../decisions/ADR-011-quest-language.md), [quest-language.md](quest-language.md)), and
+[writing-quests.md](../../guide/guides/writing-quests.md) says how to write an old file as one. What still holds for the scripts: section 4 (what a file may give, and what those limits do not look at), the kinds of faults that stop the start or leave a shipped quest
 out (section 3, points 2 and 3), the rich texts and the packet of the window (section 5c). The rest is the record of what was built first.
 
 Today every quest is a C# class. This page proposes the file that replaces the class for the quests that need nothing special, so that a quest is
@@ -182,7 +182,7 @@ version must load: each quest that moves has a test that loads every state its c
 **One rule: the state and the flags of a step change together, in one write unit.** Moving to a step sets the flags the step starts with (its counter at 0, the chosen monster, a mark) in the same call that moves the name (`QuestState.TryTransition(from, to, flags)`): one change is raised, so a reader, a save or a kill that comes in between sees the old step or the new one with its flags, never the new name without its flags. The engine does it for every `start`, step change and reward (`alongside` is the same unit); a limit that would be passed changes nothing. Found by a test that read the state between the two writes of a class that did them one after the other.
 
 The file has `"format": 1`. A server reads its own format and older ones; a file of a newer format is an `error`. The command that rewrites the files of an older format comes with the second format, not before. The decision is
-recorded in [ADR-010](../../plan/ADR-010-quests-from-files.md).
+recorded in [ADR-010](../../decisions/ADR-010-quests-from-files.md).
 
 ## 5c. Rich texts
 

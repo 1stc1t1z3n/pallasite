@@ -11,7 +11,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>CG-19: the guards of the leader's call of a member, and the choice of the place (docs/design/party-roles.md)</summary>
+/// <summary>CG-19: the guards of the leader's call of a member, and the choice of the place (docs/design/social/party-roles.md)</summary>
 public class PartyCallTests
 {
     private sealed class Walls

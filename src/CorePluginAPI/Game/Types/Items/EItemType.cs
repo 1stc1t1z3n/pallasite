@@ -19,7 +19,7 @@ public enum EItemType
     /// <summary>The Book of Forgetfulness: its first socket names the skill it takes one point from</summary>
     SKILLFORGET = 22,
     PICK = 24,
-    /// <summary>What carries its effect in its three fields: the energy crystal (docs/design/alchemist.md)</summary>
+    /// <summary>What carries its effect in its three fields: the energy crystal (docs/design/items/alchemist.md)</summary>
     BLEND = 27,
     COSTUME = 28,
     BELT = 34,
