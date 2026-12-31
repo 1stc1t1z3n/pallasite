@@ -109,7 +109,7 @@ A list that is in two of your files is joined entry by entry: the first entry of
 the earlier, and what the earlier one has beyond that stays.
 
 ```json
-{ "Hosting": { "IpAddress": "0.0.0.0" } }
+{ "Hosting": { "IpAddress": "0.0.0.0", "AdvertisedIpAddress": "192.168.1.10" } }
 ```
 
 ### Startup
@@ -126,7 +126,8 @@ Start listening for connections on 127.0.0.1:13001 (game)
 ```
 
 you can connect to the game & auth server from the same machine. To accept players from other machines, set
-[`Hosting:IpAddress`](../Configuration/common.md#hosting) (for example `0.0.0.0`). The migrations create a default account in every environment:
+[`Hosting:IpAddress`](../Configuration/common.md#hosting) (for example `0.0.0.0`) and `Hosting:AdvertisedIpAddress` to the address
+they reach it at. The migrations create a default account in every environment:
 
 ```txt
 username: admin

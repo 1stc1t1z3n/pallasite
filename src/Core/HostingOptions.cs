@@ -14,6 +14,14 @@ public class HostingOptions
     /// <summary>The address the server listens on: <see cref="IpAddress"/>, this machine only when it says nothing that can be read</summary>
     public IPAddress ListenAddress => IPAddress.TryParse(IpAddress, out var address) ? address : IPAddress.Loopback;
 
+    /// <summary>Unset, or an address: a host name would be ignored, and the clients told the address the server listens on</summary>
+    // written whole: TryParse also takes "1" (0.0.0.1) or "127.1", and reads a leading zero as octal
+    public static bool IsAddress(string? value) => string.IsNullOrEmpty(value) || IPAddress.TryParse(value, out var address) &&
+        (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 || address.ToString() == value);
+
+    public const string IpAddressError = "Hosting:IpAddress is an IP address, not a host name";
+    public const string AdvertisedIpAddressError = "Hosting:AdvertisedIpAddress is an IP address, not a host name";
+
     /// <summary>A connection that sends no packet for this long closes (SEC-06): a packet that never arrives whole,
     /// or no Pong to the Ping the game server sends every 5 s. 60 s like the original (a ping every 60 s): a slow
     /// machine on the loading screen blocks the client's loop</summary>

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Pallasite.API.Extensions;
 
 namespace Pallasite;
 
@@ -19,13 +20,14 @@ public class ServerStartException(string message, Exception? cause = null) : Exc
     }
 
     /// <summary>
-    /// Asked before the database is touched: each of these servers can have its port. The port is bound and given back at once, without listening,
+    /// Asked before the database is touched: every settings class can be read, and each of these servers can have its port. The port is bound and given back at once, without listening,
     /// so no client gets in; it is taken for good when the server is ready, and a port taken in between is the same error
     /// </summary>
     public static void EnsurePortsFree(IServiceProvider services, params string[] modes)
     {
         ArgumentNullException.ThrowIfNull(modes);
         using var scope = services.CreateScope();
+        OptionsExtensions.ReadBoundSettings(scope.ServiceProvider);
         var options = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<HostingOptions>>();
         foreach (var mode in modes)
         {

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -37,19 +36,14 @@ public sealed class LastValidOptionsCache<TOptions>(ILogger<LastValidOptionsCach
     }
 }
 
-public static partial class LastValidOptionsExtensions
+public static class LastValidOptionsExtensions
 {
     /// <summary>What was wrong, never the value that was refused: it may be anything somebody typed</summary>
     internal static string Reason(Exception e) => e switch
     {
-        OptionsValidationException refused => string.Join("; ", refused.Failures),
-        _ when UnreadKey().Match(e.Message) is { Success: true } unread => $"the value at {unread.Groups[1].Value} cannot be read",
+        OptionsValidationException refused => string.Join("; ", refused.Failures), // a value that cannot be read, too (BindOptions)
         _ => e.GetType().Name,
     };
-
-    // the end of the binder's message: "... at 'Section:Key' to type 'System.Int32'."
-    [GeneratedRegex(@" at '([^']*)' to type '[^']*'\.?$")]
-    private static partial Regex UnreadKey();
 
     /// <summary>The monitor of <typeparamref name="TOptions"/> keeps the last values that could be read (<see cref="LastValidOptionsCache{TOptions}"/>)</summary>
     public static IServiceCollection KeepLastValidOptions<TOptions>(this IServiceCollection services) where TOptions : class =>

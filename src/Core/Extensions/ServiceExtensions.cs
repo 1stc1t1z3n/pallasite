@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Timekeeping;
+using Pallasite.API.Extensions;
 using Pallasite.API.PluginTypes;
 using Pallasite.Networking;
 using Serilog;
@@ -33,6 +34,7 @@ public static class ServiceExtensions
     {
         services.AddKeyedSingleton<IPacketLocationProvider, T>(mode);
         services.AddKeyedSingleton<IPacketReader, PacketReader>(mode);
+        services.AddOptions<PacketBufferSettings>().BindOptions(""); // the reader reads it at the first connection: refused at the start
         services.AddKeyedSingleton<IPacketManager>(mode, (provider, key) =>
         {
             var packetLocationProvider = provider.GetRequiredKeyedService<IPacketLocationProvider>(key);
@@ -63,6 +65,11 @@ public static class ServiceExtensions
                 direction == EDirection.INCOMING ? OriginalClientPackets.Sizes : null);
         });
         return services;
+    }
+
+    private sealed class PacketBufferSettings
+    {
+        public int? BufferSize { get; set; }
     }
 
     /// <summary>
@@ -113,7 +120,8 @@ public static class ServiceExtensions
         config.WriteTo.Console(outputTemplate: MESSAGE_TEMPLATE);
 
         // sink to files
-        var files = configuration.GetSection(LogFileOptions.Section).Get<LogFileOptions>() ?? new();
+        var files = new LogFileOptions();
+        configuration.GetSection(LogFileOptions.Section).BindOptions(files);
         if (files.KeepDays > 0) LogFiles.AddTo(config, Path.GetFullPath(files.Folder), files, MESSAGE_TEMPLATE);
 
         config.ReadFrom.Configuration(configuration);
