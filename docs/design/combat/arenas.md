@@ -380,7 +380,8 @@ seasons, prizes (they need the operation "spend and give" of the study), several
 
 **With the real client:** the duel packet between players of one kingdom without `/pvp`; that the names of the opponents show as enemies; that `CloseRestartWindow` closes the window of the dead between rounds.
 
-Seen with a real client on 31 December 2026: a one against one match, to its end. Not tried yet: two against two. The points above stay
-open until each is noted as seen.
+Seen with a real client on 31 December 2026: a match one against one and one two against two, each to its end; the ranking in both sizes; a
+player who disconnects inside a two against two; a call that nobody answers. Not tried yet: a disconnect in one against one, the ranking from
+level 75. The points above stay open until each is noted as seen.
 
 **By the `art-director`:** which map of the client serves: small, flat, outside a safe zone, with two sides.
