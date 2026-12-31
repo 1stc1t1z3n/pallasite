@@ -69,7 +69,7 @@ A stack that is held (a write in flight, a trade, the sash window, expired) is n
 ## Tests
 
 `ItemDropPersistenceTests.Stacks.cs` (tables of cases, the log, refusals by the database, a property test of random moves
-whose total per item never changes, whose database equals the memory and whose log rebuilds the sums by item id) and `E2E/StackTests.cs` (a bot that picks up,
+whose total per item never changes, whose database equals the memory and whose log rebuilds the sums by item id) and `E2E/Items/StackTests.cs` (a bot that picks up,
 splits and joins).
 
 ## For the other branches that touch the bag

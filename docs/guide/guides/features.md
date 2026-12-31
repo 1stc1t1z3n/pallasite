@@ -43,7 +43,7 @@ and `src/Features/DailyEvent` is a complete example.
 
 4. List it in `Executables/Game/Program.cs` and `Executables/Single/SingleHost.cs`: `Services.AddFeature<RainFeature>()`.
 5. Turn it on: `"Features": { "rain": { "Enabled": true, "Percent": 50 } }`.
-6. Test it: unit tests for its rules and an E2E with bots (`Tests/E2E/FeatureTests.cs`).
+6. Test it: unit tests for its rules and an E2E with bots (`Tests/E2E/Features/FeatureTests.cs`).
 
 ## Events
 

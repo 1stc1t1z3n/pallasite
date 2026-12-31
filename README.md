@@ -84,7 +84,7 @@ least it needs `item_proto`, `mob_proto` and `atlasinfo.txt` in `src/Executables
 Other commands, also from `src/`:
 
 ```bash
-dotnet run AppHost/apphost.cs               # Aspire: MySQL, Valkey, auth and game (needs Docker)
+dotnet run Executables/AppHost/apphost.cs               # Aspire: MySQL, Valkey, auth and game (needs Docker)
 dotnet test --solution Pallasite.slnx       # all tests (some need Docker)
 dotnet test --project Tests/E2E             # only the scenarios with bots (no Docker)
 ```
@@ -96,12 +96,12 @@ dotnet test --project Tests/E2E             # only the scenarios with bots (no D
 | `src/Executables` | `Auth`, `Game`, `Single` (both in one process) and `DocsGenerator` (packet and command pages) |
 | `src/Libraries` | `Game.Server`, `Auth.Server`, `Game.Commands`, `Management` (the management API), `Pallasite.Protocol` (packets, cipher, manifest) and its source generator |
 | `src/Features` | Optional features, each in its own project and off by default ([how to write one](docs/guide/guides/features.md)) |
-| `src/Core`, `src/CorePluginAPI` | Networking and hosting; the public interfaces of the game |
+| `src/Libraries/Core`, `src/Libraries/CorePluginAPI` | Networking and hosting; the public interfaces of the game |
 | `src/Data` | Database access, migrations and caching |
 | `src/Tools` | Headless client, load test and the manifest tool |
 | `src/Tests` | Unit, database and end-to-end tests |
-| `src/Game.Benchmarks` | Benchmarks |
-| `src/AppHost`, `src/ServiceDefaults` | Aspire host and shared telemetry setup |
+| `src/Tests/Game.Benchmarks` | Benchmarks |
+| `src/Executables/AppHost`, `src/Libraries/ServiceDefaults` | Aspire host and shared telemetry setup |
 | `content` | Quest files and examples |
 | `docs` | Documentation; the site is built from `docs/guide` by `docs/site` |
 | `tools` | Balance models (`analysis`) and the editor support for quests (`vscode-quests`) |

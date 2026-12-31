@@ -2,7 +2,7 @@
 
 Status: implemented. Code: `PartyRoles`, `PartyManager.SetRole`, `PlayerEntity.PartyRole.cs`, `PlayerEntity.PartyCall.cs`,
 `PartySetStateHandler`, `PartyUseSkillHandler`, `PartyLeaveHandler`. Tests: `PartyRolesTests`, `PartyRoleBonusTests`,
-`E2E/PartyRolesTests`, `E2E/PartyCallTests`.
+`E2E/Party/PartyRolesTests`, `E2E/Party/PartyCallTests`.
 
 ## Roles
 

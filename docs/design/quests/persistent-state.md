@@ -102,12 +102,12 @@ a count for the story, not money). Rollback: the migration's `Down` drops only t
 
 ## Tests
 
-- `Tests/Game.Tests/QuestStateTests.cs`: limits, names, zero removes, `TryTransition`, loading, ids and aliases,
+- `Tests/Game.Tests/Quest/QuestStateTests.cs`: limits, names, zero removes, `TryTransition`, loading, ids and aliases,
   removed quest, quest without an id.
-- `Tests/Game.Tests/QuestStatePersistenceTests.cs` (SQLite, MySQL and PostgreSQL; the last two need Docker and run in
+- `Tests/Game.Tests/Quest/QuestStatePersistenceTests.cs` (SQLite, MySQL and PostgreSQL; the last two need Docker and run in
   CI): round trip, replace, delete, aliases, unit with item and yang refused or not, dead letter, deleted
   character, and the property test (memory equal to the database after random operations, also in units).
-- `Tests/Game.Tests/ServerFlagsTests.cs` and `MigrateTests.GameFlags_*`: 100 additions give 100, survive a restart, set and add, the migration up and down on each provider.
-- `Tests/Game.Tests/ItemDropPersistenceTests.QuestReward.cs`: `CompleteAsync` on the real player (no space, too much yang,
+- `Tests/Game.Tests/Events/ServerFlagsTests.cs` and `MigrateTests.GameFlags_*`: 100 additions give 100, survive a restart, set and add, the migration up and down on each provider.
+- `Tests/Game.Tests/Persistence/ItemDropPersistenceTests.QuestReward.cs`: `CompleteAsync` on the real player (no space, too much yang,
   wrong state, two answers, database refuses, relogin).
-- `Tests/E2E/QuestStateTests.cs`: the bot does 3 of 5, leaves, comes back with the right counter, finishes, gets the reward once.
+- `Tests/E2E/Quest/QuestStateTests.cs`: the bot does 3 of 5, leaves, comes back with the right counter, finishes, gets the reward once.

@@ -75,5 +75,5 @@ Monster `E = 1000`, level 50, rates at x1, equal parts unless it says otherwise.
 
 `PartyExperienceTests` (the default and the configured bonus, equal and by-level splits, alone equals solo, the table above,
 a seeded property that the total never exceeds the pool and every share equals the exact sum computed another way) and
-`E2E/PartyExperienceTests` (two bots in a party share a kill 8 and 8; a member far away gets nothing and the killer keeps
+`E2E/Party/PartyExperienceTests` (two bots in a party share a kill 8 and 8; a member far away gets nothing and the killer keeps
 the whole kill).

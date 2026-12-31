@@ -15,7 +15,7 @@ Reference for rule 5 of `CLAUDE.md`: the benchmarks must not regress by more tha
 To run, from `src/`:
 
 ```bash
-dotnet run --project Game.Benchmarks -c Release -- --job short --filter "*"
+dotnet run --project Tests/Game.Benchmarks -c Release -- --job short --filter "*"
 ```
 
 `ShortRun` gives wide error margins (see the `Error` column). To compare two builds against the 5 % rule use the benchmark on demand ([guide](../guide/guides/benchmarks.md)): on a machine in use a run before and one after say little.
@@ -202,7 +202,7 @@ a phase, each with **up to 60 monsters** alive (1,800 in all) and a wave of 20 e
   - one `CharacterMoveOut` (40 B) per move, shared by all players in view. The connection queues the object and serializes it later, so it cannot be reused without changing the network layer;
   - the quad tree subdividing where the mobs walk. It never merges nodes, so it grows with the area visited.
 
-  `BenchmarkDotNet` rounds this to 1 B. `Game.Tests/TickAllocationTests` guards this value in CI, with a ceiling of 0,8 B per tick.
+  `BenchmarkDotNet` rounds this to 1 B. `Game.Tests/Simulation/TickAllocationTests` guards this value in CI, with a ceiling of 0,8 B per tick.
 - **Fix in S1-82:** the broadcast of mob movement (`MonsterEntity.Goto`) walked `NearbyEntities` through the interface and allocated an enumerator (~40 B) per move. It now walks the list directly.
 - `Player_Move` (one player walking among others, with the move packet and the tick after it) only allocates its own `CharacterMoveOut` (40 B, shared by all players in view).
 - `Deserialize_CharacterMoveFromStreamAsync` allocates 32 B per call: the `async` state machine.

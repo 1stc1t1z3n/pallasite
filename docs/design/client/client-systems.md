@@ -61,7 +61,7 @@ nothing is the worst of both worlds.
 
 ## 0. Base: sockets, bonuses and equipment bonus engine
 
-**What is missing.** `ItemInstance` (`CorePluginAPI/Core/Models/ItemInstance.cs`) only has id, owner,
+**What is missing.** `ItemInstance` (`Libraries/CorePluginAPI/Core/Models/ItemInstance.cs`) only has id, owner,
 vnum, window, position and amount. `SetItem` (GC 0x15) already has room for 3 sockets and 7 bonuses,
 but they go as zero. `PlayerEntity.GetPoint` resolves combat points through the dictionary
 `_pointToApply`, which only adds affects (`GetAffectBonus`); from equipment only the movement

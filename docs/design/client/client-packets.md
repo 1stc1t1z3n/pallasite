@@ -186,7 +186,7 @@ Each class names the matching original packet (TPacketCG... or TPacketGC..., wit
 
 ## What the client shows only when the server says it
 
-Small answers of the server, each in a packet the original client knows. A test checks the bytes of each (`OriginalPacketSizeTests`), and `E2E/SmallAnswersTests` the
+Small answers of the server, each in a packet the original client knows. A test checks the bytes of each (`OriginalPacketSizeTests`), and `E2E/Content/SmallAnswersTests` the
 moment and who gets it.
 
 | What | Packet | Fields | To |

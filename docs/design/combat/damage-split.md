@@ -1,6 +1,6 @@
 # Experience and drops split by the damage done (BAL-05, second half)
 
-Status: implemented in `DamageTable` / `DamageSplit` (`src/Libraries/Game.Server/DamageSplit.cs`) and `MonsterEntity`.
+Status: implemented in `DamageTable` / `DamageSplit` (`src/Libraries/Game.Server/Party/DamageSplit.cs`) and `MonsterEntity`.
 The party half is in `party-experience.md`; the two compose.
 
 ## The rule

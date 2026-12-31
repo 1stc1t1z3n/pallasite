@@ -64,7 +64,7 @@ Read in the code, not executed. Each point needs a test that fails before the fi
 | **Doors.** The `DOOR` type has no behavior and the map attributes do not change | `EEntityType.cs`; `World/Map.cs`, `IsAttr` |
 | **Skill damage.** `Damage` only accepts normal hits | `World/Entities/Entity.cs`, `Damage` (`NotImplementedException`); S2-11 |
 | **Healing potions.** The handler has no branch for them | `ItemUseHandler.cs` |
-| **Monster skills, regeneration, poison and berserk.** The fields are read and never used | `src/CorePluginAPI/Core/Models/MonsterData.cs`: `Skills`, `RegenPercentage`, `Enchantments`, `BerserkPoint`, `SummonId` |
+| **Monster skills, regeneration, poison and berserk.** The fields are read and never used | `src/Libraries/CorePluginAPI/Core/Models/MonsterData.cs`: `Skills`, `RegenPercentage`, `Enchantments`, `BerserkPoint`, `SummonId` |
 | **Monster attack speed.** Fixed at 2 s | `World/AI/SimpleBehaviour.cs` (`todo use attack speed`) |
 | **Reward per group.** XP and ownership of the drops go to whoever lands the last hit | `Entity.cs`, `Damage`; `MonsterEntity.CalculateDrops`; BAL-05 |
 | **Quest state.** `main` creates an empty state on each entry | `QuestManager.InitializePlayer`; QM-03 in progress on a branch |

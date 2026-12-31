@@ -6,7 +6,7 @@ model: sonnet
 
 - CI: on every PR, a build with `-warnaserror`, unit tests, headless E2E scenarios and short
   benchmarks. Docker images are published on version tags or by hand.
-- Environments: `Single` for development and tests; Aspire (`src/AppHost`) to run the full
+- Environments: `Single` for development and tests; Aspire (`src/Executables/AppHost`) to run the full
   stack locally; docker compose for production (MySQL/MariaDB + Valkey + auth + game per channel).
 - Observability: structured logs, metrics (tick, connections, players per map, errors per
   packet type), dashboards and alerts (tick p99 > 40 ms, persistence errors, slow DB).

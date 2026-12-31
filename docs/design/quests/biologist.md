@@ -29,4 +29,4 @@ The player always sees what is asked, how many were accepted and when they can c
 - Texts are our own, PT-PT and EN, numbers in digits, no command named.
 
 ## Tests
-`E2E/BiologistTests` (a full step, a spoiled piece, the elixir, two at once, a relog in the wait, the bonus after relog and an equipment change, a choice, the drops, the panel, every state saved before the script), `ItemDropPersistenceTests.Biologist` (refused units), `QuestFilesStartTests` (the old file at the start), `QuestScriptTests` (the words, and the page itself).
+`E2E/Quest/BiologistTests` (a full step, a spoiled piece, the elixir, two at once, a relog in the wait, the bonus after relog and an equipment change, a choice, the drops, the panel, every state saved before the script), `ItemDropPersistenceTests.Biologist` (refused units), `QuestFilesStartTests` (the old file at the start), `QuestScriptTests` (the words, and the page itself).

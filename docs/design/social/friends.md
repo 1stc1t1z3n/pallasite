@@ -1,8 +1,8 @@
 # Friends on the wire (S2-61)
 
 The messenger (friends list), as the client speaks it and as the server does it (S2-61, built). The packets have byte
-tests (`ClientPacketTests`); the rules are in `FriendsManager`, the scenarios in `Game.Tests/FriendsTests.cs` and
-`E2E/FriendsTests.cs`.
+tests (`ClientPacketTests`); the rules are in `FriendsManager`, the scenarios in `Game.Tests/Friends/FriendsTests.cs` and
+`E2E/Friends/FriendsTests.cs`.
 
 ## Packets
 
