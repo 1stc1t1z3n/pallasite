@@ -78,7 +78,7 @@ public partial class KingdomWarTests
             monster.Damage(Of(server, Blue), EDamageType.NORMAL, 100).Should().Be(-1);
             Of(server, Blue).CanHurt(monster).Should().BeFalse();
         });
-        await SaidAsync(red, Pt(Texts.KingdomWar.RoundLost, "Jinno"), ct);
+        await SaidAsync(red, Pt(Texts.KingdomWar.RoundLost, "Azul"), ct);
         await server.FollowWarpAsync("guerreiro3", blue, Blue, ct);
         await server.WaitOnTheTickAsync(() => Of(server, Blue).Map!.Name == TestServer.MapName, "moved away", ct);
     }
@@ -197,7 +197,7 @@ public partial class KingdomWarTests
             clock.Advance(TimeSpan.FromSeconds(1));
             Kill(server, Yellow, Blue);
         });
-        await SaidAsync(yellow, Pt(Texts.KingdomWar.Score, "Shinsoo 0, Chunjo 1, Jinno 1"), ct);
+        await SaidAsync(yellow, Pt(Texts.KingdomWar.Score, "Vermelho 0, Amarelo 1, Azul 1"), ct);
         clock.Advance(TimeSpan.FromMinutes(21));
         await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 2, "round two", ct);
         await server.OnTheTickAsync(() => War(server).Current!.Grounds[EEmpire.SHINSOO].Out.Should().BeTrue("no point at all"));
@@ -224,7 +224,7 @@ public partial class KingdomWarTests
         });
 
         await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 2, "round two", ct);
-        await SaidAsync(red, Pt(Texts.KingdomWar.Emptied, "Jinno"), ct);
+        await SaidAsync(red, Pt(Texts.KingdomWar.Emptied, "Azul"), ct);
     }
 
     [Fact]

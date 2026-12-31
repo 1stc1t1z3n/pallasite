@@ -156,7 +156,7 @@ internal sealed partial class KingdomWarService
     private void LogTotals(Run run)
     {
         if (run.Round is RoundOne or RoundTwo && logger.IsEnabled(LogLevel.Information))
-            logger.LogInformation("Kingdom war {War}: round {Round} ends: {Score}", run.Id, run.Round, ScoreLine(run));
+            logger.LogInformation("Kingdom war {War}: round {Round} ends: {Score}", run.Id, run.Round, ScoreLine(run, Language.En));
     }
 
     private void StartRound(Run run, int round)
@@ -214,20 +214,20 @@ internal sealed partial class KingdomWarService
     {
         run.ScoreChanged = false;
         run.ScoreToldAt = Time.GetTimestamp();
-        var line = ScoreLine(run);
+        var (pt, en) = (ScoreLine(run, Language.Pt), ScoreLine(run, Language.En));
         foreach (var fighter in run.Fighters.Values)
         {
             if (world.GetPlayerByPid(fighter.Character) is not PlayerEntity player || player.Map is not World.Map map || !run.Maps.Contains(map)) continue;
-            player.Connection.Send(new ChatOutcoming { MessageType = ChatMessageType.NOTICE, Message = Texts.KingdomWar.Score.Format(player.Language, line) });
+            player.Connection.Send(new ChatOutcoming { MessageType = ChatMessageType.NOTICE, Message = Texts.KingdomWar.Score.Format(player.Language, player.Language == Language.En ? en : pt) });
         }
     }
 
-    private static string ScoreLine(Run run)
+    private static string ScoreLine(Run run, Language language)
     {
         var parts = new List<string>(3);
         foreach (var (kingdom, ground) in run.Grounds)
         {
-            if (!ground.Out) parts.Add($"{Name(kingdom)} {run.Scores.GetValueOrDefault(kingdom).Points}");
+            if (!ground.Out) parts.Add($"{Name(kingdom)(language)} {run.Scores.GetValueOrDefault(kingdom).Points}");
         }
 
         return string.Join(", ", parts);

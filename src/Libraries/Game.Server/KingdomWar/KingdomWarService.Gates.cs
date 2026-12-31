@@ -1,3 +1,4 @@
+using Pallasite.API;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
@@ -52,8 +53,9 @@ internal sealed partial class KingdomWarService
         if (Current is not { } run || !ground.Shut) return;
         ground.OpenedAt = Time.GetTimestamp();
         if (ground.Seal is { } seal) services.GetRequiredService<IWorld>().DespawnEntity(seal);
-        var shut = string.Join(", ", run.Grounds.Values.Where(g => g.Shut).Select(g => Name(g.Kingdom)));
-        if (shut.Length == 0) Tell(Texts.KingdomWar.LastGate, Name(ground.Kingdom));
+        var left = run.Grounds.Values.Where(g => g.Shut).Select(g => Name(g.Kingdom)).ToArray();
+        Func<Language, string> shut = language => string.Join(", ", left.Select(name => name(language)));
+        if (left.Length == 0) Tell(Texts.KingdomWar.LastGate, Name(ground.Kingdom));
         else Tell(Texts.KingdomWar.Gate, Name(ground.Kingdom), shut);
         logger.LogInformation("Kingdom war {War}: the gate of {Kingdom} opened", run.Id, ground.Kingdom);
     }
@@ -143,10 +145,5 @@ internal sealed partial class KingdomWarService
         _ => file.HolyLand!.Start!.Jinno!,
     };
 
-    private static string Name(EEmpire kingdom) => kingdom switch
-    {
-        EEmpire.SHINSOO => "Shinsoo",
-        EEmpire.CHUNJO => "Chunjo",
-        _ => "Jinno",
-    };
+    private static Func<Language, string> Name(EEmpire kingdom) => Texts.KingdomColour(kingdom).Format;
 }

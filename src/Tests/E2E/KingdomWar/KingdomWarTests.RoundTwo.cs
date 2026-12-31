@@ -63,11 +63,11 @@ public partial class KingdomWarTests
             PointsOf(server, EEmpire.SHINSOO).Should().Be(2);
         });
         await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 3 && War(server).Current!.Boss!.Map is not null, "the boss", ct);
-        await SaidAsync(red, Pt(Texts.KingdomWar.Winner, "Shinsoo", 10), ct);
+        await SaidAsync(red, Pt(Texts.KingdomWar.Winner, "Vermelho", 10), ct);
         await server.FollowWarpAsync("guerreiro2", yellow, Yellow, ct);
 
         await server.OnTheTickAsync(() => War(server).Current!.Boss!.Damage(Of(server, Red), EDamageType.NORMAL, 1_000_000));
-        await SaidAsync(red, Pt(Texts.KingdomWar.BossFell, "Shinsoo"), ct);
+        await SaidAsync(red, Pt(Texts.KingdomWar.BossFell, "Vermelho"), ct);
         await server.OnTheTickAsync(() =>
         {
             var after = Rates(server, Red, War(server).Current!.Boss!);
@@ -171,7 +171,7 @@ public partial class KingdomWarTests
 
         await server.OnTheTickAsync(() => FallThrice(server, Yellow));
         await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 3, "won with no point", ct);
-        await SaidAsync(red, Pt(Texts.KingdomWar.Winner, "Shinsoo", 10), ct);
+        await SaidAsync(red, Pt(Texts.KingdomWar.Winner, "Vermelho", 10), ct);
         await server.OnTheTickAsync(() =>
         {
             War(server).Stop().Should().BeNull();

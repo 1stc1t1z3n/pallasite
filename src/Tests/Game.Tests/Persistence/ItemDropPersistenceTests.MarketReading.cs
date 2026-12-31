@@ -141,7 +141,7 @@ public partial class ItemDropPersistenceTests
         _time.Advance(TimeSpan.FromSeconds(3));
         buyer.Empire = seller == EEmpire.SHINSOO ? EEmpire.CHUNJO : EEmpire.SHINSOO;
         await _market.SearchAsync(buyer, new MarketSearch { Request = 2 }, now);
-        SentTo<MarketPage>(buyer).Last().Entries.Single().Seller.Should().Be(seller.ToString());
+        SentTo<MarketPage>(buyer).Last().Entries.Single().Seller.Should().Be(seller switch { EEmpire.SHINSOO => "Vermelho", EEmpire.CHUNJO => "Amarelo", _ => "Azul" }, "a player reads a kingdom by its colour");
         listing.Number.Should().BeGreaterThan(0);
     }
 
