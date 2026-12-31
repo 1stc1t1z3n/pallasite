@@ -1,8 +1,8 @@
 # Guild wars (S2-32)
 
 Two guilds fight each other in the open world for a fixed time; the guild that took more points wins and moves up the
-ladder. This is the same idea as the original's field war. The war on its own map and the bets of yang are written down
-under "Later" and are not built in the first version. This document also covers what was left of S2-07: a guild at war
+ladder. This is the same idea as the original's field war. The arena war and the flag war are fought on maps of their own
+([guild-war-maps.md](guild-war-maps.md)); the bets of yang are written down under "Later" and are not built. This document also covers what was left of S2-07: a guild at war
 cannot invite, and a player who blocks guild invites cannot be invited.
 
 All of it is decided by the server. The client only sends two chat commands and shows what the server tells it.
@@ -18,8 +18,9 @@ All of it is decided by the server. The client only sends two chat commands and 
 ## The flow
 
 1. **Declare.** Only the leader of a guild. The client sends the chat command `/war <guild name> <type>` (the window
-   of the guild page). Type 0 is the field war, the only one built; any other type is refused with a text that says it
-   is not available. The checks, in this order, each refusal a text in the chat and nothing else happens:
+   of the guild page). Type 0 is the field war, 1 the arena war and 2 the flag war. Types 1 and 2 need
+   `WarMapsEnabled` and their map (`WarArenaMap`, `WarFlagMap`) set and served; otherwise, as for any other type, the
+   declaration is refused with a text. The checks, in this order, each refusal a text in the chat and nothing else happens:
    0. the player's commands are a few seconds apart (`WarCommandSeconds`);
    1. the player is in a guild and is its leader (checked from the guild the server holds in memory first, then by the
       database);
@@ -189,11 +190,9 @@ and refusing the disband during a war (the original lets it go).
 
 ## Later (not built)
 
-- The war on its own map, with its own entry window, and the type that captures flags.
 - Bets of yang between guilds (the guild's yang is already stored).
-- Bets from spectators and the observer mode.
+- Bets from spectators.
 - The ranking window of the ladder.
-- Declaring to a guild whose leader is on another core, and telling players on other cores (the guild follow-up).
 - Hunting during a field war: in the original, monsters drop nothing for the members while their guild is in a field
   war. It is not built here: the drop rules would need to know the war, and it hurts a guild that fights for the ladder.
 

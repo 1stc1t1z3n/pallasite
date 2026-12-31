@@ -12,10 +12,9 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | S2-156 (settings files over built-in defaults), being built | devops-sre | Stability: what the owner writes is what runs |
-| 2 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
-| 3 | DG-21 (the load of the tower) and DG-26 (the load of the seven floors) | gameplay-engineer, protocol-engineer, qa-automation, qa-performance | The place, the connection and the load are what is left |
-| 4 | CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
+| 1 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
+| 2 | DG-21 (the load of the tower) and DG-26 (the load of the seven floors) | gameplay-engineer, protocol-engineer, qa-automation, qa-performance | The place, the connection and the load are what is left |
+| 3 | CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
 
 Not in the list, but near: S2-93, S2-90 and S2-96, CT-01, PF-03 and PF-06 (party finder), S2-75 (before S2-59), S2-59 (load test on a quiet machine).
 
@@ -61,11 +60,9 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-153 | **Low priority.** Quest words and `/state` lines for the five bonuses of the Lycan | gameplay-engineer | S | A quest can name each bonus and `/state` shows it; a test | to do |
 | S2-154 | **Low priority.** The bound of the respawn benchmark on the cost for each monster was not met in 3 of 4 runs (`docs/reports/2026-12-30-respawn-ceiling.md`); the cause was not looked for | qa-performance | S | The cause written down; the bound met, or changed with the reason | to do |
 | S2-155 | **Low priority.** `gcprobe market`, in turns, for the default collector, the server collector with DATAS off and with 2 heaps | qa-performance | S | The figures in `docs/reports/` | to do |
-| S2-156 | The settings files take precedence over the built-in defaults | devops-sre | S | A value written in a settings file is the one the server uses; a test fails without the change | in progress (branch `fix/defaults-first`) |
 | S2-157 | **Low priority.** A guild war dropped on another core is told to the same members on every path (today all members on one, only the leaders on the other) | gameplay-engineer | S | Both paths tell the same people; a test | to do |
-| S2-158 | **Low priority.** Wiki export: closed maps are still listed, and a monster that gets up as another on open maps still gets drop rows | gameplay-engineer | S | The export has what a player can meet; a test for each case | to do |
-| S2-159 | **Low priority.** A quest fault of error severity is printed as an error, not as "Warning:" | gameplay-engineer | XS | A test on the printed line | to do |
 | S2-160 | **Low priority.** `quest-language.md` and `chain-01` quote the wording the village quests have now | quest-designer | XS | Each quoted line matches the shipped quest | to do |
+| S2-161 | **Low priority.** A value inside a list setting that cannot be read is skipped without a word; it should stop the start with its key, as other unreadable values do | devops-sre | S | The start ends naming the key and not the value; a test fails without the change | to do |
 | S2-46 | Repeat the cipher-on benchmark (`CipherBenchmark`) with an idle machine; the values taken so far come from a short noisy run | qa-performance | S | Table with the cipher on and off, in alternating pairs, with a 95 % interval; no regression above 5 % with the cipher off | to do |
 | S2-59 | Load test on a quiet machine, with the owner away from it: 50/100/250/500 bots, cipher off and on, one run each. Gives the pending numbers of S1-59, S2-01, S2-02 and S2-46 | qa-performance | S | Report in `docs/project/` with tick period p50/p99/max, `TickDuration`, `TicksLate`, bytes and CPU per player; tick p99 below 20 ms with 500 bots | to do |
 | S2-125 | **Low priority.** The load of about 10,000 dungeon monsters living at once: the limit of the server (PR 586) is soft and was measured up to 6,500 | qa-performance | S | The tick (median, p99, longest) and the bytes in `docs/reports/` with about 10,000 monsters chasing; the default of `Game:Dungeons:MaxMonstersOfCopies` kept or changed by that number | in progress: a first look (PR 646); two quiet runs are owed |
@@ -82,7 +79,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-69 | Crash reports without the user's name: paths and messages in a report are cleaned of the user name and the machine name before they are stored. Depends on S2-31 | devops-sre | S | A test with a report that has a home folder path stores none of it; nothing else in the report changes | to do |
 | S2-36 | Layout of Attack CG 0x02 (48 bytes in the fork, 8 in the upstream project) and AttackBroadcast GC 0xDC: decide with the real client traffic capture of S0-02, as in ADR-002 (already noted in `docs/project/reference-client-validation.md`). Depends on S0-02 | protocol-engineer | S | Decision in the PR and in `reference-client-validation.md`; byte-by-byte test of the chosen layout (rule 4) | in progress: the table of the packets of newer clients and the option `Game:Battle:AttackBroadcast` (`All`, `NewerClients`, `Off`) are done (PR 166); the capture of S0-02 decides the default |
 | S2-116 | **Priority P3.** Client text for upgrade window type 5 (the magic stone: a failure leaves the item as it was). The server sends type 5 and the client has no text of its own for it | client-engineer | S | The window of a real client says that the item stays as it is on a failure; the other types read as before | to do |
-| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 776](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/project/`, with a row for each fault; the points of an open one wait for its merge | to do |
+| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 785](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/project/`, with a row for each fault; the points of an open one wait for its merge | to do |
 
 ## Player texts and languages
 
@@ -177,7 +174,7 @@ From the study by the `balance-designer` (`docs/design/characters/game-loop-and-
 | ID | Title | Owner | Est. | Acceptance | Status |
 |---|---|---|---|---|---|
 | BAL-08 | Fill in the missing data tables, kept outside the repository: `shop`, `shop_item`, `refine_proto`, `skill_proto` and the drop files | persistence-engineer | S | The tables are there; nothing in the repo; the analysis script now reads `refine_proto` and `shop` and the study is updated with the refining and potion costs | to do |
-| BAL-12 | Content hole at 70–78 (section 2.2): spiders 2 (mobs of level ~64) are below the player and the Exile Caves 1 (~85) are still 8 or more levels above; the 71–80 range takes 456 h against 110 h at 61–70. A map or a dungeon around level 75 (mobs from 72 to 78), with a spec from the `game-designer` and quests from the `quest-designer` | game-designer (with quest-designer and balance-designer) | M | Spec with map or dungeon, mobs and levels; with the proposed spawns, the script's model gives the 71–80 range at most 1.5 times the hours of the 61–70 range (today 4.1 times) | design done (PR 58); decided (27/12): the demon tower as in the original game; more experience in the red forest is our own idea and waits, off; the build is to do |
+| BAL-12 | Content hole at 70–78 (section 2.2): spiders 2 (mobs of level ~64) are below the player and the Grotto of Exile 1 (~85) are still 8 or more levels above; the 71–80 range takes 456 h against 110 h at 61–70. A map or a dungeon around level 75 (mobs from 72 to 78), with a spec from the `game-designer` and quests from the `quest-designer` | game-designer (with quest-designer and balance-designer) | M | Spec with map or dungeon, mobs and levels; with the proposed spawns, the script's model gives the 71–80 range at most 1.5 times the hours of the 61–70 range (today 4.1 times) | design done (PR 58); decided (27/12): the demon tower as in the original game; more experience in the red forest is our own idea and waits, off; the build is to do |
 
 ## Management API and web interface
 
@@ -828,6 +825,14 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (guilds) | The result of a war that another core ended is told | 774 |
 | (tools) | The wiki export has the dungeons and the drops of the quests | 775 |
 | (server) | The server reads an owner's `appsettings.local.json` | 776 |
+| S2-156 | The settings files take precedence over the built-in defaults | 778 |
+| (world) | One name for each place, and the second villages have their own | 779 |
+| S2-158, S2-159 | The wiki export counts every way of getting an item and leaves closed maps out; a quest error is printed as an error | 780 |
+| (tools) | The wiki export has the NPCs that guild buildings bring | 781 |
+| (ops) | One Docker image and a compose file for the whole server | 782 |
+| (server) | A setting that cannot be used stops the start, naming its key | 783 |
+| (docs) | The documents reorganised and the README rewritten | 784 |
+| (code) | The source folders grouped by subject | 785 |
 | (tests) | Cases that reviews left without a test; a mail test that raced; three checks that could pass or fail for the wrong reason | 697, 700, 701 |
 | S2-149 | A guild read again keeps the live level of who plays here | 698 |
 | (docs) | Comments and documents name the classic game or a public page, or say there is none | 699 |
@@ -886,7 +891,7 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (tests) | A dungeon room test no longer waits for a state that lasts one tick | 672 |
 | (guilds) | The design of guild wars on maps of their own | 644 |
 
-No code pull request was open on 30 December 2026.
+No code pull request was open on 31 December 2026.
 
 ## Done before the move
 
