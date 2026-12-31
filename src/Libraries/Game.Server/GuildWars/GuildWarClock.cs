@@ -148,7 +148,8 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
     public bool Cancel(War war)
     {
         if (war.Over || war.Busy) return false;
-        Run(war, () => CancelAsync(war));
+        // by the staff: the guilds could still fight, so a field war does not say that they cannot
+        Run(war, () => CancelAsync(war, Texts.War.MapCancelled));
         return true;
     }
 
