@@ -672,7 +672,7 @@ public abstract partial class Entity : IEntity
     /// <item>a monster's hit on a player: first its event rate (<see cref="GetMobDamageRate"/>, as the original before
     /// the bonuses), at the end less 0.3 % per point of the player's resistance to the monster's element.</item>
     /// </list>
-    /// As the original in everything (Hélder's decision, docs/design/client/client-systems.md, F2-03): an element
+    /// As the original in everything (the owner's decision, docs/design/client/client-systems.md, F2-03): an element
     /// monster that is also an animal gets only the element; the fire and ice elements give no attack bonus; no limit on any
     /// point; no elements in PvP. A lovers' item adds its attack first, against monsters only (docs/design/social/marriage.md).
     /// </summary>
