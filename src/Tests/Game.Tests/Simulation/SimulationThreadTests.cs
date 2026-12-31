@@ -230,6 +230,73 @@ public class SimulationThreadTests
         await logout.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
+    /// <summary>
+    /// A server that closes with work half done (two purchases that wait for the database, players who log out): nothing ticks any more, and
+    /// what goes on touches the world all the same, so it goes on one piece at a time
+    /// </summary>
+    [Fact]
+    public async Task WorkThatGoesOnAfterTheStop_RunsOneAtATime()
+    {
+        const int each = 8;
+        var tick = new Tick();
+        var database = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int inside = 0, most = 0, ran = 0;
+        void TouchTheWorld()
+        {
+            var now = Interlocked.Increment(ref inside);
+            if (now > Volatile.Read(ref most)) Volatile.Write(ref most, now);
+            Thread.Sleep(5);
+            Interlocked.Decrement(ref inside);
+            Interlocked.Increment(ref ran);
+        }
+
+        async Task WorkAsync()
+        {
+#pragma warning disable VSTHRD003 // the test's own
+            await database.Task;
+#pragma warning restore VSTHRD003
+            TouchTheWorld();
+            await Task.Delay(1, CancellationToken.None);
+            TouchTheWorld(); // also after a second wait
+        }
+
+        var begunBefore = Enumerable.Range(0, each).Select(_ => tick.Simulation.RunAsync(WorkAsync)).ToList();
+        await tick.Simulation.RunAsync(() => Task.CompletedTask); // all of them wait for the database now
+        tick.Stop();
+        var begunAfter = Enumerable.Range(0, each).Select(_ => Task.Run(() => tick.Simulation.RunAsync(WorkAsync))).ToList();
+        database.SetResult();
+
+        await Task.WhenAll([.. begunBefore, .. begunAfter]).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        tick.Dispose();
+        ran.Should().Be(4 * each);
+        most.Should().Be(1);
+    }
+
+    /// <summary>Work posted as a plain action after the stop, that waits and goes on: as the rest, and it knows that it is in the tick's place</summary>
+    [Fact]
+    public async Task WhatThePostedWorkStartsAfterTheStop_ComesBackToTheSameTurn()
+    {
+        var tick = new Tick();
+        tick.Stop();
+        var turns = new List<bool>();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task GoOnAsync()
+        {
+            turns.Add(tick.Simulation.IsTurn);
+            await Task.Delay(5, CancellationToken.None);
+            turns.Add(tick.Simulation.IsTurn);
+            done.SetResult();
+        }
+
+        tick.Simulation.Posted.Enqueue(() => _ = GoOnAsync());
+        await tick.Simulation.RunAsync(() => Task.CompletedTask);
+
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        tick.Dispose();
+        turns.Should().Equal(true, true);
+        tick.Simulation.IsTurn.Should().BeFalse("this thread is the test's");
+    }
+
     private sealed class Errors : Microsoft.Extensions.Logging.ILogger<SimulationThread>
     {
         public List<string> Messages { get; } = [];

@@ -11,6 +11,8 @@ namespace Pallasite.Game;
 internal sealed class SimulationThread
 {
     private int _id;
+    private int _drainer; // after the stop: the one thread that runs what is posted, 0 for none
+    private volatile bool _stopped;
 
     /// <summary>
     /// The players with something in their <see cref="PlayerInbox"/>, once each (S1-60): the tick visits only these.
@@ -41,7 +43,14 @@ internal sealed class SimulationThread
     /// <summary>The caller is the tick thread</summary>
     public bool IsCurrent => Volatile.Read(ref _id) == Environment.CurrentManagedThreadId;
 
-    public void Enter() => Volatile.Write(ref _id, Environment.CurrentManagedThreadId);
+    /// <summary>The caller may touch the world: it is the tick, or, after the tick stopped, the one thread that runs what goes on</summary>
+    public bool IsTurn => IsCurrent || Volatile.Read(ref _drainer) == Environment.CurrentManagedThreadId;
+
+    public void Enter()
+    {
+        _stopped = false;
+        Volatile.Write(ref _id, Environment.CurrentManagedThreadId);
+    }
 
     /// <summary>
     /// The server's tick thread, for its whole life: <see cref="Enter"/>, and the tick's synchronization context on the thread. Whatever the
@@ -55,11 +64,17 @@ internal sealed class SimulationThread
         SynchronizationContext.SetSynchronizationContext(_context);
     }
 
-    /// <summary>The tick stopped: what was posted to it and not run yet runs here, or its awaiters would wait forever</summary>
+    /// <summary>
+    /// The tick stopped: what was posted to it and not run yet runs here, or its awaiters would wait forever. What goes on later (a write that
+    /// was under way, the players who log out) has no tick, and still runs one piece at a time (<see cref="RunPostedHere"/>)
+    /// </summary>
     public void Exit()
     {
+        Volatile.Write(ref _drainer, Environment.CurrentManagedThreadId); // before the tick is gone: nobody else begins on what is left
+        _stopped = true;
         Volatile.Write(ref _id, 0);
-        RunPostedHere();
+        Drain();
+        RunPostedHere(); // posted while the turn was given back
     }
 
     private readonly TickSynchronizationContext _context;
@@ -108,15 +123,15 @@ internal sealed class SimulationThread
     /// S1-60 step 3: runs async work (a packet handler, a logout) on the tick. Its synchronous parts run on the tick
     /// thread; at each await it lets the tick go, and it comes back to the tick after (a synchronization context
     /// for this work only: the tick itself has none). Nothing blocks the tick (rule 2), and the world is only
-    /// touched there (rule 1). With no tick running it runs where it is called, as before.
+    /// touched there (rule 1). Before the first tick it runs where it is called, as before; after the last one, in turn with all the rest.
     /// ponytail: a few objects per call (closures, the completion); for the rare packets, not for movement or
     /// combat, which go through the player's inbox
     /// </summary>
     public Task RunAsync(Func<Task> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        if (!IsRunning) return work();
-        if (IsCurrent) return RunHereAsync(work);
+        if (IsTurn) return RunHereAsync(work);
+        if (!IsRunning && !_stopped) return work();
 
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Post(() =>
@@ -174,13 +189,34 @@ internal sealed class SimulationThread
     private void Post(Action action)
     {
         Posted.Enqueue(action);
-        // the tick stopped between the check and the enqueue: nobody else drains it now
+        // the tick stopped, maybe between the check and the enqueue: it drains nothing any more
         if (!IsRunning) RunPostedHere();
     }
 
+    /// <summary>
+    /// After the stop: one thread at a time runs what is posted, in order. Who finds another at it leaves its work to that one and does not
+    /// wait. Two at once would change the world from two threads
+    /// </summary>
     private void RunPostedHere()
     {
-        while (Posted.TryDequeue(out var action)) Run(action);
+        // looked at again after the turn is given back: what was posted in between found it taken
+        while (!Posted.IsEmpty && Interlocked.CompareExchange(ref _drainer, Environment.CurrentManagedThreadId, 0) == 0) Drain();
+    }
+
+    /// <summary>The caller has the turn, and gives it back at the end</summary>
+    private void Drain()
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(_context); // what an action starts and awaits comes back to the turn too
+        try
+        {
+            while (Posted.TryDequeue(out var action)) Run(action);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            Interlocked.Exchange(ref _drainer, 0);
+        }
     }
 
     /// <summary>Brings the continuations of <see cref="RunAsync"/>'s work back to the tick</summary>
@@ -188,13 +224,7 @@ internal sealed class SimulationThread
     {
         public override void Post(SendOrPostCallback d, object? state)
         {
-            if (!tick.IsRunning)
-            {
-                ThreadPool.UnsafeQueueUserWorkItem(static s => s.d(s.state), (d, state), preferLocal: false);
-                return;
-            }
-
-            tick.Post(() =>
+            tick.Posted.Enqueue(() =>
             {
                 var previous = Current;
                 SetSynchronizationContext(this);
@@ -207,6 +237,8 @@ internal sealed class SimulationThread
                     SetSynchronizationContext(previous);
                 }
             });
+            // no tick drains it any more: on the pool, not on the thread that completed what was awaited
+            if (!tick.IsRunning) ThreadPool.UnsafeQueueUserWorkItem(static t => t.RunPostedHere(), tick, preferLocal: false);
         }
 
         public override SynchronizationContext CreateCopy() => this;
