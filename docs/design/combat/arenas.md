@@ -218,7 +218,7 @@ The points, rankings and waits of this table are off until `Features:arena:Seaso
 | 5 | Campeão | Champion | 1450 |
 | 6 | Lenda | Legend | 1600 |
 
-The rank of a character is read with `/arena me`; no packet carries the number to the client yet (it needs the protocol engineer).
+The arena information (notice kind 6) carries the rank, the points and the points to the next rank to a client that asked for notices; others read them with `/arena me`. With the season closed the rank is 0.
 
 ### Where the points live
 The study proposed to keep them with the player, as the flags of a quest. **That does not work here:** who leaves in the middle has to lose, and by then he is not in
