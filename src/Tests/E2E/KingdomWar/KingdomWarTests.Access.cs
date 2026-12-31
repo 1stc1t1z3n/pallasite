@@ -60,7 +60,7 @@ public partial class KingdomWarTests
         await server.WaitOnTheTickAsync(() => Key(server, "Guerreiro1") is not null, "the key in the bag of who killed the boss", ct);
         await server.OnTheTickAsync(() => Of(server, "Guerreiro2").SetPoint(EPoint.LEVEL, 2));
         await GiveToSealAsync(server, red, "Guerreiro1", EEmpire.SHINSOO, ct);
-        await SaidAsync(yellow, Pt(Texts.KingdomWar.Gate, "Shinsoo", "Chunjo, Jinno"), ct);
+        await SaidAsync(yellow, Pt(Texts.KingdomWar.Gate, "Vermelho", "Amarelo, Azul"), ct);
 
         // admitted no more from the moment the key is on the seal
         await AskAsync(late, npc, ct);

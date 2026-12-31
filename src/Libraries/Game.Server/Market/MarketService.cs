@@ -1331,7 +1331,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         var entries = new List<MarketEntry>();
         foreach (var row in rows.Skip(page * MarketIndex.PageSize).Take(MarketIndex.PageSize))
         {
-            entries.Add(await EntryOfAsync(null, row, (uint)Math.Max(0, (row.EndsAt - nowUtc).TotalSeconds), 0, copy.Usual, p.Empire));
+            entries.Add(await EntryOfAsync(null, row, (uint)Math.Max(0, (row.EndsAt - nowUtc).TotalSeconds), 0, copy.Usual, p.Empire, p.Language));
         }
 
         p.Connection.Send(new MarketPage { Request = s.Request, Kind = 0, Page = (ushort)page, Pages = (ushort)pages, Entries = [.. entries] });
@@ -1345,16 +1345,17 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// A kingdom's market is one market, but a name is shown only to its own kingdom: the others read the name of the kingdom. The asker's own
     /// listings (<paramref name="viewer"/> null) show the name.
     /// </summary>
-    private static string SellerShown(MarketListing row, EEmpire? viewer) =>
-        viewer is null || row.SellerEmpire is null || row.SellerEmpire == viewer ? row.SellerName : row.SellerEmpire.ToString()!;
+    private static string SellerShown(MarketListing row, EEmpire? viewer, Language language) =>
+        viewer is null || row.SellerEmpire is null || row.SellerEmpire == viewer ? row.SellerName : Texts.KingdomColour(row.SellerEmpire.Value).Format(language);
 
     private static async Task<MarketEntry> EntryOfAsync(IMarketRepository? repo, MarketListing row, uint seconds, byte flags,
-        IReadOnlyDictionary<uint, uint>? usual = null, EEmpire? viewer = null)
+        IReadOnlyDictionary<uint, uint>? usual = null, EEmpire? viewer = null,
+        Language language = Language.Pt)
     {
         var entry = new MarketEntry
         {
             Number = row.Number, ItemId = row.Vnum, Count = row.Count, Price = (uint)Math.Min(uint.MaxValue, row.Price),
-            Unit = (uint)(row.Price / Math.Max(1, (int)row.Count)), Seconds = seconds, Flags = flags, Seller = SellerShown(row, viewer),
+            Unit = (uint)(row.Price / Math.Max(1, (int)row.Count)), Seconds = seconds, Flags = flags, Seller = SellerShown(row, viewer, language),
             Usual = usual is not null ? usual.GetValueOrDefault(row.Vnum) : (uint)Math.Min(uint.MaxValue, await repo!.UsualPriceAsync(row.Vnum, 10) ?? 0),
         };
         var item = row.ToItem();

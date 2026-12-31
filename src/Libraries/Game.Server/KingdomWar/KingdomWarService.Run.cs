@@ -123,7 +123,7 @@ internal sealed partial class KingdomWarService
 
     /// <summary>The state of the war, as the log names it</summary>
     internal string State => Current is { } run
-        ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up{(run.Round > 0 ? $", round {run.Round}: {ScoreLine(run)}" : "")}"
+        ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up{(run.Round > 0 ? $", round {run.Round}: {ScoreLine(run, Language.En)}" : "")}"
         : "no war";
 
     internal Text? Announce(int minutes)
@@ -360,11 +360,13 @@ internal sealed partial class KingdomWarService
 
     private static AccessGround Ground(KingdomWarFile file, EEmpire kingdom) => Kingdoms(file).First(k => k.Item1 == kingdom).Item2;
 
+    // an argument that reads differently in each language (a kingdom's colour) is a Func<Language, string>
     private void Tell(Text text, params object[] args)
     {
         foreach (var player in services.GetRequiredService<IWorld>().GetPlayers())
         {
-            player.Connection.Send(new ChatOutcoming { MessageType = ChatMessageType.NOTICE, Message = text.Format(player.Language, args) });
+            player.Connection.Send(new ChatOutcoming { MessageType = ChatMessageType.NOTICE, Message = text.Format(player.Language,
+                Array.ConvertAll(args, a => a is Func<Language, string> said ? said(player.Language) : a)) });
         }
     }
 }
