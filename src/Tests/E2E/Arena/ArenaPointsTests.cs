@@ -24,6 +24,34 @@ public sealed class ArenaPointsTests
         ["Features:arena:Season:Open"] = seasonOpen ? "true" : "false",
     };
 
+    [Fact]
+    public async Task OutsideTheHours_TheNextOpeningIsNamedInTheReadersLanguageAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // a window of one day, two days from now in the players' zone: closed today, whatever the hour
+        var day = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Europe/Lisbon").AddDays(2).DayOfWeek;
+        var config = Config(seasonOpen: true);
+        config["Features:arena:Windows:0:Start"] = "21:00";
+        config["Features:arena:Windows:0:End"] = "23:00";
+        config["Features:arena:Windows:0:Days:0"] = day.ToString();
+        await using var server = new TestServer { Configuration = config };
+        await server.InitializeAsync();
+        var (pt, _) = await JoinAsync(server, "arenapt", ct);
+        await using var _pt = pt;
+        var (en, _) = await JoinAsync(server, "arenaen", ct);
+        await using var _en = en;
+        await en.ChatAsync("/language en", ct);
+
+        string[] dias = ["no domingo", "na segunda", "na terça", "na quarta", "na quinta", "na sexta", "no sábado"];
+        var heardPt = pt.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("fechada", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        var heardEn = en.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("is closed", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        await pt.ChatAsync("/arena 1", ct);
+        await en.ChatAsync("/arena 1", ct);
+
+        (await heardPt).Message.Should().EndWith($"A arena está fechada. Abre {dias[(int)day]} às 21:00.");
+        (await heardEn).Message.Should().EndWith($"The arena is closed. It opens {day} at 21:00.");
+    }
+
     private static async Task<(HeadlessClient Bot, string Name)> JoinAsync(TestServer server, string user, CancellationToken ct)
     {
         var name = char.ToUpperInvariant(user[0]) + user[1..];

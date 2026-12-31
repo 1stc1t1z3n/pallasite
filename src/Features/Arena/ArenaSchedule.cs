@@ -1,4 +1,22 @@
+using System.Globalization;
+using Pallasite.API;
+
 namespace Pallasite.Features.Arena;
+
+/// <summary>When the arena opens next: a day of the week (or today) and an hour</summary>
+internal sealed record ArenaOpening(DayOfWeek Day, TimeOnly Time, bool Today)
+{
+    public string Describe(Language language) => (Today ? ArenaTexts.Today : Day switch
+    {
+        DayOfWeek.Monday => ArenaTexts.Monday,
+        DayOfWeek.Tuesday => ArenaTexts.Tuesday,
+        DayOfWeek.Wednesday => ArenaTexts.Wednesday,
+        DayOfWeek.Thursday => ArenaTexts.Thursday,
+        DayOfWeek.Friday => ArenaTexts.Friday,
+        DayOfWeek.Saturday => ArenaTexts.Saturday,
+        _ => ArenaTexts.Sunday,
+    }).Format(language, Time.ToString("HH:mm", CultureInfo.InvariantCulture));
+}
 
 /// <summary>When the arena is open: the windows of the options, in the zone of the players</summary>
 internal sealed class ArenaSchedule(ArenaOptions options)
@@ -53,5 +71,10 @@ internal sealed class ArenaSchedule(ArenaOptions options)
         return best;
     }
 
-    public string Local(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, _zone).ToString("ddd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>A moment as the players of the zone name it, told <paramref name="now"/>: each reads it in his language</summary>
+    public ArenaOpening Local(DateTimeOffset moment, DateTimeOffset now)
+    {
+        var local = TimeZoneInfo.ConvertTime(moment, _zone);
+        return new ArenaOpening(local.DayOfWeek, TimeOnly.FromDateTime(local.DateTime), local.Date == TimeZoneInfo.ConvertTime(now, _zone).Date);
+    }
 }
