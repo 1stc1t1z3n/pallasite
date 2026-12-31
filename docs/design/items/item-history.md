@@ -94,7 +94,7 @@ Flows covered (each with a test in `ItemDropPersistenceTests.Movements.cs`):
 
 `TakeItemAsync` and `DestroyItemAsync` use the scope of whoever calls them (a shop sale, a quest) and only open their own
 if there is none. A plugin that gives items or yang outside these flows opens its own scope with its own reason; without
-it the line is written with reason 0 (`docs/plugins/API-BREAKS.md`).
+it the line is written with reason 0 (`docs/project/API-BREAKS.md`).
 
 ## Noise and volume
 
@@ -117,7 +117,7 @@ the default stays: a small server does not fill its disk within a year.
 
 With a value, the `MovementRetentionService` task deletes the oldest lines in batches of `Movements:BatchSize` (2000) every hour
 (`Movements:Interval`), never in a single statement, with a pause of `Movements:Pause` (0.1 s) between two, off the tick. All the options are
-in `docs/docs/Configuration/game.md`. Where several processes share one database, one sweeps a batch at a time: a second one that reads the
+in `docs/guide/configuration/game.md`. Where several processes share one database, one sweeps a batch at a time: a second one that reads the
 same oldest lines finds them gone, deletes nothing and waits for its next hour.
 
 No write looks a movement line up, so removing old ones cannot make a repeated write happen twice. The moves of guild money
@@ -264,6 +264,6 @@ a signal for security, which finds it by player and date.
 - Joining two stacks by moving one over the other: the source's line (`StackMerged`) is what left it (the whole stack
   when it is emptied, with its row deleted) and the target's says what it got, with `RelatedItemId` the source. Splitting by
   moving part to a free slot (`StackSplit`): the source's line is what left, the new stack's line carries `RelatedItemId`
-  with the id of the stack it came from. The sums of the lines of one operation are zero. See `docs/design/stacks.md`.
+  with the id of the stack it came from. The sums of the lines of one operation are zero. See `docs/design/items/stacks.md`.
 - `StackMerged` and `StackSplit` are written by the storage only (the stacks of a bag are not logged yet). The storage is one more owner of the item, with the id 4294967295 (`WriteBehindQueue.StorageOwner`): a deposit is two lines (bag to nothing, nothing to the storage), so for each item id the lines add up to what the bag and the storage hold.
 - Pending totals are lost if the process dies without stopping (see above).

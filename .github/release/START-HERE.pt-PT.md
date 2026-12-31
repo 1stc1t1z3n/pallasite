@@ -70,7 +70,7 @@ completa. `127.0.0.1` quer dizer que **só este computador se consegue ligar**.
 
 No teu cliente, o `serverinfo.py` tem de apontar para o IP `127.0.0.1`, porta de autenticação `11002` e porta do canal
 `13001`. O ficheiro completo e como voltar a empacotar (em inglês):
-<https://github.com/1stc1t1z3n/pallasite/blob/main/docs/docs/Getting%20Started/client.md>.
+<https://github.com/1stc1t1z3n/pallasite/blob/main/docs/guide/getting-started/client.md>.
 
 ## Parar
 

@@ -20,7 +20,7 @@ dotnet run --project src/Tools/Pallasite.WikiExport -- <server-folder> <output-f
 ## Maps
 
 The export has the maps of the `maps` setting that are not in `Game:Maps:Closed`. The server knows a map by its folder and a wiki by a number, so `data/maps/index` gives the
-number of each, one `number folder` per line. The spawn files of each map have [their own page](../Configuration/spawns.md). A map without a number is left out, and the error output says so. Folder names never go out.
+number of each, one `number folder` per line. The spawn files of each map have [their own page](../configuration/spawns.md). A map without a number is left out, and the error output says so. Folder names never go out.
 
 ## Files
 

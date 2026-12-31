@@ -3,7 +3,7 @@ using Pallasite.API.Features;
 namespace Pallasite.Features.Arena;
 
 /// <summary>
-/// The queue of the arena (docs/design/arenas.md, sections 2 and 4): one queue for one against one and two against two, from level 50, with
+/// The queue of the arena (docs/design/combat/arenas.md, sections 2 and 4): one queue for one against one and two against two, from level 50, with
 /// the fighters' own equipment, at the hours of <c>Features:arena:Windows</c>. It makes the matches through the core (<see cref="IArenaMatches"/>) and
 /// only asks, it does not know the fight. Off until it is enabled.
 /// </summary>
@@ -65,7 +65,7 @@ public sealed class ArenaOptions
     public ArenaSeason Season { get; } = new();
 }
 
-/// <summary>The season (docs/design/arenas.md, section 5). While <see cref="Open"/> is false the matches run and the record is counted (matches, wins, losses, streak and best, and the same-opponent limit); only the points and the rank are off</summary>
+/// <summary>The season (docs/design/combat/arenas.md, section 5). While <see cref="Open"/> is false the matches run and the record is counted (matches, wins, losses, streak and best, and the same-opponent limit); only the points and the rank are off</summary>
 public sealed class ArenaSeason
 {
     public bool Open { get; set; }

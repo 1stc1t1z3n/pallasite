@@ -9,7 +9,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Yang picked up by a member of a party is split among the members near him (docs/design/party-yang.md)</summary>
+/// <summary>Yang picked up by a member of a party is split among the members near him (docs/design/social/party-yang.md)</summary>
 public sealed class PartyYangTests(TestServer server) : IClassFixture<TestServer>
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

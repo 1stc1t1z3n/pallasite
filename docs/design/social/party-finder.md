@@ -1,7 +1,10 @@
 # Party finder: a window to look for a party for a dungeon or a boss (PF-01 to PF-07)
 
-Author: `game-designer`, 22 Dec 2026. State: **proposal for the tech-lead**. Nothing here is built. It rests on [instances.md](instances.md) (the dungeons),
-[why-not-now.md](why-not-now.md), [visibility.md](visibility.md) and the parties as they are in `main` (`f444516d8`).
+> **History.** Written before the build: its state line is the one it had then. What the server does now is in the code and in the
+> [parity list](../../project/classic-parity.md).
+
+Author: `game-designer`, 22 Dec 2026. State: **proposal for the tech-lead**. Nothing here is built. It rests on [instances.md](../dungeons/instances.md) (the dungeons),
+[why-not-now.md](../client/why-not-now.md), [visibility.md](../world/visibility.md) and the parties as they are in `main` (`f444516d8`).
 
 **For the player:** open the window, pick a dungeon or a boss, see what it drops at your level and which parties look for people: who is in them, their class and level. Ask one to take you, or
 list your own party and choose who comes. Then everybody walks there, as always.
@@ -135,11 +138,11 @@ The wiki tool already does this for a player at the level of the monster, in `Wi
 
 ## 6. The packets
 
-The repo has no negotiation of what a client knows, only of the cipher. What exists is the way of the market window ([player-market.md](player-market.md)): headers from 0xE0 to 0xEF, that the original client uses in neither direction, a request number, one answer to every request. Same here, with these rules:
+The repo has no negotiation of what a client knows, only of the cipher. What exists is the way of the market window ([player-market.md](../economy/player-market.md)): headers from 0xE0 to 0xEF, that the original client uses in neither direction, a request number, one answer to every request. Same here, with these rules:
 
 - **The server sends these packets only on a connection that already sent one of them.** The original client never does, so it never gets one.
 - The handlers are always registered. Switched off, they answer "closed": an unknown header would close the connection. So the server with the packets goes out before the client with the window.
-- 0xE0 to 0xE4 are the market's (its branch); 0xE5 to 0xE7 stay free for it. 0xED is the quest panel's (`docs/design/quests/README.md`); 0xEF is the notice frame of our client (`docs/design/client-packets.md`), 0xEE is the quest window's page (`QuestPage`); a test of `docs/qa/security-e2e-matrix.md` uses 0xF0 as a header the server does not know. No packet of the original changes.
+- 0xE0 to 0xE4 are the market's (its branch); 0xE5 to 0xE7 stay free for it. 0xED is the quest panel's (`docs/design/quests/README.md`); 0xEF is the notice frame of our client (`docs/design/client/client-packets.md`), 0xEE is the quest window's page (`QuestPage`); a test of `docs/project/security-e2e-matrix.md` uses 0xF0 as a header the server does not know. No packet of the original changes.
 
 | Header | Client to server, with the sequence byte | Fields | Bytes |
 |---|---|---|---:|
@@ -238,7 +241,7 @@ Each is one PR and changes nothing for a player while `Enabled` is false.
 
 **What PF-06 has now (code of the server only):** in `PartyFinderTests`: each state that refuses, for listing and asking; a new login or another character against the list wait, the open ask and the wait between two accounts; the table of accounts full and room again after its time; 1,000 numbers of the real generator in two kingdoms (never repeated, no order, no counting); a listing on and off for ten minutes (at most 10 lines for each member); the same page for 200 windows (one list, no allocation); the late clicks. In the E2E: a packet before the game, a dead player and one with a window open (`EveryState_ThatRefuses_ListsNothingAsync`), the late clicks and the burst with the default limits.
 
-**What is left before `Enabled` may be true in a realm** (needs load, other systems or a person): (a) done: 1,000 listings and 200 windows open cost 0.008 ms a tick on average, of 0.05 ([numbers](../perf/reference-benchmarks.md)); the tab of the drops was not in it; (b) 50 real accounts on one leader and 50 asking with no answer, at E2E scale; (c) the states "travelling" and "in a copy" and the hiding by the staff against the real server (the finder reads them as "not in the world" or "in a place"; only the code of the core is tested); (d) the box "block requests to join a party" of the options window is the `PartyRequest` bit of the block mode the client sets with `/setblockmode` (saved with the character): `PlayerEntity.RefusesParty` reads it, tested in the E2E `TheBlockBoxOfTheOptionsWindow_StopsListingsAsync`; "in a war fight" is a duel or the war flag until the war has its own state; (e) the review of this branch by the code-reviewer and the security-engineer, and PF-03 (the window) before a client may ask.
+**What is left before `Enabled` may be true in a realm** (needs load, other systems or a person): (a) done: 1,000 listings and 200 windows open cost 0.008 ms a tick on average, of 0.05 ([numbers](../../reports/reference-benchmarks.md)); the tab of the drops was not in it; (b) 50 real accounts on one leader and 50 asking with no answer, at E2E scale; (c) the states "travelling" and "in a copy" and the hiding by the staff against the real server (the finder reads them as "not in the world" or "in a place"; only the code of the core is tested); (d) the box "block requests to join a party" of the options window is the `PartyRequest` bit of the block mode the client sets with `/setblockmode` (saved with the character): `PlayerEntity.RefusesParty` reads it, tested in the E2E `TheBlockBoxOfTheOptionsWindow_StopsListingsAsync`; "in a war fight" is a duel or the war flag until the war has its own state; (e) the review of this branch by the code-reviewer and the security-engineer, and PF-03 (the window) before a client may ask.
 
 | Test | Expected |
 |---|---|

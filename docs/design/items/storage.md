@@ -68,7 +68,7 @@ yang does not move through packets of this feature; `SafeboxMoneyChange` only up
 - The password is stored hashed, never in a log; wrong guesses are rate limited per account (the packet limits of
   S2-35 count packets, not wrong passwords).
 - Check-in, check-out and moves are changes of item state: they go through the tick and the write-behind queue
-  (ADR-001), with the item history entry of `docs/design/item-history.md`.
+  (ADR-001), with the item history entry of `docs/design/items/item-history.md`.
 
 ## What the server does (S2-60)
 

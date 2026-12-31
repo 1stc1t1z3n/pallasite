@@ -2,7 +2,7 @@ using Pallasite.API.Game.Types.Items;
 
 namespace Pallasite.Game.PlayerUtils;
 
-/// <summary>Consumables whose bonus for a time is told by their number (docs/design/items-use.md): firecrackers, the two goodies and the fish that hides</summary>
+/// <summary>Consumables whose bonus for a time is told by their number (docs/design/items/items-use.md): firecrackers, the two goodies and the fish that hides</summary>
 internal static class TimedItems
 {
     /// <summary>One affect for all the goodies of a kind: a new one starts it again</summary>

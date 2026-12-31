@@ -78,7 +78,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
-        // the object of an open floor of a dungeon (docs/design/catacomb-pieces.md, M8)
+        // the object of an open floor of a dungeon (docs/design/dungeons/catacomb-pieces.md, M8)
         if (_dungeons?.Takes(entity, player, item) == true) return Task.CompletedTask;
 
         // The smith of a rest floor comes before what his vnum is in town: there a try is not counted
@@ -88,7 +88,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
-        // A guild's smith on its plot (docs/design/guild-land.md), before what his vnum is in town
+        // A guild's smith on its plot (docs/design/guilds/guild-land.md), before what his vnum is in town
         if (player is PlayerEntity customer && customer.Services.GetService<Lands.LandService>()?.SmithAt(customer, entity) is { } guildSmith &&
             !GameEventManager.AQuestTakes(entity.EntityClass, player, item, ctx.Packet.Count))
         {
@@ -105,19 +105,19 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
-        // A campfire grills the fish that are given to it (docs/design/fishing.md)
+        // A campfire grills the fish that are given to it (docs/design/items/fishing.md)
         if (player is PlayerEntity cook && _fishing is { } fire && entity is MonsterEntity { CampfireOf: not null })
         {
             return fire.GrillAsync(cook, entity, item);
         }
 
-        // The Fisherman upgrades a rod that is given to him (docs/design/fishing.md)
+        // The Fisherman upgrades a rod that is given to him (docs/design/items/fishing.md)
         if (player is PlayerEntity angler && _fishing is { } fishing && fishing.IsFisherman(entity.EntityClass) && fishing.File.RodNumber(item.ItemId) > 0)
         {
             return fishing.UpgradeAsync(angler, item);
         }
 
-        // The pickaxe NPC upgrades a pickaxe, a smelter smelts raw ore (docs/design/mining.md)
+        // The pickaxe NPC upgrades a pickaxe, a smelter smelts raw ore (docs/design/items/mining.md)
         if (player is PlayerEntity miner && _mining is { } mining && mining.Takes(entity.EntityClass, item)) return mining.GivenAsync(miner, entity.EntityClass, item);
 
         // The blacksmith refines what is given to it (F2-03): its own window, not a dialog, unless a quest asks for the item

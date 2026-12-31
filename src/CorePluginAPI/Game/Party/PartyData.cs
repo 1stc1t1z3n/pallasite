@@ -11,7 +11,7 @@ public class PartyData
 
     private static long _nextId;
 
-    /// <summary>Tells this party from every other, also after members change: the damage of a fight is noted with it (docs/design/damage-split.md)</summary>
+    /// <summary>Tells this party from every other, also after members change: the damage of a fight is noted with it (docs/design/combat/damage-split.md)</summary>
     public long Id { get; } = Interlocked.Increment(ref _nextId);
 
     public uint LeaderId { get; init; }
@@ -19,7 +19,7 @@ public class PartyData
     /// <summary>How a kill's experience is shared, chosen by the leader: 0 by level (the default), 1 equal parts</summary>
     public byte DistributeMode { get; set; }
 
-    /// <summary>When the party was formed: after the time of <c>Game:Rates:PartyTimeBonusMinutes</c> together it earns a little more experience (docs/design/party-experience.md)</summary>
+    /// <summary>When the party was formed: after the time of <c>Game:Rates:PartyTimeBonusMinutes</c> together it earns a little more experience (docs/design/social/party-experience.md)</summary>
     public DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>

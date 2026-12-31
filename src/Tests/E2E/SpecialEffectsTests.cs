@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>What the items of the two special places do (docs/design/special-slots.md): worn through the client's own packet, the effect of their kind counts</summary>
+/// <summary>What the items of the two special places do (docs/design/items/special-slots.md): worn through the client's own packet, the effect of their kind counts</summary>
 public sealed class SpecialEffectsTests
 {
     /// <summary>A ring of 50 % and a medal of 20 %, two kinds, both worn: the experience of a kill is x1.5 and then x1.2 on that (x1.8), not x1.7</summary>

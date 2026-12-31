@@ -556,7 +556,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
-    /// Makes the unit it is queued in change a pair (docs/design/marriage.md), conditionally: in the transaction of the batch, before anything of the unit is
+    /// Makes the unit it is queued in change a pair (docs/design/social/marriage.md), conditionally: in the transaction of the batch, before anything of the unit is
     /// written, an <see cref="PairChangeKind.Engage"/> needs neither character to be in a row, a <see cref="PairChangeKind.Marry"/> needs the row of the pair to be
     /// engaged and a <see cref="PairChangeKind.Divorce"/> needs the row of the pair to be there. If not, the whole unit is refused with a
     /// <see cref="StorageConflictException"/> and nothing of it is written (the yang, the rings). Characters are given in any order.
@@ -572,7 +572,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
-    /// Saves what a pair gained fighting together (docs/design/marriage.md): the values as they are now, the last of a batch winning. The row is named by
+    /// Saves what a pair gained fighting together (docs/design/social/marriage.md): the values as they are now, the last of a batch winning. The row is named by
     /// its id, so a pair that was divorced meanwhile is not there to write and a new pair of the same two is not touched. No I/O: safe in the tick
     /// </summary>
     public void SavePairPoints(uint rowId, long fightUnits, int fightDay, long fightDayUnits) =>

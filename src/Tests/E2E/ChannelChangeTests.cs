@@ -24,7 +24,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>C3: <c>/channel N</c> between two servers of one realm, on one cache and one database (docs/design/channels.md)</summary>
+/// <summary>C3: <c>/channel N</c> between two servers of one realm, on one cache and one database (docs/design/world/channels.md)</summary>
 public sealed class ChannelChangeTests : IAsyncLifetime
 {
     private static readonly TimeSpan Timeout = TestServer.ConditionTimeout;

@@ -1,6 +1,6 @@
 # The lovers' items and the quest drops: what they cost
 
-Two changes went into `main` with a measurement still owed: the love points and the lovers' items (PR 426), on the hits, and the second part of the quest language (PR 444), on the kill of a monster. Both were compared with the server just before them, with the benchmark on demand ([guide](../docs/Guides/benchmarks.md)).
+Two changes went into `main` with a measurement still owed: the love points and the lovers' items (PR 426), on the hits, and the second part of the quest language (PR 444), on the kill of a monster. Both were compared with the server just before them, with the benchmark on demand ([guide](../guide/guides/benchmarks.md)).
 
 **In short:** no case that could be judged costs more than 5 % more. The look at the quest drops got faster, most of all for a monster that no quest names. Two of the ten cases were too noisy to judge.
 

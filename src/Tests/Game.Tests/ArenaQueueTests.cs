@@ -7,7 +7,7 @@ using Pallasite.Features.Arena;
 
 namespace Game.Tests;
 
-/// <summary>The queue of the arena (docs/design/arenas.md, sections 2 and 4), with a false clock and a false world</summary>
+/// <summary>The queue of the arena (docs/design/combat/arenas.md, sections 2 and 4), with a false clock and a false world</summary>
 public class ArenaQueueTests
 {
     // Wednesday 23 December 2026, 21:30 in Lisbon (winter: UTC): inside the evening window

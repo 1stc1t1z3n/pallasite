@@ -95,7 +95,7 @@ Breaking for configuration: `Pallasite.Game` and `Pallasite.Auth` ignored an opt
 
 ## A quest in JSON is no longer read
 
-Breaking for configuration: a `<id>.quest.json` in `quests/` or `quests/shipped/` stops the start, which names each such file. A quest is a script, `<id>.quest`: `docs/docs/Guides/writing-quests.md`, "From a quest in JSON", says where each field goes and which names to keep so that players go on. A file that only switched a shipped quest off (`"enabled": false`) becomes a line in `Game:Quests:Off`. A file left in `quests/shipped/` by an older version is taken away. The texts files `<id>.json` and `realm.json` are read as before.
+Breaking for configuration: a `<id>.quest.json` in `quests/` or `quests/shipped/` stops the start, which names each such file. A quest is a script, `<id>.quest`: `docs/guide/guides/writing-quests.md`, "From a quest in JSON", says where each field goes and which names to keep so that players go on. A file that only switched a shipped quest off (`"enabled": false`) becomes a line in `Game:Quests:Off`. A file left in `quests/shipped/` by an older version is taken away. The texts files `<id>.json` and `realm.json` are read as before.
 
 Breaking for code: the protected members `Quest.MarkToday` and `Quest.ServerFlag` are removed (nothing used them any more).
 
@@ -107,11 +107,11 @@ Breaking for code: the quest classes `GrandMasterQuest`, `TestQuest` (an example
 
 ## The Biologist is a script
 
-Breaking for configuration: `biologist.json` is no longer read. Its levels stand in `quests/biologist.quest`, which the realm writes (`docs/docs/Guides/biologist.md` has a whole script and says where each field went), and the bonuses must be allowed in `Game:Quests:Limits:LastingBonuses`. The start stops while the old file is there and the realm has no such script, and logs a warning when it has both. What players have saved in the quest `biologist` goes on, bonuses included. The types under `Pallasite.Game.Biologist`, `BiologistQuest` and `Texts.Biologist` are gone. `CorePluginAPI` is untouched.
+Breaking for configuration: `biologist.json` is no longer read. Its levels stand in `quests/biologist.quest`, which the realm writes (`docs/guide/guides/biologist.md` has a whole script and says where each field went), and the bonuses must be allowed in `Game:Quests:Limits:LastingBonuses`. The start stops while the old file is there and the realm has no such script, and logs a warning when it has both. What players have saved in the quest `biologist` goes on, bonuses included. The types under `Pallasite.Game.Biologist`, `BiologistQuest` and `Texts.Biologist` are gone. `CorePluginAPI` is untouched.
 
 ## The horse's levels are a script
 
-Breaking for configuration: `horse_tests.json` is no longer read. Its rides, hunts and big tests stand in `quests/horse_training.quest`, which the realm writes (`docs/docs/Guides/horse-training.md` has a whole script and says where each field went). The start stops while the old file is there and the realm has no such script, and logs a warning when it has both. `HorseOptions.MedalItem` is removed and its key under `Game:Horse` is ignored, with a warning. What players have saved in the quest `horse_training` goes on. The keys `horse.train.*` of the server's own texts are gone: the lines stand in the script.
+Breaking for configuration: `horse_tests.json` is no longer read. Its rides, hunts and big tests stand in `quests/horse_training.quest`, which the realm writes (`docs/guide/guides/horse-training.md` has a whole script and says where each field went). The start stops while the old file is there and the realm has no such script, and logs a warning when it has both. `HorseOptions.MedalItem` is removed and its key under `Game:Horse` is ignored, with a warning. What players have saved in the quest `horse_training` goes on. The keys `horse.train.*` of the server's own texts are gone: the lines stand in the script.
 
 ## The first horse's test is a script
 
@@ -161,7 +161,7 @@ Breaking for code that calls it (the class is public in `Pallasite.Game.Quest`, 
 
 ## The bag can hold the key of a dungeon: `ItemInstance.IsKey`
 
-With the key items of [dungeon-pieces.md](../design/dungeon-pieces.md) (P2), `IPlayerEntity.Inventory.Items` can list an item that is no item of the player: a key that lives
+With the key items of [dungeon-pieces.md](../design/dungeons/dungeon-pieces.md) (P2), `IPlayerEntity.Inventory.Items` can list an item that is no item of the player: a key that lives
 in memory while a dungeon runs and has no row. It has `ItemInstance.IsKey` set. A plugin that counts the bag by item number, or takes from it, must pass over such an item.
 Nothing breaks at compile time, and the server writes no row for one.
 
@@ -209,11 +209,11 @@ check off). Nothing else changes.
 
 ## PvP modes: `IPlayerEntity.PvpMode` and `IPlayerEntity.Marked`
 
-- `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
+- `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/combat/pvp-modes.md).
 
 ## The Fugitive's Cape: `IPlayerEntity.RankHidden`
 
-- `IPlayerEntity` gains `RankHidden` (`bool`), a default member that answers false, so a plugin that implements the interface still compiles; recompile to pick it up (docs/design/special-slots.md).
+- `IPlayerEntity` gains `RankHidden` (`bool`), a default member that answers false, so a plugin that implements the interface still compiles; recompile to pick it up (docs/design/items/special-slots.md).
 
 ## The shared NPC events belong to the host: `GameEventManager` is no longer static
 
@@ -260,7 +260,7 @@ registered an event compiles as before; a quest compiled against the old signatu
 
 ## Features (ADR-008)
 
-`src/CorePluginAPI/Features` is the way to add to the server: `IFeature` and the events. See `docs/docs/Guides/features.md`.
+`src/CorePluginAPI/Features` is the way to add to the server: `IFeature` and the events. See `docs/guide/guides/features.md`.
 
 - **Six interfaces of `Pallasite.API.PluginTypes` are removed.** Nothing called them, so a plugin that had them did nothing with them, but it
   no longer compiles:
@@ -744,7 +744,7 @@ changes items or yang outside the server's own flows (shop, trade, quest, GM com
 `[CommandNoPermission]`.
 
 Additions of the same item, not breaking: `MoveReason.PrivateShop` (22, a sale in a private shop), `EAntiFlags.MYSHOP` (bit 16: the item cannot be sold in a private shop), `MoveReason.PlayerCommand`, `MoveScope.BeginWithLines` (a reason that is usually written as a
-total, but with one line per change and the item id) and `ItemInstance.SplitFrom` (in memory only). See `docs/design/item-history.md`.
+total, but with one line per change and the item id) and `ItemInstance.SplitFrom` (in memory only). See `docs/design/items/item-history.md`.
 
 ## Guild in memory on the player (S2-32)
 
@@ -806,7 +806,7 @@ Not breaking: `MoveReason.UpgradeKept` (36) is new; it counts in the economy tot
 
 ## Effects of the special items (`Game:Special`)
 
-Breaking for code and configuration that used the three fixed numbers of the special places: `SpecialItemsOptions.AlignmentByTimeItem`, `AlignmentByKillItem`, `DoubleDropItem` and `SpecialItemsOptions.IsValid` are removed (the options class is `GameOptions.Special`, `IOptions<GameOptions>`). They are now entries of `Game:Special:Kinds`: 70050 `RankByTime`, 70051 `RankByKill` and 70043 `DropChance`, used when the list is empty. The keys `Game:Special:AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` in a configuration are ignored: the start logs a warning for each one and the server uses the entries. `SpecialItemsOptions.Problem()` (text of what is wrong, or null) replaces `IsValid`. The gloves no longer shrink the roll by an extra 50 or 100: they double the chance of the items once (see `docs/design/drop-rates.md`). `ItemManager.CreateItem` writes the end of a real-time special item in socket 2 (it took the first look of the player before). The effect list, `SpecialGains` and `IHasSpecialGains` are internal.
+Breaking for code and configuration that used the three fixed numbers of the special places: `SpecialItemsOptions.AlignmentByTimeItem`, `AlignmentByKillItem`, `DoubleDropItem` and `SpecialItemsOptions.IsValid` are removed (the options class is `GameOptions.Special`, `IOptions<GameOptions>`). They are now entries of `Game:Special:Kinds`: 70050 `RankByTime`, 70051 `RankByKill` and 70043 `DropChance`, used when the list is empty. The keys `Game:Special:AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` in a configuration are ignored: the start logs a warning for each one and the server uses the entries. `SpecialItemsOptions.Problem()` (text of what is wrong, or null) replaces `IsValid`. The gloves no longer shrink the roll by an extra 50 or 100: they double the chance of the items once (see `docs/design/items/drop-rates.md`). `ItemManager.CreateItem` writes the end of a real-time special item in socket 2 (it took the first look of the player before). The effect list, `SpecialGains` and `IHasSpecialGains` are internal.
 
 ## Fishing
 

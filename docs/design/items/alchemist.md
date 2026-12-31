@@ -1,6 +1,6 @@
 # The Alchemist: old equipment into Energy Fragments
 
-Status: **built** (AL-1, the old pieces; AL-2, the Energy Crystal, section 7). Owner of the code: `gameplay-engineer`. Section 7 of [client-systems.md](client-systems.md) has the energy bar; this page is the person, what he does with old pieces, and the crystal.
+Status: **built** (AL-1, the old pieces; AL-2, the Energy Crystal, section 7). Owner of the code: `gameplay-engineer`. Section 7 of [client-systems.md](../client/client-systems.md) has the energy bar; this page is the person, what he does with old pieces, and the crystal.
 
 Every number says where it is from:
 
@@ -158,7 +158,7 @@ No packet changes, so no byte test.
 
 - Copy the shape of `Mining/`: a file read and checked at the start (`MiningFile`), pure rules (`MiningRules`), and the unit of `SmeltAsync` without the stone and the yang.
 - The question is a `[Quest]` class like `GuildManagerQuest`, with `RegisterNpcGiveEvent` and `ChoiceAsync`. `ItemGiveHandler` already sends there what nobody else takes, so it should need no change.
-- Accepted when: the tests of section 5 pass, the operator's page exists in `docs/docs/Configuration/` with an invented example, and `security-engineer` has read it (it touches items).
+- Accepted when: the tests of section 5 pass, the operator's page exists in `docs/guide/configuration/` with an invented example, and `security-engineer` has read it (it touches items).
 
 **AL-2. The Energy Crystal.** With F2-13, size **S** on top of it: 30 fragments and 1,000 yang for a crystal, the first one always, in one write unit with the mark of the first. He then needs a talk on click with a line for his shop. The chance after the first (F2-13's notes say
 30 %) and the shares of the five strengths have no public page.

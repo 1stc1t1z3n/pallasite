@@ -1,7 +1,7 @@
 # The first hour
 
 Author: `balance-designer`, 23 Dec 2026. State: **proposal**, for `feat/new-character-start` and the first three quests.
-Computed by [first_hour.py](first_hour.py) on a server's own data; nobody played it.
+Computed by [first_hour.py](../../../tools/analysis/first_hour.py) on a server's own data; nobody played it.
 **Changed 24 Dec 2026: monsters hit at the classic's pace** (at least 2 s between two blows at attack speed 100, or the attack motion if longer; section 7), and 171 counts as 101. The first
 version had them hit 1.4 to 1.8 times as often. It gave 9.1 s for a naked level 1 against three dogs, and the trial of that day ten: the model and the server agreed. With the new pace it is 16 s.
 

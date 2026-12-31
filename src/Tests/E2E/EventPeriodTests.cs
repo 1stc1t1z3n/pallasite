@@ -11,7 +11,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// Game:Periods (docs/design/event-periods.md): a period of the configuration begins and ends while the server runs (the
+/// Game:Periods (docs/design/events/event-periods.md): a period of the configuration begins and ends while the server runs (the
 /// test moves its clock), and what drops in it drops only then
 /// </summary>
 public sealed class EventPeriodTests

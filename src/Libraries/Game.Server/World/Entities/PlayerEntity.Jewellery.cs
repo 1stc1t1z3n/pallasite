@@ -7,7 +7,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
-// Refined ore in jewellery (docs/design/ore-in-jewellery.md): the use of the diamond and the ore, the bonus of a worn piece and the clock of its ores.
+// Refined ore in jewellery (docs/design/items/ore-in-jewellery.md): the use of the diamond and the ore, the bonus of a worn piece and the clock of its ores.
 public partial class PlayerEntity
 {
     private static readonly EquipmentSlot[] JewellerySlots = [EquipmentSlot.BRACELET, EquipmentSlot.NECKLACE, EquipmentSlot.EARRING];

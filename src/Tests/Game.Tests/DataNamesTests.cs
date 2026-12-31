@@ -78,7 +78,7 @@ public class DataNamesTests
     }
 
     /// <summary>
-    /// The real path: an item_proto whose row has a Korean internal Name and a Western TranslatedName (Fixtures/item_proto_names, made with docs/design/server_data.py),
+    /// The real path: an item_proto whose row has a Korean internal Name and a Western TranslatedName (Fixtures/item_proto_names, made with tools/analysis/server_data.py),
     /// and an etc drop file in EUC-KR that names the item by the Korean name: the drop is found, the player reads the accents, and a name that is not there is one warning
     /// </summary>
     [Fact]

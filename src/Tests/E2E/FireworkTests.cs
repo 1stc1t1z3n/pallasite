@@ -9,7 +9,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Fireworks (docs/design/fireworks.md): the user and those who see him get it, one is used up, and the next waits</summary>
+/// <summary>Fireworks (docs/design/items/fireworks.md): the user and those who see him get it, one is used up, and the next waits</summary>
 public sealed class FireworkTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

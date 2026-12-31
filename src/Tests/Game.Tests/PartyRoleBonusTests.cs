@@ -8,7 +8,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>CG-19: what a role gives a member on the tick: near, far, the leader away and back, a leader whose Leadership fell (docs/design/party-roles.md)</summary>
+/// <summary>CG-19: what a role gives a member on the tick: near, far, the leader away and back, a leader whose Leadership fell (docs/design/social/party-roles.md)</summary>
 public class PartyRoleBonusTests
 {
     private sealed class Setup : IDisposable

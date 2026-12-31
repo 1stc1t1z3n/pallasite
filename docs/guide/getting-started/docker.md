@@ -60,7 +60,7 @@ PALLASITE_ADDRESS=203.0.113.10
 ```
 
 If that address belongs to your router or to a cloud NAT and not to this machine, add `PALLASITE_BIND=0.0.0.0`.
-Then `docker compose up -d`. The connections are not encrypted by default ([Cipher](../Configuration/common.md#cipher-adr-005)).
+Then `docker compose up -d`. The connections are not encrypted by default ([Cipher](../configuration/common.md#cipher-adr-005)).
 
 Docker opens published ports past the firewall of a Linux host (ufw, firewalld), so with `PALLASITE_BIND=0.0.0.0` the
 server is open to all who can reach the machine.
@@ -83,7 +83,7 @@ server use Docker Engine on Linux, or raise both limits (below) knowing that the
 
 ## Settings
 
-Any [setting](../Configuration/index.md) goes in `environment:` of the service, with `__` for `:`:
+Any [setting](../configuration/index.md) goes in `environment:` of the service, with `__` for `:`:
 
 ```yaml
     environment:
@@ -114,5 +114,5 @@ docker compose start
 **Update:** back up, then `git pull` and `docker compose up -d --build`; with a published version, change `PALLASITE_VERSION`,
 then `docker compose pull` and `docker compose up -d`. The volume stays, and the new version brings the database up to date. `docker compose down` keeps the volume too; `docker compose down -v` **deletes** it, with every account.
 
-Keep `stop_grace_period: 70s`: the stop writes what is waiting ([Write-behind and shutdown](../Configuration/write-behind.md)).
+Keep `stop_grace_period: 70s`: the stop writes what is waiting ([Write-behind and shutdown](../configuration/write-behind.md)).
 With `docker stop`, add `-t 70`.

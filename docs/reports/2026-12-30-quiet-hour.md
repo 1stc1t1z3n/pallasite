@@ -5,12 +5,12 @@ One hour on a quiet machine on 2026-12-30, after the measurement of the respawn 
 **In short**
 
 - The long ticks of a running server (59 ms in the run that looked at them) are pauses of the garbage collector.
-- Guild war (200 fighters, 100 watchers) and kingdom war (300 players): the p99 of a tick in the fight is under 2 ms, against the 20 ms of the [ROADMAP](../plan/ROADMAP.md).
-- 30 dungeon copies: a first number only. Test 28 of [dungeon pieces](../design/dungeon-pieces.md) is **not** run as it is written.
+- Guild war (200 fighters, 100 watchers) and kingdom war (300 players): the p99 of a tick in the fight is under 2 ms, against the 20 ms of the [ROADMAP](../project/ROADMAP.md).
+- 30 dungeon copies: a first number only. Test 28 of [dungeon pieces](../design/dungeons/dungeon-pieces.md) is **not** run as it is written.
 
 Machine: AMD Ryzen AI 9 365 (10 cores / 20 threads), 31 GB of RAM visible, Windows 11; .NET SDK 11.0.101, Release, `GCNoAffinitize`. No build or test of anyone else ran. The server of `origin/main` at `1829a1e44`; server and bots on the same machine; tick rate 100 Hz; SQLite. The load test that ran the two wars had the throwaway line of the next section in it; the product code is that of `origin/main`.
 
-**The collector these numbers are for.** The load test (the long ticks and both wars) runs the **server collector with DATAS**, the runtime's default: it sets `ServerGarbageCollection`, and no `DOTNET_GC*` variable changed it but `DOTNET_GCNoAffinitize=1`, which the projects set anyway. That is what `Executables/Single` runs. `Executables/Game` sets nothing and runs the **workstation collector, concurrent**, and so did the dungeon probe. The pauses below say nothing of how long they are in `Game` ([collector settings](../docs/Guides/market-before-turning-on.md#the-garbage-collector-on-a-small-machine)).
+**The collector these numbers are for.** The load test (the long ticks and both wars) runs the **server collector with DATAS**, the runtime's default: it sets `ServerGarbageCollection`, and no `DOTNET_GC*` variable changed it but `DOTNET_GCNoAffinitize=1`, which the projects set anyway. That is what `Executables/Single` runs. `Executables/Game` sets nothing and runs the **workstation collector, concurrent**, and so did the dungeon probe. The pauses below say nothing of how long they are in `Game` ([collector settings](../guide/guides/market-before-turning-on.md#the-garbage-collector-on-a-small-machine)).
 
 ## The long ticks
 
@@ -59,7 +59,7 @@ No bot failed a step and the server logged no error. It refused 466 movements of
 
 No bot failed a step and the server logged no error; 104 movements were refused as too fast.
 
-**What it decides:** on the tick, nothing stands against `Places` 100: the p99 is under 7 ms in every step. The bytes are 3.9 MB/s in all in the fight, about 13 KB/s for each player. The fight is Sword Spin only with a small hit, so it is the least a fight with every class costs (see [kingdom war](../design/kingdom-war.md), section 3). Whether to raise `Places`, and to switch the war on, is not decided here: it was not tried with a real client.
+**What it decides:** on the tick, nothing stands against `Places` 100: the p99 is under 7 ms in every step. The bytes are 3.9 MB/s in all in the fight, about 13 KB/s for each player. The fight is Sword Spin only with a small hit, so it is the least a fight with every class costs (see [kingdom war](../design/combat/kingdom-war.md), section 3). Whether to raise `Places`, and to switch the war on, is not decided here: it was not tried with a real client.
 
 ## 30 dungeon copies (DG-21)
 

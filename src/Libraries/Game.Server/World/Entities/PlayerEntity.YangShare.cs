@@ -8,7 +8,7 @@ using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
 
-// Yang picked up by a member of a party (docs/design/party-yang.md): equal parts for the members near him, each a pick-up of its own
+// Yang picked up by a member of a party (docs/design/social/party-yang.md): equal parts for the members near him, each a pick-up of its own
 public partial class PlayerEntity
 {
     /// <summary>

@@ -40,9 +40,10 @@ const config = {
       /** @type {import('@docusaurus/preset-classic').Options} */
       ({
         docs: {
+          path: '../guide',
           routeBasePath: '/',
           sidebarPath: './sidebars.js',
-          editUrl: 'https://github.com/1stc1t1z3n/pallasite/tree/main/docs',
+          editUrl: 'https://github.com/1stc1t1z3n/pallasite/tree/main/docs/site',
           beforeDefaultRemarkPlugins: [remarkGithubAdmonitionsToDirectives],
         },
         blog: false,

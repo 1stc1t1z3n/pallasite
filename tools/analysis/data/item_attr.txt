@@ -1,5 +1,5 @@
 # Bonuses 1 to 5 (item_attr): a Pallasite design, not a dump. Explanation and sources in
-# docs/design/item-bonuses.md. Format of ItemAttributeTables: apply, weight, values of levels 1 to 5
+# docs/design/items/item-bonuses.md. Format of ItemAttributeTables: apply, weight, values of levels 1 to 5
 # and the maximum level for each item type (0: never drawn for that type).
 # apply                 weight lv1  lv2  lv3  lv4  lv5  weapon body wrist foots neck head shield ear
 # attack against races

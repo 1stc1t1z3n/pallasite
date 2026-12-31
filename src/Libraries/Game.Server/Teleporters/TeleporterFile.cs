@@ -6,7 +6,7 @@ using Pallasite.API.Game.Types;
 namespace Pallasite.Game.Teleporters;
 
 /// <summary>
-/// A teleporter, as <c>teleporters/&lt;id&gt;.json</c> says it (docs/design/teleporters.md): the NPC who takes a player to another map, with the
+/// A teleporter, as <c>teleporters/&lt;id&gt;.json</c> says it (docs/design/world/teleporters.md): the NPC who takes a player to another map, with the
 /// destinations he offers. Coordinates are those of <c>/goto</c>: units of 100 from the corner of the map. The numbers (levels, prices) are the
 /// realm's own and live only in the data folder.
 /// </summary>

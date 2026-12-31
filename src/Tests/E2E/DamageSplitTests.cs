@@ -6,7 +6,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>BAL-05 (second half): two players who are not in a party share a kill by the damage each did (docs/design/damage-split.md)</summary>
+/// <summary>BAL-05 (second half): two players who are not in a party share a kill by the damage each did (docs/design/combat/damage-split.md)</summary>
 public sealed class DamageSplitTests
 {
     [Fact]

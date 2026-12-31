@@ -1,6 +1,6 @@
 # Fishing
 
-Rules: [docs/design/fishing.md](../../design/fishing.md). Two parts: the options (`Game:Fishing`) and the data file `fishing.json`.
+Rules: [docs/design/items/fishing.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/items/fishing.md). Two parts: the options (`Game:Fishing`) and the data file `fishing.json`.
 
 ## Options
 

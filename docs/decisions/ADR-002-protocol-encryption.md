@@ -56,7 +56,7 @@ Finding of S0-04 (PR #7): our server **encrypts nothing**.
    would protect nothing against someone using a real client, because bots and injectors send through the same path).
 
 The protocol divergences in dispute (Attack 8 vs 48 bytes, AttackBroadcast 0xDC, HackCheck 255/256, ShopItem price
-4/8 bytes) are listed in `docs/qa/reference-client-validation.md`.
+4/8 bytes) are listed in `docs/project/reference-client-validation.md`.
 
 ## Options
 

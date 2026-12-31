@@ -1,6 +1,6 @@
 # Guild land
 
-Rules: [docs/design/guild-land.md](../../design/guild-land.md). Guild land is on when the data folder has `lands.json`. Without the file nothing changes: no agent, no packet. There are no options. The file is read once at the start and a mistake stops the start with the reason.
+Rules: [docs/design/guilds/guild-land.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/guilds/guild-land.md). Guild land is on when the data folder has `lands.json`. Without the file nothing changes: no agent, no packet. There are no options. The file is read once at the start and a mistake stops the start with the reason.
 
 So far a Guild's owner can buy a plot from the Land Agent and, when the data folder also has `buildings.json`, put buildings on it. The loss of an unused plot comes later.
 

@@ -1,7 +1,7 @@
 # Potion brewing (CG-22)
 
 Herbs become juices, waters and dews at a person. The persons, recipes and numbers are the realm's: `brewing.json`
-([configuration](../docs/Configuration/brewing.md)); without the file there is no brewing.
+([configuration](../../guide/configuration/brewing.md)); without the file there is no brewing.
 
 Public pages: `Baek-Go` on the German, English, Portuguese, Hungarian and Polish Metin2 wikis (`https://<language>-wiki.metin2.gameforge.com`),
 the German `Kräuterkunde`, the English `Potions`, the Portuguese `Produção de Poções`, the Hungarian `Italok` and the pages of the juices.

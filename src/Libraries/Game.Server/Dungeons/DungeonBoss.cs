@@ -1,6 +1,6 @@
 namespace Pallasite.Game.Dungeons;
 
-/// <summary>The boss of a phase that ends by <c>{"killed": vnum}</c> and what it does by moves (docs/design/dungeon-pieces.md, P17). Metres and seconds</summary>
+/// <summary>The boss of a phase that ends by <c>{"killed": vnum}</c> and what it does by moves (docs/design/dungeons/dungeon-pieces.md, P17). Metres and seconds</summary>
 /// <param name="PlainBlows">False: it hits only by moves</param>
 /// <param name="MovesBelowPercent">No move while it has more life than this</param>
 internal sealed record PhaseBoss(IReadOnlyList<BossMove>? Moves = null, bool PlainBlows = true, int MovesBelowPercent = 100, IReadOnlyList<BossBand>? Bands = null)

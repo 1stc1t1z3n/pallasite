@@ -1,6 +1,6 @@
 # Biologist
 
-Status: built, as a script in the quest language: the page [The Biologist](../docs/Guides/biologist.md) holds the whole script with invented numbers and the tests play it. Parity rows in `docs/qa/classic-parity.md` (source [Biologist Quests](https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests)).
+Status: built, as a script in the quest language: the page [The Biologist](../../guide/guides/biologist.md) holds the whole script with invented numbers and the tests play it. Parity rows in `docs/project/classic-parity.md` (source [Biologist Quests](https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests)).
 No game table is in this repository: the levels come from the realm's `quests/biologist.quest`. No script means no Biologist.
 
 ## What a player does

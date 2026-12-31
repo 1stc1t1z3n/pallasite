@@ -29,7 +29,7 @@ What does not count, and is not sped up: metins (stones), bosses (by rank, not b
 A copy of a map (a dungeon) has its own counters and starts at nothing. The retries of a point that found no ground to stand on keep their own times
 (the second after a failed entry, the time of the point for missing members): this rule is for the deaths.
 
-The settings are in `docs/docs/Configuration/game.md`, section `Game:Respawn`: on or off (off by default), the lowest factor, and a list by map
+The settings are in `docs/guide/configuration/game.md`, section `Game:Respawn`: on or off (off by default), the lowest factor, and a list by map
 that switches it off or gives it another factor. They are checked at the start.
 
 ## The classic clock (Game:Respawn:Classic, on by default)

@@ -9,7 +9,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>A player's skill against monsters with SP drain (docs/design/monster-magic-blows.md)</summary>
+/// <summary>A player's skill against monsters with SP drain (docs/design/monsters/monster-magic-blows.md)</summary>
 public class MonsterSpiritDrainSkillTests
 {
     // a spin around its user, a fixed 300 on every victim within 5000, 10 at most, no cooldown

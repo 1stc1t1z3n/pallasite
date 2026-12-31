@@ -127,7 +127,7 @@ The queue is the rule for every change of the world. One kind of flow may talk t
 answer before anything is changed**, where "somebody was faster" is the normal case and not an error. A refused unit goes to the dead
 letter and ends the session of its players (point 6); that is right for a fault and wrong for a race that happens every day.
 
-The player market is the first (docs/design/player-market.md, "Two buyers at the same moment"). Its **hold** is one conditional `UPDATE`
+The player market is the first (docs/design/economy/player-market.md, "Two buyers at the same moment"). Its **hold** is one conditional `UPDATE`
 in a short transaction of its own, outside the queue and off the tick (`IMarketRepository.TryHoldAsync`):
 
 - It sets who holds the row and until when (`HeldBy`, `HeldUntil`, by the database's clock) only if the row is free for this kind of

@@ -4,7 +4,7 @@
 Reads a server's data folder and prints aggregates; nothing of that data is written to this repository (CLAUDE.md, rule 9).
 The formulas are the server's (Entity.MeleeAttackValue, Potions, the refill at each quarter of a level). Standard library only.
 
-    python -I docs/design/first_hour.py --data <server>/data [--runs 2000]
+    python -I tools/analysis/first_hour.py --data <server>/data [--runs 2000]
 """
 import argparse
 import math

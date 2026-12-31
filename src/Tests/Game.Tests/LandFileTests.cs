@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>What <c>lands.json</c> is refused for without a world (docs/docs/Configuration/guild-land.md)</summary>
+/// <summary>What <c>lands.json</c> is refused for without a world (docs/guide/configuration/guild-land.md)</summary>
 public class LandFileTests
 {
     private static string Plot(uint id, int x, string more = "", string price = "100", int level = 10, string map = "a") =>

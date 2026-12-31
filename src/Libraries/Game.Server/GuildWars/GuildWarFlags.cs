@@ -27,7 +27,7 @@ internal sealed class WarFlag(uint guild, uint vnum, ulong effect, (int X, int Y
     public bool Resting { get; set; }
 }
 
-/// <summary>The flag war (type 2, docs/design/guild-war-maps.md, section 8). Looked at every half second on the tick; memory only</summary>
+/// <summary>The flag war (type 2, docs/design/guilds/guild-war-maps.md, section 8). Looked at every half second on the tick; memory only</summary>
 internal sealed class GuildWarFlags(GuildWarBook book, GuildWarScore score)
 {
     /// <summary>The effects 36 and 37 of the two effect fields: whose flag is carried</summary>

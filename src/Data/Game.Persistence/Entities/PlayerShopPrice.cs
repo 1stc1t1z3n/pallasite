@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Pallasite.Game.Persistence.Entities;
 
 /// <summary>
-/// What one piece of an item cost in the last shops of the character, for the next one (docs/design/private-shops.md). Written whole through the
+/// What one piece of an item cost in the last shops of the character, for the next one (docs/design/economy/private-shops.md). Written whole through the
 /// write-behind queue (<see cref="WriteBehindQueue.SaveShopPrices"/>)
 /// </summary>
 public class PlayerShopPrice

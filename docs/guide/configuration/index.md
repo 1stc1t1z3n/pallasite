@@ -74,7 +74,7 @@ default path in development is `src/Executables/Game/data`
 * `936skilltable.txt`
 * [atlasinfo.txt](atlasinfo.md)
 * [exp.csv](exp.md)
-* [exp_guild.csv](exp_guild.md)
+* [exp_guild.csv](exp-guild.md)
 * [shops.tsv](shops.md)
 * [fishing.json](fishing.md)
 * [mining.json](mining.md)
@@ -83,8 +83,8 @@ default path in development is `src/Executables/Game/data`
 * [brewing.json](brewing.md)
 * `group.txt`
 * `group_group.txt`
-* [`item_proto`](item_mob_proto.md)
-* [`mob_proto`](item_mob_proto.md)
+* [`item_proto`](item-mob-proto.md)
+* [`mob_proto`](item-mob-proto.md)
 * `skilltable.txt`
 * [`maps/*/boss.txt`, `maps/*/npc.txt`, `maps/*/regen.txt`, `maps/*/stone.txt`](spawns.md)
 * `maps/*/Town.txt`: one line (`x y`, used for every kingdom) or four, in this order: common, Shinsoo, Chunjo, Jinno. The numbers are in map cells of 100 world units, from the corner of the map. A point on blocked ground or outside the map is named at the start with its map and takes the nearest one that serves.

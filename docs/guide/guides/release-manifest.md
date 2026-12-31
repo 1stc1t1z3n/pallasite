@@ -44,7 +44,7 @@ A realm with several channels has them in its entry, and `game` is the first of 
 ```
 
 They are not written by hand: `channels` takes them from `Game:Channels` of the settings file of the game servers
-([Channels](../Configuration/game.md#channels)), so the servers and the clients read one list. Every channel there needs a `Host` and a `Port`. The
+([Channels](../configuration/game.md#channels)), so the servers and the clients read one list. Every channel there needs a `Host` and a `Port`. The
 file is read alone: a list given by environment variables is not seen. The keys are those of `game`: all the channels use the same signing key.
 With one channel, or no list, nothing is written.
 

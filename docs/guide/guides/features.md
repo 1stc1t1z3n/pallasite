@@ -1,7 +1,7 @@
 # Writing a feature
 
 A feature is a project in `src/Features` that the server lists and the configuration turns on. The core does not know about
-it. The reasons are in [ADR-008](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/plan/ADR-008-features-as-modules.md),
+it. The reasons are in [ADR-008](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/decisions/ADR-008-features-as-modules.md),
 and `src/Features/DailyEvent` is a complete example.
 
 > [!WARNING]

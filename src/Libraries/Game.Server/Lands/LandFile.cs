@@ -11,7 +11,7 @@ internal sealed record Plot(uint Id, string? Map, int X, int Y, int Width, int H
     public bool Holds(int x, int y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
 }
 
-/// <summary><c>lands.json</c> (docs/docs/Configuration/guild-land.md): the NPC that sells and the plots</summary>
+/// <summary><c>lands.json</c> (docs/guide/configuration/guild-land.md): the NPC that sells and the plots</summary>
 internal sealed record LandFile(uint Agent, IReadOnlyList<Plot?>? Lands)
 {
     /// <summary>The list of a map's plots goes in one packet, whose size is 16 bits: 3 bytes and 24 for each plot</summary>

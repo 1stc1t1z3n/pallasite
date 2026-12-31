@@ -15,4 +15,4 @@ green and white), a right click lights one, and there is a Christmas one.
 
 The server sends `TPacketGCCreateFly` with the kind of the firework (7 to 12 for the colours, 13 for Christmas) and the user as both ends; the client
 picks where it bursts. The item table gives these items no kind or value that says which is which, so the list is in the settings:
-`Game:Special:Fireworks` ([Game settings](../docs/Configuration/game.md)).
+`Game:Special:Fireworks` ([Game settings](../../guide/configuration/game.md)).

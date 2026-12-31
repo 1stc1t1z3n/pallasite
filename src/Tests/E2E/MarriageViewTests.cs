@@ -17,7 +17,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>CG-10, part M2: the pair of a character who is in the game (docs/design/marriage.md), with two bots</summary>
+/// <summary>CG-10, part M2: the pair of a character who is in the game (docs/design/social/marriage.md), with two bots</summary>
 public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestServer>
 {
     private PlayerEntity Pl(string name) => (PlayerEntity)server.Player(name);

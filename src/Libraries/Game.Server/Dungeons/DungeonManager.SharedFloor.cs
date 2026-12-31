@@ -10,7 +10,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// The first floor that everybody shares (docs/design/dungeon-pieces.md, P12): the guard's map itself, open as any other, with a stone of the
+/// The first floor that everybody shares (docs/design/dungeons/dungeon-pieces.md, P12): the guard's map itself, open as any other, with a stone of the
 /// dungeon's own on a clock from its own start. The group of the last blow, or the whole floor when the file says so, goes up by the way of the guard,
 /// into a copy of its own.
 /// Nothing of it is saved: after a restart a stone stands again

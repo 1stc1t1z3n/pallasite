@@ -73,7 +73,7 @@ public class ClientPacketTests
 
     private static readonly Dictionary<string, Wire> Cases = new()
     {
-        // ---- client to server, no feature behind them yet (docs/design/client-packets.md)
+        // ---- client to server, no feature behind them yet (docs/design/client/client-packets.md)
         ["ItemDropMoney"] = new(new ItemDropMoney { Window = Inv, Position = 0x0203, Gold = 100, Cheque = 2 },
             "0C 01 03 02 64 00 00 00 02 00 00 00 00"),
         ["WarpRequest"] = new(new WarpRequest(), "41 00"),
@@ -95,7 +95,7 @@ public class ClientPacketTests
         ["GuildNewsAdd (accent)"] = new(new GuildNewsAddPacket { Message = "Ol\u00e1" }, "50 05 03 4F 6C E1 00 00"),
         ["GuildNewsAdd (50 characters)"] = new(new GuildNewsAddPacket { Message = new string('x', 50) }, "50 05 32 " + string.Join(' ', Enumerable.Repeat("78", 50)) + " 00 00"),
         ["GuildNewsAdd (255 characters)"] = new(new GuildNewsAddPacket { Message = new string('x', 255) }, "50 05 FF " + string.Join(' ', Enumerable.Repeat("78", 255)) + " 00 00"),
-        // the party finder (PF-02): packets of this server, with no struct in the original client. Sizes of docs/design/party-finder.md, section 6
+        // the party finder (PF-02): packets of this server, with no struct in the original client. Sizes of docs/design/social/party-finder.md, section 6
         ["PartyFinderGet"] = new(new PartyFinderGet { Request = 0x01020304, Kind = FinderGetKind.Parties, Target = 0x0506, Page = 7 }, "E8 04 03 02 01 01 06 05 07 00"),
         ["PartyFinderAct"] = new(new PartyFinderAct { Request = 0x01020304, Kind = FinderActKind.Accept, Number = 0x05060708, Target = 10 }, "E9 04 03 02 01 04 08 07 06 05 0A 00 00"),
         ["GuildRemoveMemberRequest"] = new(new GuildRemoveMemberRequest { PlayerId = 0x01020304 }, "50 01 04 03 02 01 00"),

@@ -140,16 +140,16 @@ the monsters:
 | 8 | about 18 min, held by the waves | 3.4 M | 11 M |
 
 The minutes are an estimate from the same model, with walking and waiting added; they were not played. With four it is 1.2 times
-what one hunts alone in the red forest with B (8.0 M), inside the ceiling of 1.25 of [creating-content.md](creating-content.md). With two and with
+what one hunts alone in the red forest with B (8.0 M), inside the ceiling of 1.25 of [creating-content.md](../creating-content.md). With two and with
 eight it is about 1.4 times, above it: to be measured before opening. A party that can stand the first floor of the Grotto of Exile makes more there (17 M and up), so
-the tower does not become the only place to go. Whoever does nothing in the party gets nothing: [party-taking-part.md](party-taking-part.md).
+the tower does not become the only place to go. Whoever does nothing in the party gets nothing: [party-taking-part.md](../social/party-taking-part.md).
 
 ### Prizes
 The Reaper and the four stones drop nothing on the ground: otherwise a party would enter, break the stones, leave and enter again. The other monsters
 drop what their tables say. At the end, each member who took part and still has one of the two prizes of the day gets **their own**. Many parties run at the
 same time and each member draws, so most chances are lower than the ones of a boss in the open. The scroll and the soul stone are higher, for the reason below:
 
-| Prize | Boss of 75 in the open ([drop-tables.md](drop-tables.md)) | Tower, each member |
+| Prize | Boss of 75 in the open ([drop-tables.md](../items/drop-tables.md)) | Tower, each member |
 |---|---:|---:|
 | piece of equipment of 65 to 75, with the upgrade of a boss | 3 | 1 |
 | skill book | — | 1 |
@@ -164,7 +164,7 @@ same time and each member draws, so most chances are lower than the ones of a bo
 | yang | | 60,000 |
 
 **Scroll and soul stone (27 Dec 2026).** An open boss falls in minutes, and a run takes about 25. So these two are measured against 25 minutes of hunting outside, with its metins, and a run
-gives at most 1.25 times that, the ceiling of [creating-content.md](creating-content.md). How often is our choice, no public source.
+gives at most 1.25 times that, the ceiling of [creating-content.md](../creating-content.md). How often is our choice, no public source.
 
 | Each member, party of four | 25 minutes outside | One run | Run against outside | Prize against an open boss |
 |---|---:|---:|---:|---:|

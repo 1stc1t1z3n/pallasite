@@ -1,6 +1,6 @@
 # Dungeon pieces for a tower of many floors
 
-Author: `game-designer`, 27 Dec 2026. State: **first the classic tower, then the rest.** P1 to P3, P6 and P10 to P22 are built (DG-15 to DG-20, DG-22, DG-23 and DG-25 of the [backlog](../plan/BACKLOG.md)); P4, P5 and P7 to P9 wait for a realm that asks.
+Author: `game-designer`, 27 Dec 2026. State: **first the classic tower, then the rest.** P1 to P3, P6 and P10 to P22 are built (DG-15 to DG-20, DG-22, DG-23 and DG-25 of the [backlog](../../project/BACKLOG.md)); P4, P5 and P7 to P9 wait for a realm that asks.
 It adds to [instances.md](instances.md), which stays the page of the engine. Numbers in the examples are invented; the numbers of a real dungeon belong to the realm's own file.
 
 **For the player:** the classic climb. Strangers and friends meet at the first stone and go up together, look for the true stone among false ones, drag key stones from the
@@ -20,7 +20,7 @@ bag onto the seals, try their luck at the smith, and one strong enough takes all
 | Deaths, the longest life of a copy, what is said at each floor | `deaths`, `timeLimitSeconds`, `say` |
 | Nothing on the ground from a stone or a boss | `noDrops` |
 | A prize for each one who took part, once a day, kept while the bag is full | `prize`, the share of work and the acts |
-| A chest as a prize | [item-boxes.md](item-boxes.md): the prize is the chest, and the chest opens from the bag |
+| A chest as a prize | [item-boxes.md](../items/item-boxes.md): the prize is the chest, and the chest opens from the bag |
 | Picking a thing up, clicking a figure | the pick up and click packets, already read by the server |
 
 A classic tower also needs **no prize of the file**: its bosses drop their chests by the drop tables, to who did the most damage, and a list of the tables can ask a level of him.
@@ -98,7 +98,7 @@ the copy, with a click instead of the drag. This is both: **the key is a real ce
 - **The player has a set of the keys in his bag, compared by reference**, as the bag's own marks of what is being written are. A field on the item alone could be lost by a copy or a serialization, and the key would become an ordinary item.
 - `ItemInstance` also gets a mark that lives only in memory, as `SplitFrom` does. It is the second line, for who sees the item and not the player: the writers and plugins.
 - **`IsHeld` reads the set and answers yes for a key**, also for one whose copy has ended. That is the one question that every way out of a cell asks already: move, drop, destroy, use, sell, trade, shop, storage, sash, upgrade, stack, quest, death. So all of them refuse it with no new code, and the test that tries each way covers it.
-- **Whatever counts the bag by item number without asking `IsHeld` must not count a key**: the counters of what a quest wants carried, a delivery, a plugin. The start refuses such a number (below), and the bag's list shows the mark to plugins ([API-BREAKS.md](../plugins/API-BREAKS.md)).
+- **Whatever counts the bag by item number without asking `IsHeld` must not count a key**: the counters of what a quest wants carried, a delivery, a plugin. The start refuses such a number (below), and the bag's list shows the mark to plugins ([API-BREAKS.md](../../project/API-BREAKS.md)).
 - **Three roads let it through, each asked before `IsHeld`, each whole in one step of the tick with no await:** give (`ItemGive`, on an object), use (`ItemUse`), drop (`ItemDrop`). They go to the copy and never on to the road of real items. Its pick up goes the same way.
 
 | The danger | What stops it |
@@ -130,7 +130,7 @@ A later road for items (mail, a storage of the guild) asks `IsHeld` where it sta
 
 At each road the server asks again: the key is of **this** copy and the copy is alive, he is alive, inside it, in the phase that runs, within reach, the object open, and the key **this very one** at that cell. Two members on one key or one object in one tick: the first gets it, the second changes nothing.
 
-Closing an object counts as one cast on a member for [taking part](party-taking-part.md), where a prize asks for it.
+Closing an object counts as one cast on a member for [taking part](../social/party-taking-part.md), where a prize asks for it.
 
 `Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; `mostInBag` outside 1 to 45; and **a phase with a key of which no `from` comes back** (P3 or `waves`), for its keys could run out. One case cannot run out and loads: the key the phase ends by, used with a right click (`until.used` without `on`), with `everyKills` `[1, 1]`; the thing a phase ends by that way never goes from the ground.
 
@@ -249,7 +249,7 @@ It needs no new saved data: the day's count of that prize is the proof. It gives
 "smiths": { "drawnFrom": [{ "npc": 102, "takes": "weapon" }, { "npc": 103, "takes": "armor" }, { "npc": 104, "takes": "jewel" }], "triesEach": 1, "chancePlus": 10 }
 ```
 
-One of the list is drawn when the phase begins, and stands at `goOn`'s place, so `goOn` has no `npc` of its own. **Dragging** a piece onto him opens the upgrade of [item-upgrading.md](item-upgrading.md); a **click** is P6. The same window, checks, yang, materials, risk and single write unit; the realm may leave out the yang (`"yang": false`) or the materials (`"materials": false`). `chancePlus` is in points on top of the table (0: as in town), never above 100.
+One of the list is drawn when the phase begins, and stands at `goOn`'s place, so `goOn` has no `npc` of its own. **Dragging** a piece onto him opens the upgrade of [item-upgrading.md](../items/item-upgrading.md); a **click** is P6. The same window, checks, yang, materials, risk and single write unit; the realm may leave out the yang (`"yang": false`) or the materials (`"materials": false`). `chancePlus` is in points on top of the table (0: as in town), never above 100.
 
 | Rule | Why |
 |---|---|
@@ -408,7 +408,7 @@ A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one 
 
 Both kinds of group boss are played whole by bots on made-up files, from the guard to the way out (DG-26, `DungeonGroupBossRunTests`).
 
-Helpers that a boss keeps calling are piece M7 of `docs/design/catacomb-pieces.md` (`around` and `experienceFor` inside `waves`), not part of this.
+Helpers that a boss keeps calling are piece M7 of `docs/design/dungeons/catacomb-pieces.md` (`around` and `experienceFor` inside `waves`), not part of this.
 
 Not covered: a mount that hits a stone harder, a monster that comes when another falls outside a dungeon, lines to the whole server, staying inside until the shut time ends.
 
@@ -505,7 +505,7 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 25 | P9 | all had the prize today; one had it yesterday; the day changes at the question | offered; refused with his name; refused |
 | 26 | P10 | confirm twice; relog after the try; no yang; refused write; a piece of another smith; 95 % with 10 more | one upgrade; no try; try kept; try back; refused, try kept; 100 % |
 | 27 | all | E2E: three bots, two in a party and a stranger, climb nine small floors with every piece of the classic tower; one relogs with a key | all go up from the first floor; the key on the ground; copy gone |
-| 28 | all | 30 copies of 260 monsters alive, with keys and monsters that come back, 8 players in each; the same at 60 is the baseline | tick p99 below 20 ms, half of the 40 ms between two ticks at 25 Hz (the target of the [ROADMAP](../plan/ROADMAP.md)); no allocation in the tick. **The gate for raising `MaxMonstersAtOnce`** |
+| 28 | all | 30 copies of 260 monsters alive, with keys and monsters that come back, 8 players in each; the same at 60 is the baseline | tick p99 below 20 ms, half of the 40 ms between two ticks at 25 Hz (the target of the [ROADMAP](../../project/ROADMAP.md)); no allocation in the tick. **The gate for raising `MaxMonstersAtOnce`** |
 | 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | the run is lost, everybody outside; won |
 | 30 | P11 | the time said, for limits of 900, 600, 90 and 30 | at the start and at 10, 5 and 1 minutes left, those that fit |
 | 31 | P1 | a false one that loses the percent; one killed in one blow beyond it | it goes with its line, no loot, no experience, no kill; the same |

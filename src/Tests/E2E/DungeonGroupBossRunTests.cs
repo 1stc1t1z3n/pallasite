@@ -65,7 +65,7 @@ internal static class WholeRun
 }
 
 /// <summary>
-/// DG-26: two made-up group bosses with the pieces of docs/design/dungeon-pieces.md one after another, each played by two bots from the guard to the
+/// DG-26: two made-up group bosses with the pieces of docs/design/dungeons/dungeon-pieces.md one after another, each played by two bots from the guard to the
 /// way out. Each piece has its own tests; here they are in one run
 /// </summary>
 public sealed class DungeonGroupBossRunTests

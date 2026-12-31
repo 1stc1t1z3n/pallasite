@@ -7,7 +7,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The horse's name (docs/design/horse.md): bought with an item, lasts real days, belongs to the player and not to the horse</summary>
+/// <summary>The horse's name (docs/design/characters/horse.md): bought with an item, lasts real days, belongs to the player and not to the horse</summary>
 public partial class PlayerEntity
 {
     private bool _horseNameWarned;

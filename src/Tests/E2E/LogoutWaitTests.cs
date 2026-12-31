@@ -17,7 +17,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The wait before a log out, a change of character and a quit (docs/design/logout-wait.md), with the numbers of a new server</summary>
+/// <summary>The wait before a log out, a change of character and a quit (docs/design/world/logout-wait.md), with the numbers of a new server</summary>
 public sealed class LogoutWaitTests
 {
     private static readonly TimeSpan Timeout = TestServer.ConditionTimeout;

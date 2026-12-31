@@ -1,7 +1,10 @@
 # Who shares the experience of a party: taking part (S2-68)
 
+> **History.** Written before the build: its state line is the one it had then. What the server does now is in the code and in the
+> [parity list](../../project/classic-parity.md).
+
 Status: proposed, waiting for the owner. It adds one condition to [party-experience.md](party-experience.md); everything else
-there and in [damage-split.md](damage-split.md) stays.
+there and in [damage-split.md](../combat/damage-split.md) stays.
 
 ## The problem
 

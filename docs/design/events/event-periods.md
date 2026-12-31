@@ -1,7 +1,7 @@
 # Event periods
 
 State: **built** (the period, its drops, the daily event, and quests that know a period:
-[quest-language.md](quests/quest-language.md), 3.10). None is configured by default, so nothing changes for anybody. The options are in [Game settings](../docs/Configuration/game.md#periods).
+[quest-language.md](../quests/quest-language.md), 3.10). None is configured by default, so nothing changes for anybody. The options are in [Game settings](../../guide/configuration/game.md#periods).
 
 ## 1. What it is for
 

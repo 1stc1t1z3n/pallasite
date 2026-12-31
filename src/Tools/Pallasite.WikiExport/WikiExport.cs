@@ -42,7 +42,7 @@ internal sealed record WikiSource(
     BuildingFile? Buildings = null);
 
 /// <summary>
-/// The data of a server as players may read it (docs/docs/Guides/wiki-export.md): one list of rows per file, in the order of their numbers, so
+/// The data of a server as players may read it (docs/guide/guides/wiki-export.md): one list of rows per file, in the order of their numbers, so
 /// that the same data gives the same bytes. Chances and prices are worked out with the server's own code.
 /// </summary>
 internal static class WikiExport

@@ -627,7 +627,7 @@ To try it: `--play-quest level_hunts.quest --data data`, then `letter`, `0`, `ki
 
 ## A quest of a season
 
-At a feast the Guard wants wax for his lanterns. The quest comes with the feast and goes with it, and next year it is there again. The dates are not in the script: they are in the [options of the server](../Configuration/game.md#periods), under the name `halloween`. To have the feast next year, the operator changes the dates there and starts the server again.
+At a feast the Guard wants wax for his lanterns. The quest comes with the feast and goes with it, and next year it is there again. The dates are not in the script: they are in the [options of the server](../configuration/game.md#periods), under the name `halloween`. To have the feast next year, the operator changes the dates there and starts the server again.
 
 ```quest
 // The lanterns of the feast. The period 'halloween' and its dates are in the options of the realm.

@@ -2,7 +2,7 @@
 description: Plans and starts the next sprint with the agent team.
 ---
 
-1. Use the `producer` agent to read `docs/plan/ROADMAP.md` and `docs/plan/BACKLOG.md` and propose the
+1. Use the `producer` agent to read `docs/project/ROADMAP.md` and `docs/project/BACKLOG.md` and propose the
    goal and the items of the next sprint (1 week), respecting dependencies.
 2. Use the `tech-lead` agent to validate the proposal and split the items into tasks with an owner and
    acceptance criteria. The `producer` writes the tasks in the BACKLOG in a `docs/...` PR (`CLAUDE.md`,

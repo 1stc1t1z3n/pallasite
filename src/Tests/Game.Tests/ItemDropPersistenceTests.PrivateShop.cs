@@ -31,7 +31,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>
-/// The private shops (S2-62, docs/design/private-shops.md) at the player entities, with the database of
+/// The private shops (S2-62, docs/design/economy/private-shops.md) at the player entities, with the database of
 /// <see cref="ItemDropPersistenceTests"/>: each rule of the shop, and the invariants of a sale (one unit with both
 /// characters, nothing duplicated or lost, whatever the database or the sessions do).
 /// </summary>

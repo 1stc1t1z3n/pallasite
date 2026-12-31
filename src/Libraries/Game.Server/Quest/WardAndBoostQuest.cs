@@ -7,7 +7,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Quest;
 
 /// <summary>
-/// The windows of the items of the seventh and eighth skills (docs/design/ward-and-boost.md). It listens to nothing; its state keeps the skill
+/// The windows of the items of the seventh and eighth skills (docs/design/combat/ward-and-boost.md). It listens to nothing; its state keeps the skill
 /// points put into the two, for the removing scroll
 /// </summary>
 [Quest("ward_and_boost")]

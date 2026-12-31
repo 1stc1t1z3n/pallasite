@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Hunting on real spawn places under two respawn rules, what followers left behind add up to, and what a death and the recovery cost.
 
-The numbers of docs/design/classic-pace-2.md. The data folder of the server is given, only read, and only aggregates are
+The numbers of docs/design/characters/classic-pace-2.md. The data folder of the server is given, only read, and only aggregates are
 printed (CLAUDE.md, rule 9). Standard library only, about three minutes, on three cores.
 
-    python -I docs/design/respawn_model.py                 # self-check only, with made-up places
-    python -I docs/design/respawn_model.py --data <data>
+    python -I tools/analysis/respawn_model.py                 # self-check only, with made-up places
+    python -I tools/analysis/respawn_model.py --data <data>
 """
 import argparse
 import heapq

@@ -1,6 +1,6 @@
 # The tick with 10,000 dungeon monsters
 
-`Game:Dungeons:MaxMonstersOfCopies` is 6,000 by default and was measured up to 6,500 monsters ([dungeon pieces](../design/dungeon-pieces.md), P3). This page is a first look at about 10,000 (backlog S2-125). **It is not finished:** the machine was not quiet, there is one usable run of each size, and no size was run twice.
+`Game:Dungeons:MaxMonstersOfCopies` is 6,000 by default and was measured up to 6,500 monsters ([dungeon pieces](../design/dungeons/dungeon-pieces.md), P3). This page is a first look at about 10,000 (backlog S2-125). **It is not finished:** the machine was not quiet, there is one usable run of each size, and no size was run twice.
 
 **In short:** the default of 6,000 stays. Two quiet runs of 8 copies are owed before anybody raises it.
 

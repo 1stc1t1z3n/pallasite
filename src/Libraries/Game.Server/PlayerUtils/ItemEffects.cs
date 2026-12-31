@@ -16,7 +16,7 @@ internal static class ItemEffects
     public const uint MallAffect = 510;
 
     /// <summary>
-    /// The affect of the grilled fish that give experience (docs/design/experience-fish.md): a slot of its own, so one fish at a time, and it
+    /// The affect of the grilled fish that give experience (docs/design/items/experience-fish.md): a slot of its own, so one fish at a time, and it
     /// runs beside the shop's ring or potion (<see cref="MallAffect"/>)
     /// </summary>
     public const uint ExperienceFoodAffect = 570;
@@ -44,7 +44,7 @@ internal static class ItemEffects
     public static bool AbilityUpIsBuilt(EApplyType apply) =>
         apply is EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.DEF_GRADE_BONUS or EApplyType.RESIST_MAGIC;
 
-    /// <summary>What a juice, a water or a dew can give (docs/design/potion-brewing.md)</summary>
+    /// <summary>What a juice, a water or a dew can give (docs/design/items/potion-brewing.md)</summary>
     public static bool DrinkIsBuilt(EApplyType apply) =>
         AbilityUpIsBuilt(apply) || apply is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT;
 

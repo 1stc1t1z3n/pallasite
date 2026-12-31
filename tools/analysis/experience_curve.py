@@ -4,10 +4,10 @@
 A curve of our own: level 1 needs 300 and each level needs a fixed percentage more than the one before. The percentage
 changes every ten levels, level 90 adds a step, and the numbers are rounded to three digits. The parameters were chosen
 so that the total of each range stays within 2 % of the reference curve, which is only read, from a path, to compare.
-Standard library only. See docs/design/game-loop-and-balance.md, section 2.6.
+Standard library only. See docs/design/characters/game-loop-and-balance.md, section 2.6.
 
-    python -I docs/design/experience_curve.py                                      # self-check, writes the file
-    python -I docs/design/experience_curve.py --reference <data>/exp.csv [--share <server>/share]     # compares too
+    python -I tools/analysis/experience_curve.py                                      # self-check, writes the file
+    python -I tools/analysis/experience_curve.py --reference <data>/exp.csv [--share <server>/share]     # compares too
 """
 import argparse
 import os

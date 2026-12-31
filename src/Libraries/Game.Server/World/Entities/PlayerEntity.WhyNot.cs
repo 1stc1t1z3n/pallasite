@@ -134,7 +134,7 @@ internal readonly record struct Refusal(Reason Reason, int Argument = 0)
 public partial class PlayerEntity
 {
     /// <summary>
-    /// "May this player do this now, and if not, why?" (docs/design/arenas.md, AR-01): one list for the market, the trade and the shops, the
+    /// "May this player do this now, and if not, why?" (docs/design/combat/arenas.md, AR-01): one list for the market, the trade and the shops, the
     /// storage, the sorting of the bag, the founding of a guild and the visits to a shop; the portals, the dungeons and the arenas ask the
     /// same. Null: yes. The first reason in the order of <see cref="Reason"/> wins, so the same state gives the same answer everywhere.
     /// A module that has its own wording uses <see cref="Refusal.Reason"/> with its text, and sends <see cref="Refusal.Text"/> when it has none.

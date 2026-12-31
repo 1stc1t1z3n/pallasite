@@ -11,7 +11,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The PvP modes, the mark and the protection of the low levels (docs/design/pvp-modes.md)</summary>
+/// <summary>The PvP modes, the mark and the protection of the low levels (docs/design/combat/pvp-modes.md)</summary>
 public sealed class PvpModeTests : IDisposable
 {
     private TickWorld _world = null!;

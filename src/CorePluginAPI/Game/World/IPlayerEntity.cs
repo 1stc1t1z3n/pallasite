@@ -14,7 +14,7 @@ public interface IPlayerEntity : IEntity
 {
     long Mana { get; set; }
 
-    /// <summary>Whether this player is hidden from <paramref name="viewer"/>: true only for a hidden one he may not see (docs/design/visibility.md)</summary>
+    /// <summary>Whether this player is hidden from <paramref name="viewer"/>: true only for a hidden one he may not see (docs/design/world/visibility.md)</summary>
     bool IsHiddenFrom(IEntity viewer) => false;
 
     /// <summary>Its client asked for our notices (see <c>PlayerExtensions.SendNotice</c>); false for anything that is not a real connection</summary>
@@ -52,7 +52,7 @@ public interface IPlayerEntity : IEntity
     /// <summary>His rank shows as neutral to all (a worn item): who may hit him, and his own rights to hit, go by that</summary>
     bool RankHidden => false;
 
-    /// <summary>The PvP mode the player is in (docs/design/pvp-modes.md); peaceful when the modes are off</summary>
+    /// <summary>The PvP mode the player is in (docs/design/combat/pvp-modes.md); peaceful when the modes are off</summary>
     EPvpMode PvpMode => EPvpMode.PEACEFUL;
 
     /// <summary>Marked for hitting a player its mode let it hit: anyone of its kingdom may hit it, and its death costs nothing</summary>
@@ -105,7 +105,7 @@ public interface IPlayerEntity : IEntity
     /// <summary>The player's guild as it was read in memory (at login and when it changed); <c>null</c> without one</summary>
     GuildData? Guild { get; }
 
-    /// <summary>The number of the horse the player rides, which the others see (docs/design/horse.md); 0 on foot</summary>
+    /// <summary>The number of the horse the player rides, which the others see (docs/design/characters/horse.md); 0 on foot</summary>
     uint MountVnum { get; }
 
     /// <summary>The vnum of the monster he is turned into by a polymorph ball, which the others see; 0 in his own form</summary>

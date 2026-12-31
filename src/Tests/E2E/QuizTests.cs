@@ -28,7 +28,7 @@ using Pallasite.Game.Mining;
 
 namespace E2E;
 
-/// <summary>The quiz event (docs/design/quiz-event.md): the opening, who gets in, what the hall refuses and the end by force</summary>
+/// <summary>The quiz event (docs/design/events/quiz-event.md): the opening, who gets in, what the hall refuses and the end by force</summary>
 public partial class QuizTests
 {
     private const uint Keeper = 9104;

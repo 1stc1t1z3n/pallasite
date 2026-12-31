@@ -34,7 +34,7 @@ internal sealed class AskedPiece
 }
 
 /// <summary>
-/// The Alchemist takes old pieces for Energy Fragments (docs/design/alchemist.md): the file, the checks and the exchange. The question is in
+/// The Alchemist takes old pieces for Energy Fragments (docs/design/items/alchemist.md): the file, the checks and the exchange. The question is in
 /// <see cref="Quest.AlchemistQuest"/>. All on the tick; the client only names a cell.
 /// </summary>
 public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProvider files, IItemManager items) : ILoadable

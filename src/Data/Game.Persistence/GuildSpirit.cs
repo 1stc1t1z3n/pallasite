@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Pallasite.Game.Persistence;
 
 /// <summary>
-/// The guild's spirit (docs/design/guilds.md): the most a guild keeps is <see cref="Max"/> of its level, a spirit never written (null) is full, and every
+/// The guild's spirit (docs/design/guilds/guilds.md): the most a guild keeps is <see cref="Max"/> of its level, a spirit never written (null) is full, and every
 /// change is one conditional update of the row. The maximum is written once here, as <see cref="Base"/> and <see cref="PerLevel"/>, for the C# side and
 /// for the updates alike; a test reads both at levels 1 and 20.
 /// </summary>

@@ -69,7 +69,7 @@ public sealed class GuildWarMapServer : IAsyncLifetime
     public async ValueTask DisposeAsync() => await Server.DisposeAsync();
 }
 
-/// <summary>WM-1 (docs/design/guild-war-maps.md): two bots lead two guilds into an arena war</summary>
+/// <summary>WM-1 (docs/design/guilds/guild-war-maps.md): two bots lead two guilds into an arena war</summary>
 public sealed partial class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<GuildWarMapServer>
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

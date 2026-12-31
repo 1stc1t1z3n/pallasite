@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The horse (docs/design/horse.md)</summary>
+    /// <summary>The horse (docs/design/characters/horse.md)</summary>
     public static class Horse
     {
         public static readonly Text None = new("horse.none", "Ainda não tens um cavalo.", "You do not have a horse yet.");

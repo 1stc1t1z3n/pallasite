@@ -9,7 +9,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Quest;
 
 /// <summary>
-/// The brewer's talk (docs/design/potion-brewing.md): a list of his recipes, what one asks, and one, ten or all. The last option of every
+/// The brewer's talk (docs/design/items/potion-brewing.md): a list of his recipes, what one asks, and one, ten or all. The last option of every
 /// page is the one Esc answers and changes nothing. The work is in <see cref="BrewingService"/>.
 /// </summary>
 [Quest("brewing")]

@@ -59,10 +59,10 @@ Order: how many players meet it, against how big it is.
 |---|---|---|---|---|
 | done | Experience Ring 70005 and 72001 to 72003, Thief's Gloves 72004 to 72006, Leader's Book 70003, Goddess Tear 70012, Lucy's Ring 70049 | the boxes of the Demon Tower and of the Biologist, the gold chest, fishing | [special-slots.md](special-slots.md) | small: the rules were built, the items were not listed |
 | done | Fireworks | a merchant sells them | [fireworks.md](fireworks.md) | |
-| done | White Flag 70008 | the gold chest | [visibility.md](visibility.md) | medium |
+| done | White Flag 70008 | the gold chest | [visibility.md](../world/visibility.md) | medium |
 | done | Book of Forgetfulness 70037 | the boxes of the data may now list it | below | medium |
 | done | Fugitive's Cape 70048 | the boxes may now list it | worn: the rank shows as neutral ([special-slots.md](special-slots.md)) | |
-| done | Fruit Cake 50022 | a seasonal event item | fills the running stamina ([running-stamina.md](running-stamina.md)) | |
+| done | Fruit Cake 50022 | a seasonal event item | fills the running stamina ([running-stamina.md](../characters/running-stamina.md)) | |
 | done | Silk Bundle 72007 to 72009 | nothing here gives it | opens a private shop, as 71049 (`Game:PrivateShops:MoreKeptItems`) | |
 | done | Horse Medal 50050 | a quest | handed to the Stable Boy | its double-click says who takes it |
 | - | Duel manual 70031 (no type) | monster drops | no public page says what it does | none until one does |

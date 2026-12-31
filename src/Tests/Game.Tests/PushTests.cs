@@ -11,7 +11,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The push (docs/design/monster-skills.md): the server moves an entity along a line and the place where it ends is always the server's</summary>
+/// <summary>The push (docs/design/monsters/monster-skills.md): the server moves an entity along a line and the place where it ends is always the server's</summary>
 public class PushTests
 {
     private static (TickWorld World, PlayerEntity Victim, Map Map) Setup(Func<Coordinates, EMapAttributes>? ground = null)

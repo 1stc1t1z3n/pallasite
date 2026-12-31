@@ -6,7 +6,7 @@ using Pallasite.Game.Shops;
 
 namespace Pallasite.Game.World.Entities;
 
-// The prices of his last shops, which the silk bundle offers for the next one (docs/design/private-shops.md). Only an offer: the packet that opens the
+// The prices of his last shops, which the silk bundle offers for the next one (docs/design/economy/private-shops.md). Only an offer: the packet that opens the
 // shop says the prices, and is checked, as always
 public partial class PlayerEntity
 {

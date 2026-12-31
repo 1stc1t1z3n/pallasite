@@ -49,18 +49,18 @@ public static class ServiceExtensions
             var log = provider.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Game:Special");
             foreach (var key in (string[])["AlignmentByTimeItem", "AlignmentByKillItem", "DoubleDropItem"])
             {
-                if (section?[key] is not null) log?.LogWarning("Game:Special:{Key} is no longer read: write the item in Game:Special:Kinds with its Effect (docs/docs/Configuration/game.md)", key);
+                if (section?[key] is not null) log?.LogWarning("Game:Special:{Key} is no longer read: write the item in Game:Special:Kinds with its Effect (docs/guide/configuration/game.md)", key);
             }
 
             // the numbers of the first horse's test stand in its script
             var horse = provider.GetService<IConfiguration>()?.GetSection("Game:Horse");
             foreach (var key in (string[])["FirstLevel", "FirstTestMonster", "FirstTestKills", "FirstTestMinutes", "FirstPrice", "SealHours"])
             {
-                if (horse?[key] is not null) log?.LogWarning("Game:Horse:{Key} is no longer read: copy quests/shipped/horse.quest to quests/ and change the number there (docs/docs/Configuration/game.md)", key);
+                if (horse?[key] is not null) log?.LogWarning("Game:Horse:{Key} is no longer read: copy quests/shipped/horse.quest to quests/ and change the number there (docs/guide/configuration/game.md)", key);
             }
 
-            if (horse?["MedalItem"] is not null) log?.LogWarning("Game:Horse:MedalItem is no longer read: copy quests/shipped/horse_training.quest to quests/ and change the number there (docs/docs/Guides/horse-training.md)");
-            if (provider.GetService<IConfiguration>()?["Game:Skills:SoulStoneId"] is not null) log?.LogWarning("Game:Skills:SoulStoneId is no longer read: copy quests/shipped/soul_stone.quest to quests/ and change the number there (docs/docs/Configuration/game.md)");
+            if (horse?["MedalItem"] is not null) log?.LogWarning("Game:Horse:MedalItem is no longer read: copy quests/shipped/horse_training.quest to quests/ and change the number there (docs/guide/guides/horse-training.md)");
+            if (provider.GetService<IConfiguration>()?["Game:Skills:SoulStoneId"] is not null) log?.LogWarning("Game:Skills:SoulStoneId is no longer read: copy quests/shipped/soul_stone.quest to quests/ and change the number there (docs/guide/configuration/game.md)");
         });
         // here and not in the configuration: a shorter list of an owner would keep the end of the default one
         services.AddOptions<GameOptions>().PostConfigure(o =>

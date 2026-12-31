@@ -1,6 +1,6 @@
 namespace Pallasite.Game.KingdomWar;
 
-/// <summary>The kingdom war (docs/design/kingdom-war.md): <c>Game:KingdomWar</c>. The grounds are the operator's, in <c>kingdom-war.json</c></summary>
+/// <summary>The kingdom war (docs/design/combat/kingdom-war.md): <c>Game:KingdomWar</c>. The grounds are the operator's, in <c>kingdom-war.json</c></summary>
 public class KingdomWarOptions
 {
     /// <summary>False: the server has no kingdom war. To stay so until the load measurements of the design page are in</summary>

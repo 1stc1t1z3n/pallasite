@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The numbers of fishing (docs/design/fishing.md): pure tables, a fixed pull time and fixed draws</summary>
+/// <summary>The numbers of fishing (docs/design/items/fishing.md): pure tables, a fixed pull time and fixed draws</summary>
 public class FishingRulesTests
 {
     private static TimeSpan Steps(int n) => TimeSpan.FromMilliseconds(n * 200);

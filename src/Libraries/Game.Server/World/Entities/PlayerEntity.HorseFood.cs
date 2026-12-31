@@ -8,7 +8,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
-// Hunger, food and the herb (docs/design/horse.md, piece 7): the horse only dies of hunger. A food gives back one point of health and starts the
+// Hunger, food and the herb (docs/design/characters/horse.md, piece 7): the horse only dies of hunger. A food gives back one point of health and starts the
 // hours again; a dead horse is revived by the herb of its kind, given to the Stable Boy
 public partial class PlayerEntity
 {

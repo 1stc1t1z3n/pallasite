@@ -27,7 +27,7 @@ using GuildMember = Pallasite.Game.Persistence.Entities.Guilds.GuildMember;
 namespace E2E;
 
 /// <summary>
-/// The staff member who watches (docs/design/visibility.md, cases 17 to 23): A watches, B is a player near. What no client of a player receives,
+/// The staff member who watches (docs/design/world/visibility.md, cases 17 to 23): A watches, B is a player near. What no client of a player receives,
 /// what he cannot do and what ends it.
 /// </summary>
 public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestServer>
@@ -517,7 +517,7 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         b.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Should().Contain(c => c.Message == Texts.Party.InviterGone.Format(Language.Pt));
     }
 
-    // "staff with the state on see a hidden player" (docs/design/visibility.md)
+    // "staff with the state on see a hidden player" (docs/design/world/visibility.md)
     [Fact]
     public async Task WhoWatches_SeesAHiddenPlayer_AndLosesHimWhenHeEndsItAsync()
     {

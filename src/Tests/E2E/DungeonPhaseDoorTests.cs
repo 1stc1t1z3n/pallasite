@@ -9,7 +9,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>One-way doors and the lines of the clock of a copy (docs/design/catacomb-pieces.md, M6 and section 3)</summary>
+/// <summary>One-way doors and the lines of the clock of a copy (docs/design/dungeons/catacomb-pieces.md, M6 and section 3)</summary>
 public sealed class DungeonPhaseDoorTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

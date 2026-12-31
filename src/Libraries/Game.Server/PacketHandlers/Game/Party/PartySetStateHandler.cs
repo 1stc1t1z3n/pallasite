@@ -10,7 +10,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.PacketHandlers.Game.Party;
 
 /// <summary>
-/// The leader gives or takes a role of a member (CG 75, CG-19, docs/design/party-roles.md). The client asks for the roles 2 to 7, flag 1 to give
+/// The leader gives or takes a role of a member (CG 75, CG-19, docs/design/social/party-roles.md). The client asks for the roles 2 to 7, flag 1 to give
 /// and 0 to take away. Everything is checked here: who asks, who the member is, what the leader's Leadership opens and how many places there are
 /// (<see cref="IPartyManager.SetRole"/>). Taking away frees the role the member really has, whichever one the packet names
 /// </summary>

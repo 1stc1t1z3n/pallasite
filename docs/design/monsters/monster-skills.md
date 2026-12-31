@@ -1,6 +1,6 @@
 # The skills of the monsters
 
-On by default (`Game:MonsterSkills:Enabled`, `docs/docs/Configuration/game.md`). A monster uses skills when it has a row: an operator's row in
+On by default (`Game:MonsterSkills:Enabled`, `docs/guide/configuration/game.md`). A monster uses skills when it has a row: an operator's row in
 `Game:MonsterSkills:Monsters`, or else the classic row of the server (`Skills/ClassicRows.cs`). Nothing changes for a monster with no row.
 
 ## When a skill is used

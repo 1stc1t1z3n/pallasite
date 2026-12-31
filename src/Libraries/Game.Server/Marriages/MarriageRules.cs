@@ -37,7 +37,7 @@ public readonly record struct MarriageVerdict(MarriageRefusal Reason, bool ThePa
 public readonly record struct Spouse(uint Id, int Level, byte Kingdom, bool Female, bool Here, bool Alive, bool Busy, bool Near, bool InPair, bool ChangingKingdom,
     bool HasEngagementRing, bool HasWeddingRing, bool WearsOutfit, long Yang);
 
-/// <summary>The rules of marriage, as pure functions of data (docs/design/marriage.md). Every step reads both characters again at its last answer</summary>
+/// <summary>The rules of marriage, as pure functions of data (docs/design/social/marriage.md). Every step reads both characters again at its last answer</summary>
 public static class MarriageRules
 {
     /// <summary>Engage: both, then the asker's yang; the first refusal in the order of the page, the asker's before the partner's</summary>

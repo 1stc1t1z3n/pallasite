@@ -8,8 +8,8 @@ copy any file.
 
 **Data files** (in the format `ItemAttributeTables` already reads, F2-17):
 
-- `docs/design/data/item_attr.txt`: bonuses 1 to 5, with 45 lines.
-- `docs/design/data/item_attr_rare.txt`: bonuses 6 and 7, with 21 lines.
+- `tools/analysis/data/item_attr.txt`: bonuses 1 to 5, with 45 lines.
+- `tools/analysis/data/item_attr_rare.txt`: bonuses 6 and 7, with 21 lines.
 
 To use them, copy the two files to the server's data folder (`item_attr.txt` and
 `item_attr_rare.txt`).
@@ -292,7 +292,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 |---|---|---|
 | `MELEE_MAGIC_ATTACK_BONUS_PER` | Nothing. In the classic game it is a percentage on the whole hit, melee and magic: the same slot as `ATTACK_BONUS` | not drawn |
 | `MAGIC_ATT_GRADE`, `MAGIC_DEF_GRADE` | The character window shows the magic attack and magic defence with them. No damage reads them: our choice, no public source | sashes |
-| `MAX_STAMINA` | Adds to the maximum stamina of running ([running-stamina.md](running-stamina.md)) | items of a pack |
+| `MAX_STAMINA` | Adds to the maximum stamina of running ([running-stamina.md](../characters/running-stamina.md)) | items of a pack |
 | `CURSE_PCT`, `ENERGY`, `EXTRACT_HP_PCT`, `PC_BANG_*` | Nothing: no known use in a pack and no system behind them (energy) | none |
 
 ### Buffs and debuffs of the skills
@@ -304,7 +304,7 @@ as the bonus it names is consumed above. The flag mostly changes what the client
 | Skill | What it does today |
 |---|---|
 | Berserker fury, Aura of the Sword, Strong Body, Enchanted Blade, Enchanted Armor, Swiftness, Attack Up, Feather Walk | their applies (grades, speeds), flag for the client |
-| Berserker fury, Fear, Blessing | [berserk-fear.md](berserk-fear.md): what the server adds to the row of the skill |
+| Berserker fury, Fear, Blessing | [berserk-fear.md](../combat/berserk-fear.md): what the server adds to the row of the skill |
 | Dark Protection | the `MANASHIELD` bonus of its row: a share of each hit is taken from the spirit |
 | Reflect (shaman) | a row that gives `REFLECT_MELEE` uses the same road as the bonus of an item |
 | Dispel, Cure, Life, Add HP | built |
@@ -320,5 +320,5 @@ as the bonus it names is consumed above. The flag mostly changes what the client
     lists 15 % in the sequence.
   - `MAX_HP`: the wiki does not give level 5, so the maximum level is 4.
 - The weights and the rare values per item type are ours. They come from the analysis in
-  `docs/design/game-loop-and-balance.md` (sections 4.3 and 4.4) and from the probabilities of
+  `docs/design/characters/game-loop-and-balance.md` (sections 4.3 and 4.4) and from the probabilities of
   adding and switching that are already in the code.

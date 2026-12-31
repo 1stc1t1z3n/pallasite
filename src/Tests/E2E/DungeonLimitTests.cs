@@ -18,7 +18,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The monsters that the copies of the server may hold together (docs/design/dungeon-pieces.md, P3)</summary>
+/// <summary>The monsters that the copies of the server may hold together (docs/design/dungeons/dungeon-pieces.md, P3)</summary>
 public sealed class DungeonLimitTests
 {
     private const string Cave = """

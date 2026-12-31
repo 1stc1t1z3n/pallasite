@@ -8,7 +8,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A monster with a summon number, seen by the bot that fights it (docs/design/monster-helpers.md). Its own server: the dog's data changes</summary>
+/// <summary>A monster with a summon number, seen by the bot that fights it (docs/design/monsters/monster-helpers.md). Its own server: the dog's data changes</summary>
 public sealed class MonsterHelperTests(TestServer server) : IClassFixture<TestServer>
 {
     [Fact]

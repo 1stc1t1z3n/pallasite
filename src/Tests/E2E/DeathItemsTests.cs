@@ -16,7 +16,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A character with a negative rank dies and leaves items on the ground (CG-04, docs/design/pvp-modes.md)</summary>
+/// <summary>A character with a negative rank dies and leaves items on the ground (CG-04, docs/design/combat/pvp-modes.md)</summary>
 public sealed class DeathItemsTests
 {
     private static async Task<TestServer> StartAsync()

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Pallasite.Game.Persistence.Entities;
 
 /// <summary>
-/// A number of a feature for a character (AR-04, docs/design/arenas.md). Changed only by adding, never from a value kept in memory,
+/// A number of a feature for a character (AR-04, docs/design/combat/arenas.md). Changed only by adding, never from a value kept in memory,
 /// so a character that has left or plays on another process keeps its points. It goes with the character
 /// </summary>
 public class PlayerScore

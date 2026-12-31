@@ -5,7 +5,7 @@ namespace Pallasite.Game.Persistence;
 
 /// <summary>
 /// The migration <c>AddStorageCellIndex</c> parks an item that shared a cell with an older one outside the grid (a cell of 1,000,001 or
-/// more). A migration has no logger, so this says so at every start while any is left (docs/docs/Guides/storage-parked-items.md).
+/// more). A migration has no logger, so this says so at every start while any is left (docs/guide/guides/storage-parked-items.md).
 /// </summary>
 public static class ParkedStorageItems
 {
@@ -20,7 +20,7 @@ public static class ParkedStorageItems
         var parked = await db.StorageItems.AsNoTracking().CountAsync(x => x.Position >= FirstParkedCell, cancellationToken);
         if (parked > 0)
         {
-            logger.LogWarning("{Count} storage items are parked outside the grid (cell {Cell} and up) and are not shown to the players: see docs/docs/Guides/storage-parked-items.md",
+            logger.LogWarning("{Count} storage items are parked outside the grid (cell {Cell} and up) and are not shown to the players: see docs/guide/guides/storage-parked-items.md",
                 parked, FirstParkedCell);
         }
 

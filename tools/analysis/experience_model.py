@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Hours per level range under each level-difference table, cost of a death, cost of an upgrade.
 
-The numbers of docs/design/game-loop-and-balance.md, sections 2.4, 2.5 and 3.5. It is the hunting model of
+The numbers of docs/design/characters/game-loop-and-balance.md, sections 2.4, 2.5 and 3.5. It is the hunting model of
 section 2.2, cut down to the experience. The game data stays outside the repository: it is read from the paths
 given and only aggregates are printed (CLAUDE.md, rule 9). Standard library only, a few seconds.
 
-    python -I docs/design/experience_model.py                          # self-check only
-    python -I docs/design/experience_model.py --share <server>/share --exp <data>/exp.csv
-    python -I docs/design/experience_model.py --refine <data>/refine_proto.txt --set 19 [--scrolls <data>/refine_scrolls.txt]
+    python -I tools/analysis/experience_model.py                          # self-check only
+    python -I tools/analysis/experience_model.py --share <server>/share --exp <data>/exp.csv
+    python -I tools/analysis/experience_model.py --refine <data>/refine_proto.txt --set 19 [--scrolls <data>/refine_scrolls.txt]
 
 --set is the upgrade set of the item at +0; its nine sets have to be consecutive.
 """

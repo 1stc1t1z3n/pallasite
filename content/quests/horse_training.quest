@@ -1,6 +1,6 @@
 // The Stable Boy's big tests: the horse goes from level 10 to 11 and from 20 to 21. The medal is taken when the test begins,
 // the party's kills count, and after a wait of 8 to 16 hours he takes the yang and the old seal and gives the new one.
-// The levels between them are rides and hunts of the realm: docs/docs/Guides/horse-training.md has a whole script with both.
+// The levels between them are rides and hunts of the realm: docs/guide/guides/horse-training.md has a whole script with both.
 quest horse_training "Treino do Cavalo" | "Horse Training"
 
 npc boy = 20349

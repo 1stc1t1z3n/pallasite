@@ -15,7 +15,7 @@ using SymbolPacket = Pallasite.API.Packets.Guild.GuildSymbol;
 namespace Pallasite.Game.Marks;
 
 /// <summary>
-/// The guild mark connection (docs/docs/Configuration/guild-marks.md). It reads the database and the cache and touches nothing of the world,
+/// The guild mark connection (docs/guide/configuration/guild-marks.md). It reads the database and the cache and touches nothing of the world,
 /// so it runs where its packets are read, off the tick
 /// </summary>
 public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes, ILogger<MarkService> logger, TimeProvider? time = null) : IDisposable

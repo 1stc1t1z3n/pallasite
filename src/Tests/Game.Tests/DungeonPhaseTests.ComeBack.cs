@@ -5,7 +5,7 @@ using Pallasite.Game.Dungeons;
 
 namespace Game.Tests;
 
-/// <summary>Monsters that come back, line by line, and the limit at once (docs/design/dungeon-pieces.md, P3 and tests 12 and 12b)</summary>
+/// <summary>Monsters that come back, line by line, and the limit at once (docs/design/dungeons/dungeon-pieces.md, P3 and tests 12 and 12b)</summary>
 public sealed partial class DungeonPhaseTests
 {
     private static int Count(DungeonRun run, uint vnum) => run.AliveMonsters.Count(m => m.Proto.Id == vnum);

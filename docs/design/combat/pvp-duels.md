@@ -41,6 +41,6 @@ later as a separate system. This document is the rule set of the plain duel; `Pv
 
 ## Horse
 
-A hit given to or taken from a player does not stop the horse by default. `Game:Horse:MountAfterPvpHitSeconds` (0 by default) refuses mounting for that many seconds after one (a hit on a monster does not count); a duel itself is allowed on horseback (`docs/design/horse.md`).
+A hit given to or taken from a player does not stop the horse by default. `Game:Horse:MountAfterPvpHitSeconds` (0 by default) refuses mounting for that many seconds after one (a hit on a monster does not count); a duel itself is allowed on horseback (`docs/design/characters/horse.md`).
 
 - At most 5 challenges wait for the answer of one player (`MaxWaitingFor`); when a player turns the block on, the ones waiting for him are turned down and their senders told.

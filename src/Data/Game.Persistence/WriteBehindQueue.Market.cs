@@ -6,7 +6,7 @@ using Pallasite.Game.Persistence.Entities;
 namespace Pallasite.Game.Persistence;
 
 /// <summary>
-/// The writes of the player market (docs/design/player-market.md): a listing is inserted, sealed (deleted, or sent to a box) only if
+/// The writes of the player market (docs/design/economy/player-market.md): a listing is inserted, sealed (deleted, or sent to a box) only if
 /// it is still held by the one who asks, and a balance is added to. The hold itself is taken outside this queue (<see cref="MarketRepository"/>).
 /// </summary>
 public sealed partial class WriteBehindQueue

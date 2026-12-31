@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The Alchemist (docs/design/alchemist.md) with a real queue: a unit the database refuses leaves the piece and makes no fragment</summary>
+/// <summary>The Alchemist (docs/design/items/alchemist.md) with a real queue: a unit the database refuses leaves the piece and makes no fragment</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint OLD_PIECE = 27601, FRAGMENT_ITEM = 27600;

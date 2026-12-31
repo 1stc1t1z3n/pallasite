@@ -24,5 +24,5 @@ r	120	240	30	30	0	0	5m	100	1	900
 | `chance`, `max` | Read, and not used yet: they need to be whole numbers up to 32767 |
 | `id` | The number of the monster, group or collection |
 
-A line that cannot be read stops the whole map, and the error does not say which line it is. `pallasite-wiki-export` ([guide](../Guides/wiki-export.md)) reads the
+A line that cannot be read stops the whole map, and the error does not say which line it is. `pallasite-wiki-export` ([guide](../guides/wiki-export.md)) reads the
 files with the same code and names the map: it is a quick way to check all of them without starting the server.

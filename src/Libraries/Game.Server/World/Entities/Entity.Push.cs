@@ -8,7 +8,7 @@ namespace Pallasite.Game.World.Entities;
 
 /// <summary>
 /// The push: the server moves an entity along a line, away from a point, and tells the clients with the packet of the
-/// knockback (<see cref="SyncPositionOut"/>). The place where it ends is always the server's (docs/design/monster-skills.md).
+/// knockback (<see cref="SyncPositionOut"/>). The place where it ends is always the server's (docs/design/monsters/monster-skills.md).
 /// </summary>
 public abstract partial class Entity
 {

@@ -1,4 +1,4 @@
-# Auth and game in one container: docs/docs/Getting Started/docker.md
+# Auth and game in one container: docs/guide/getting-started/docker.md
 name: pallasite
 
 services:

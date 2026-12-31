@@ -52,7 +52,7 @@ nothing. Rules checked: rods at most 20, none twice, each of the type rod; baits
 a place has weight; a length has 0 < min <= max <= record. A map with no place has no fish.
 
 **What a fish becomes** goes through the item rules that exist, not a new system: an operator gives a live fish a group in `special_item_group.txt`
-(`docs/design/item-boxes.md`): 60 % the dead fish of the same kind, 20 % fish bones, 20 % a belly. The belly is a box too: mostly nothing, sometimes a clam,
+(`docs/design/items/item-boxes.md`): 60 % the dead fish of the same kind, 20 % fish bones, 20 % a belly. The belly is a box too: mostly nothing, sometimes a clam,
 rarely a worm. **The clam: 5 % of the openings for the cheaper fish (zander to brook trout) and 10 % for the others; no public source; our choice.**
 **The Marble, the Book and the campfire.** `fishing.json` names them (the numbers are the operator's):
 `marbles` (`item`, `minutes`, 20 by default; one use gives an affect that tells the fish at the bite), a Book (a `Game:Special:Kinds` entry with the effect `FishingBook`; its time is the item's own; it tells the fish and

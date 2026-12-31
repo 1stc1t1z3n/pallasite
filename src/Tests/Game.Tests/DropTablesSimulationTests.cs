@@ -33,7 +33,7 @@ public sealed class DropTablesSimulationTests : IAsyncDisposable
 {
     private const int Kills = 100_000;
 
-    // a data folder with the files of docs/design/drop_tables.py, and where to write the count for its --counts
+    // a data folder with the files of tools/analysis/drop_tables.py, and where to write the count for its --counts
     private const string DataVariable = "DROP_TABLES_DATA", CountsVariable = "DROP_TABLES_COUNTS";
 
     private readonly ServiceProvider _services;
@@ -133,7 +133,7 @@ public sealed class DropTablesSimulationTests : IAsyncDisposable
     }
 
     /// <summary>
-    /// The hourly targets of <c>docs/design/drop-tables.md</c>: its chances, for made-up monsters of one level, 100,000 deaths by the server's
+    /// The hourly targets of <c>docs/design/items/drop-tables.md</c>: its chances, for made-up monsters of one level, 100,000 deaths by the server's
     /// own code, and what that makes in the document's hour. A target of 0 is a rule (who never gives it) and has to be 0.
     /// </summary>
     [Theory]
@@ -198,8 +198,8 @@ public sealed class DropTablesSimulationTests : IAsyncDisposable
     private static List<Dictionary<string, string>> Table(string name)
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "docs", "design", "drop-tables.md"))) folder = folder.Parent;
-        var lines = File.ReadLines(Path.Combine(folder!.FullName, "docs", "design", "drop-tables.md"))
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "docs", "design", "items", "drop-tables.md"))) folder = folder.Parent;
+        var lines = File.ReadLines(Path.Combine(folder!.FullName, "docs", "design", "items", "drop-tables.md"))
             .SkipWhile(l => l != $"<!-- table: {name} -->").Skip(1).TakeWhile(l => l.StartsWith('|'))
             .Select(l => l.Trim('|').Split('|', StringSplitOptions.TrimEntries)).ToList();
         lines.Should().HaveCountGreaterThan(2, "the document has the table {0}", name);
@@ -222,7 +222,7 @@ public sealed class DropTablesSimulationTests : IAsyncDisposable
 
     /// <summary>
     /// The operator's own files: 100,000 kills in each ten levels, shared by the monsters of those levels that have drops.
-    /// <c>docs/design/drop_tables.py --counts</c> compares the count with the document.
+    /// <c>tools/analysis/drop_tables.py --counts</c> compares the count with the document.
     /// </summary>
     [Fact]
     public async Task TheOperatorsFiles_AreCounted()

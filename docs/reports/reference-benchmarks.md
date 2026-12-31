@@ -18,7 +18,7 @@ To run, from `src/`:
 dotnet run --project Game.Benchmarks -c Release -- --job short --filter "*"
 ```
 
-`ShortRun` gives wide error margins (see the `Error` column). To compare two builds against the 5 % rule use the benchmark on demand ([guide](../docs/Guides/benchmarks.md)): on a machine in use a run before and one after say little.
+`ShortRun` gives wide error margins (see the `Error` column). To compare two builds against the 5 % rule use the benchmark on demand ([guide](../guide/guides/benchmarks.md)): on a machine in use a run before and one after say little.
 
 ## What each benchmark covers
 
@@ -158,7 +158,7 @@ every 100 units instead of every tick, with a mark on the entity in place of the
 
 ### On a runner of GitHub: the party finder and the copies of dungeons
 
-These come from the benchmark on demand ([guide](../docs/Guides/benchmarks.md)), 2026-12-23, with the same commit on both sides: what a case costs, not a comparison. They are the CPU time
+These come from the benchmark on demand ([guide](../guide/guides/benchmarks.md)), 2026-12-23, with the same commit on both sides: what a case costs, not a comparison. They are the CPU time
 of one call, the median of the rounds. **Do not compare them with the tables above:** it is another machine, with the background collector and the profile of the compiler off.
 
 #### Party finder (PF-06, S2-83)

@@ -5,7 +5,7 @@ using Pallasite.Game.Extensions;
 
 namespace Game.Tests;
 
-/// <summary>The state of the horse, with the numbers of docs/design/horse-numbers.md: a case table</summary>
+/// <summary>The state of the horse, with the numbers of docs/design/characters/horse-numbers.md: a case table</summary>
 public class HorseRulesTests
 {
     private static readonly DateTime T0 = new(2026, 12, 23, 20, 0, 0, DateTimeKind.Utc);

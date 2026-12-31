@@ -8,7 +8,7 @@ using Pallasite.Game.Marriages;
 
 namespace Pallasite.Game.World.Entities;
 
-// The Wedding Ring (docs/design/marriage.md, part M7): used from the bag, takes the user to his partner. The item 70302 does the same. Every refusal is asked before the MP is spent, and the MP
+// The Wedding Ring (docs/design/social/marriage.md, part M7): used from the bag, takes the user to his partner. The item 70302 does the same. Every refusal is asked before the MP is spent, and the MP
 // is taken in the same tick step as the move. The ring is never used up.
 public partial class PlayerEntity
 {

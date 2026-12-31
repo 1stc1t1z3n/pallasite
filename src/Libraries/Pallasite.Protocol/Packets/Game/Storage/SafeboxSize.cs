@@ -4,7 +4,7 @@ namespace Pallasite.API.Packets.Storage;
 
 /// <summary>
 /// Matches TPacketGCSafeboxSize (GC 88). 2 bytes: a size the client hands to its window as it is
-/// (see docs/design/storage.md). Opens the safebox window.
+/// (see docs/design/items/storage.md). Opens the safebox window.
 /// </summary>
 [Packet(0x58, EDirection.OUTGOING)]
 [PacketGenerator]

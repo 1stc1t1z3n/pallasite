@@ -2,7 +2,7 @@ using Pallasite.API.Core.Models;
 
 namespace Pallasite.Game.PlayerUtils;
 
-/// <summary>The Sun and Moon elixirs (docs/design/auto-elixirs.md): which they are, and what the client reads of them. The only place that knows the layout</summary>
+/// <summary>The Sun and Moon elixirs (docs/design/items/auto-elixirs.md): which they are, and what the client reads of them. The only place that knows the layout</summary>
 internal static class AutoElixirs
 {
     /// <summary>The sockets: on (1 or 0), the amount used (counting up) and the whole charge. The client shows what is left, in percent</summary>

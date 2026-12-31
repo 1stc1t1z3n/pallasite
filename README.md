@@ -11,51 +11,45 @@ The name: a pallasite is a rare stony-iron meteorite with gems inside, a nod to 
 > Gameforge. Metin2 and its art belong to their owners. This repository contains no game assets and no code of the
 > original server; you need a client and game data of your own.
 
-## What works today
+## What the server has
 
-- **Accounts and characters:** login, character creation, selection and deletion, one live session per account, warps
-  between maps and between game servers.
-- **Combat:** normal attacks, archery, attack and support skills, affects, critical and penetrating hits, elements,
-  poison, stun and slow, PvP duels, alignment and safe zones.
-- **Items:** inventory and equipment, bonuses and metin stones in sockets, upgrading from +0 to +9, sashes, body, hair
-  and weapon costumes, potions, drops and metins.
-- **Economy and social:** NPC shops, trades between players, groups, guilds, chat and whispers.
-- **Quests:** written in C#, with progress saved per character. Only a few exist so far.
-- **Operation:** GM commands with a log, account sanctions (suspend, ban, mute), OpenTelemetry metrics, and MySQL,
-  PostgreSQL or SQLite as the database.
+- **Accounts and characters:** login, character creation, selection and deletion, one live session per account, channels
+  and warps between maps and game servers.
+- **Characters and combat:** the four classes, attacks, archery, skills and affects, PvP modes and duels, alignment, the
+  horse up to level 21, polymorph.
+- **Items:** inventory, storage, bonuses and stones, upgrading from +0 to +9, sashes and costumes, potions, drops.
+- **Life skills:** fishing, mining, potion brewing, the Alchemist.
+- **Social:** trades, NPC and private shops, parties, friends, whispers, marriage with its wedding, guilds with skills,
+  land, marks and wars.
+- **Quests:** text files in the server's own [quest language](docs/guide/guides/writing-quests.md), read at the start,
+  and a few built into the server. Only a few quest files ship.
+- **Off by default:** the Lycan, belts, the kingdom war, arenas, the party finder and the player market.
+- **Dungeons:** the engine; no dungeon file ships.
+- **Operation:** GM commands with a log, sanctions, OpenTelemetry metrics, a management API (off by default), and MySQL,
+  PostgreSQL or SQLite.
 
-Also built: storage, private shops, a friends list, guild wars, fishing, mining, the first horse, engagement, divorce and the Wedding Ring (no ceremony yet) and the engine for dungeons.
+Not there: the classic dungeons, offline shops, pets, the mount costume, Dragon Soul stones and most quest content. The
+[parity list](docs/project/classic-parity.md) says rule by rule what is like the classic game, and the
+[backlog](docs/project/BACKLOG.md) what is left.
 
-Not there yet: offline shops, pets, the mount costume, belts, the wedding ceremony and love points, the classic dungeons (no ready-made dungeon ships), and most quest content. The
-[backlog](docs/plan/BACKLOG.md) and the [parity list](docs/qa/classic-parity.md) have the full picture.
+Much of this is tested with headless bots only, not yet with the graphical client.
 
-Most of this is proven with headless bots. Not every system has been tried with the graphical client yet; the backlog
-says where.
+## How it works
 
-## What makes it different
+- One thread changes the world; the network only queues packets
+  ([ADR-001](docs/decisions/ADR-001-execution-model.md)).
+- Saves go through a background queue, in order. A trade is written for both players or for neither
+  ([ADR-003](docs/decisions/ADR-003-write-behind.md)).
+- Each move of an item or of yang is recorded with its origin, destination and reason
+  ([item history](docs/design/items/item-history.md)).
+- Movement, attack range and speed, cooldowns, prices and quantities are checked on the server, and packets are limited
+  per connection.
+- The original client connects as it is. A negotiated cipher for clients that support it is off by default
+  ([ADR-005](docs/decisions/ADR-005-negotiated-cipher.md)).
+- A tool signs the [manifest](docs/guide/guides/release-manifest.md) of a release.
+- Player texts are in Portuguese and English; each account keeps its language.
 
-- **One simulation thread.** Only the tick changes the world; the network just queues packets
-  ([ADR-001](docs/plan/ADR-001-execution-model.md)).
-- **Ordered persistence.** Saves go through a background queue, in order. A trade is written as one unit, for both
-  players or for neither ([ADR-003](docs/plan/ADR-003-write-behind.md)).
-- **Item history.** Each move of an item or of yang is recorded with its origin, destination and reason
-  ([item history](docs/design/item-history.md)).
-- **The server decides.** Movement, attack range and speed, cooldowns, prices and quantities are checked on the server,
-  and packets are limited per connection.
-- **Optional negotiated cipher.** ECDH P-256 and AES-GCM for clients that support it; off by default, so the original
-  client still connects ([ADR-005](docs/plan/ADR-005-negotiated-cipher.md)).
-- **Signed update manifest.** A tool lists and signs the files of a release and the keys of each realm, so they can be checked
-  ([guide](docs/docs/Guides/release-manifest.md)).
-- **Management API.** For a website and a back office, off by default: server status, characters, sanctions and the GM
-  command log; signed commands with receipts; and player accounts, where the login server itself checks every proof
-  ([ADR-007](docs/plan/ADR-007-management-api.md)).
-- **Player texts in Portuguese and English.** Each account keeps its language (`/language pt|en`). The support is in
-  place; most messages still exist in one language only and are being moved.
-- **Tests with headless bots.** Bots without a window log in, walk, fight and trade against a real server
-  ([headless tests](docs/plan/HEADLESS-TESTS.md)).
-
-Measured results are in [docs/perf](docs/perf/reference-benchmarks.md) and
-[docs/qa](docs/qa/performance-2026-12-20.md).
+Measurements are in [docs/reports](docs/reports).
 
 ## Run a server
 
@@ -64,7 +58,7 @@ No programming and no .NET install needed: take the download for Windows or Linu
 (Portuguese: `START-HERE.pt-PT.md`). No game data and no client are included. The same instructions:
 [START-HERE](.github/release/START-HERE.md), [START-HERE.pt-PT](.github/release/START-HERE.pt-PT.md).
 
-With Docker, one container holds the whole server: [Docker](docs/docs/Getting%20Started/docker.md).
+With Docker, one container holds the whole server: [Docker](docs/guide/getting-started/docker.md).
 
 ## Quick start for developers
 
@@ -84,8 +78,8 @@ account `admin` / `admin` exists; outside `Development` that password is disable
 
 The server starts without game data and warns about each main file that is missing, but there is nothing to play: at the
 least it needs `item_proto`, `mob_proto` and `atlasinfo.txt` in `src/Executables/Single/data`. The
-[configuration](docs/docs/Configuration/index.md) lists the files and the
-[user guide](docs/docs/Getting%20Started/user.md) has the rest of the setup.
+[configuration](docs/guide/configuration/index.md) lists the files and the
+[user guide](docs/guide/getting-started/user.md) has the rest of the setup.
 
 Other commands, also from `src/`:
 
@@ -101,41 +95,20 @@ dotnet test --project Tests/E2E             # only the scenarios with bots (no D
 |---|---|
 | `src/Executables` | `Auth`, `Game`, `Single` (both in one process) and `DocsGenerator` (packet and command pages) |
 | `src/Libraries` | `Game.Server`, `Auth.Server`, `Game.Commands`, `Management` (the management API), `Pallasite.Protocol` (packets, cipher, manifest) and its source generator |
-| `src/Features` | Optional features, each in its own project and off by default ([how to write one](docs/docs/Guides/features.md)) |
+| `src/Features` | Optional features, each in its own project and off by default ([how to write one](docs/guide/guides/features.md)) |
 | `src/Core`, `src/CorePluginAPI` | Networking and hosting; the public interfaces of the game |
 | `src/Data` | Database access, migrations and caching |
 | `src/Tools` | Headless client, load test and the manifest tool |
 | `src/Tests` | Unit, database and end-to-end tests |
 | `src/Game.Benchmarks` | Benchmarks |
 | `src/AppHost`, `src/ServiceDefaults` | Aspire host and shared telemetry setup |
-| `docs` | Documentation, and the site built from `docs/docs` |
+| `content` | Quest files and examples |
+| `docs` | Documentation; the site is built from `docs/guide` by `docs/site` |
+| `tools` | Balance models (`analysis`) and the editor support for quests (`vscode-quests`) |
 
 ## Documentation
 
-- **Run a server:** [user guide](docs/docs/Getting%20Started/user.md), [client setup](docs/docs/Getting%20Started/client.md),
-  [configuration](docs/docs/Configuration/index.md), [accounts](docs/docs/Guides/account-creation.md),
-  [player permissions](docs/docs/Guides/player-permission.md)
-- **Develop:** [developer guide](docs/docs/Getting%20Started/developer.md),
-  [writing a feature](docs/docs/Guides/features.md),
-  [migrations](docs/docs/Guides/dev-migrations.md), [technical rules](CLAUDE.md), [contributing](CONTRIBUTING.md),
-  [breaking changes of the plugin API](docs/plugins/API-BREAKS.md) (for plugins written for Quantum Core X)
-- **Design:** [trades](docs/design/trades.md), [upgrading](docs/design/item-upgrading.md),
-  [bonuses](docs/design/item-bonuses.md), [creating content](docs/design/creating-content.md),
-  [quests](docs/design/quests/README.md), [balance](docs/design/game-loop-and-balance.md)
-- **Decisions:** the ADRs in [docs/plan](docs/plan)
-
-## Status and roadmap
-
-| Phase | Goal | Status |
-|---|---|---|
-| 0. Foundations | Build, CI, headless client, first scenarios, load baseline | nearly done |
-| 1. Multiplayer core | One simulation thread, write-behind, validation; target of 500 bots on one channel for 1 h | in progress |
-| 2. Classic parity | Trades and upgrading (done), private shops, storage, quests, dungeons, wars, mounts | in progress |
-| 3. Operation and anti-cheat | Bot detection, GM panel, backups with a tested restore | started |
-| 4. Quality of life | Pickup filter, shop search, offline shops, arenas | not started |
-| 5. Launch | Closed beta, open beta, launch | not started |
-
-Details and risks are in the [roadmap](docs/plan/ROADMAP.md); tasks are in the [backlog](docs/plan/BACKLOG.md).
+[docs/README.md](docs/README.md) has it by reader: run a server, change the engine, write content, follow the project.
 
 ## Contributing
 

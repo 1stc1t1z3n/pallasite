@@ -5,7 +5,7 @@ using Pallasite.Networking;
 namespace Pallasite.API.Packets.Quest;
 
 /// <summary>
-/// The page of the quest window of our client (docs/design/client-packets.md, B2-36 section 3). A packet of this server: the original client has no struct for
+/// The page of the quest window of our client (docs/design/client/client-packets.md, B2-36 section 3). A packet of this server: the original client has no struct for
 /// it and never gets it (only a connection that sent <see cref="QuestStepsAsk"/> does). After the header (1): the size of the whole packet (2), the quest index
 /// (2, as in <see cref="QuestInfo"/>), the state (1: 0 offered, 1 running, 2 ready), the page (1) and the pages (1), the quest id (33), the level asked (2, 0 none),
 /// the title (33) and the speaker (33), the body (2 + n bytes of UTF-8 with the tokens of the marks), the steps (1 + 71 each, at most 6), the experience (4) and the

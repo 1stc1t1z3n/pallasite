@@ -15,7 +15,7 @@ using Xunit;
 #pragma warning disable CA2000 // the server and the bot are disposed with the scene
 namespace E2E;
 
-/// <summary>Potion brewing (docs/design/potion-brewing.md): herbs into juices, waters and dews at a person, and what drinking them does</summary>
+/// <summary>Potion brewing (docs/design/items/potion-brewing.md): herbs into juices, waters and dews at a person, and what drinking them does</summary>
 public sealed class BrewingTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);

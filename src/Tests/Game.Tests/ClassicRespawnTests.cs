@@ -14,7 +14,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The classic respawn (Game:Respawn:Classic, docs/design/dynamic-respawn.md): a clock for each place, and a group missing when its leader's body is gone</summary>
+/// <summary>The classic respawn (Game:Respawn:Classic, docs/design/monsters/dynamic-respawn.md): a clock for each place, and a group missing when its leader's body is gone</summary>
 public class ClassicRespawnTests
 {
     private const uint GROUP = 7; // a leader (42) and three members (42): four monsters

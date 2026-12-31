@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>What the silk bundle keeps of a shop's prices (docs/design/private-shops.md)</summary>
+/// <summary>What the silk bundle keeps of a shop's prices (docs/design/economy/private-shops.md)</summary>
 public class ShopPricesTests
 {
     private static PrivateShop.Slot Slot(uint item, uint price, byte count = 1, byte place = 0) =>

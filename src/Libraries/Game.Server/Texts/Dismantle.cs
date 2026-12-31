@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The Alchemist and the old pieces (docs/design/alchemist.md)</summary>
+    /// <summary>The Alchemist and the old pieces (docs/design/items/alchemist.md)</summary>
     public static class Dismantle
     {
         public static readonly Text Ask = new("alchemist.ask",

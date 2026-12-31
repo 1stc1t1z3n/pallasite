@@ -1,6 +1,6 @@
 # Mining
 
-Rules: [docs/design/mining.md](../../design/mining.md). Two parts: the options (`Game:Mining`) and the data file `mining.json`.
+Rules: [docs/design/items/mining.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/items/mining.md). Two parts: the options (`Game:Mining`) and the data file `mining.json`.
 
 ## Options
 

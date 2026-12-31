@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>Guild wars (docs/design/guild-wars.md)</summary>
+    /// <summary>Guild wars (docs/design/guilds/guild-wars.md)</summary>
     public static class War
     {
         public static readonly Text NoGuild = new("war.no-guild",

@@ -50,7 +50,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         if (player.RefuseInQuiz()) return;
         if (player.InRound)
         {
-            player.SendText(Texts.Match.NoUse); // nothing from the bag in a match (docs/design/arenas.md, section 3)
+            player.SendText(Texts.Match.NoUse); // nothing from the bag in a match (docs/design/combat/arenas.md, section 3)
             return;
         }
 
@@ -175,7 +175,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
 
     /// <summary>
     /// A chest opens with the key of its first value: one of each goes in the unit that gives the prize, with no chance to fail
-    /// (docs/design/item-boxes.md). Anything refused spends nothing.
+    /// (docs/design/items/item-boxes.md). Anything refused spends nothing.
     /// </summary>
     private async Task OpenChestAsync(PlayerEntity player, ItemInstance key, ItemData keyProto, ItemInstance chest)
     {
@@ -330,7 +330,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
 
     /// <summary>
     /// The extraction scroll gives back every whole stone of a weapon or an armour and leaves a broken one in each place; the scroll of correction gives
-    /// back the last and leaves its place open (docs/design/items-use.md). The stones, the piece and the scroll are written in one unit, and with no
+    /// back the last and leaves its place open (docs/design/items/items-use.md). The stones, the piece and the scroll are written in one unit, and with no
     /// room for the stones nothing is spent
     /// </summary>
     private async Task TakeStonesOutAsync(PlayerEntity player, ItemInstance scroll, ItemInstance piece, ItemData pieceProto)
@@ -375,7 +375,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         player.SendText(Texts.Items.StonesTaken);
     }
 
-    /// <summary>A stone handbook takes one broken stone out of a weapon or an armour and the socket is open again (docs/design/items-use.md)</summary>
+    /// <summary>A stone handbook takes one broken stone out of a weapon or an armour and the socket is open again (docs/design/items/items-use.md)</summary>
     private static async Task CleanSocketAsync(PlayerEntity player, ItemInstance book, ItemInstance piece, ItemData pieceProto)
     {
         var broken = MetinStones.TakesStones(pieceProto) ? Array.IndexOf(piece.Sockets, (int)MetinStones.BROKEN_STONE) : -1;

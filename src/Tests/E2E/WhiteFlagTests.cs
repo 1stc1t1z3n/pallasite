@@ -8,7 +8,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The White Flag (docs/design/visibility.md): raised through the client's own packet</summary>
+/// <summary>The White Flag (docs/design/world/visibility.md): raised through the client's own packet</summary>
 public sealed class WhiteFlagTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

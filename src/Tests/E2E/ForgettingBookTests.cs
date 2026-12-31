@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The Book of Forgetfulness and the line of the Horse Medal (docs/design/items-use.md)</summary>
+/// <summary>The Book of Forgetfulness and the line of the Horse Medal (docs/design/items/items-use.md)</summary>
 public sealed class ForgettingBookTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

@@ -4,7 +4,7 @@
 The formats are the ones src/Libraries/Game.Server reads (MonsterData, ItemData, LzoXtea). Nothing of what is read is
 written to this repository. Standard library only; a few seconds for both files.
 
-    python -I docs/design/server_data.py        # self-check, with made-up data
+    python -I tools/analysis/server_data.py        # self-check, with made-up data
 """
 import struct
 

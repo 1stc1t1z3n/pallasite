@@ -47,7 +47,7 @@ public static class CommandDocsGenerator
             }
         }
 
-        var commandsDir = Path.Combine(targetDir, "Commands");
+        var commandsDir = Path.Combine(targetDir, "commands");
         if (!Directory.Exists(commandsDir)) Directory.CreateDirectory(commandsDir);
 
         foreach (var type in types.AsParallel())

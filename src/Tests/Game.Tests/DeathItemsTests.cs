@@ -22,7 +22,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>Which deaths take items, and how many (CG-04, docs/design/pvp-modes.md). What is written is in ItemDropPersistenceTests.DeathItems</summary>
+/// <summary>Which deaths take items, and how many (CG-04, docs/design/combat/pvp-modes.md). What is written is in ItemDropPersistenceTests.DeathItems</summary>
 public sealed class DeathItemsTests
 {
     private const uint Pebble = 1000, Guard = 12345;

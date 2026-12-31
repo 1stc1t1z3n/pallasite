@@ -1,7 +1,7 @@
 ﻿# Arenas: one against one and two against two (AR-01 to AR-08)
 
-Author: `tech-lead`, 22 Dec 2026. State: **approved** (22 Dec 2026). It stands on the copies of maps of [instances.md](instances.md) and on the split of
-the study `docs/plan/features-study.md`: the fight is in the core, the queue and the rankings are a feature ([ADR-008](../plan/ADR-008-features-as-modules.md)).
+Author: `tech-lead`, 22 Dec 2026. State: **approved** (22 Dec 2026). It stands on the copies of maps of [instances.md](../dungeons/instances.md) and on the split of
+the study `docs/project/features-study.md`: the fight is in the core, the queue and the rankings are a feature ([ADR-008](../../decisions/ADR-008-features-as-modules.md)).
 
 **Decided by the owner:** one against one and two against two; one queue, from level 50; two rankings, 50 to 74 and 75 to 99; each with
 their own equipment, with nothing evened out; after the guild wars, which are done. The rest is of the tech-lead. The four choices of section 8 are defaults

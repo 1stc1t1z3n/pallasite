@@ -17,7 +17,7 @@ nothing here is copied from the client or from any other server.
 
 A system of the core that arrives takes its packets out of `NotAvailableYetHandlers.cs` (`MallNotAvailableHandler`, `PrivateShopNotAvailableHandler`, `IgnoredClientPacketsHandler`) and gets its own
 handler: the packet manager picks the last handler it finds for a packet, so a packet must not have two. A feature of
-[ADR-008](../plan/ADR-008-features-as-modules.md) leaves them there: they are placeholders (`[PlaceholderHandler]`), and
+[ADR-008](../../decisions/ADR-008-features-as-modules.md) leaves them there: they are placeholders (`[PlaceholderHandler]`), and
 its own handler takes over while it is on.
 
 ## Wire rules of the client
@@ -70,26 +70,26 @@ its own handler takes over while it is on.
 | 52 | 0x34 | use skill | PlayerUseSkill | Handled |  |
 | 53 | 0x35 | add fly targeting | AddFlyTargeting | Handled |  |
 | 54 | 0x36 | shoot | Shoot | Handled |  |
-| 55 | 0x37 | myshop | MyShopBuild | Handled: opens a private shop (`docs/design/private-shops.md`) | - |
+| 55 | 0x37 | myshop | MyShopBuild | Handled: opens a private shop (`docs/design/economy/private-shops.md`) | - |
 | 60 | 0x3C | item use to item | ItemUseToItem | Handled |  |
 | 59 | 0x3B | target info load | TargetInfoLoad | Handled | the client asks what the chosen monster can drop |
 | 61 | 0x3D | target | TargetChange | Handled | Vid 0 lets the target go: answered with an empty `SetTarget` (vid 0, 0 %), and with nothing when there was no target. |
 | 65 | 0x41 | warp | WarpRequest | Read, nothing | feature not built yet |
 | 66 | 0x42 | script button | ScriptButton | Handled |  |
-| 67 | 0x43 | messenger | MessengerAddByName (sub 0x01), MessengerAddByVid (sub 0x00), MessengerRemove (sub 0x02) | Handled (S2-61) | The friends list, see [friends.md](friends.md) |
+| 67 | 0x43 | messenger | MessengerAddByName (sub 0x01), MessengerAddByVid (sub 0x00), MessengerRemove (sub 0x02) | Handled (S2-61) | The friends list, see [friends.md](../social/friends.md) |
 | 69 | 0x45 | mall checkout | MallCheckout | Read, one text | "not available yet" (PT/EN) |
 | 70 | 0x46 | safebox checkin | SafeboxCheckin | Handled (S2-60) | `StorageHandlers`: a check-in |
 | 71 | 0x47 | safebox checkout | SafeboxCheckout | Handled (S2-60) | `StorageHandlers`: a check-out |
 | 72 | 0x48 | party invite | PartyInviteRequest | Handled |  |
 | 73 | 0x49 | party invite answer | PartyInviteAnswer | Handled |  |
 | 74 | 0x4A | party remove | PartyLeave | Handled |  |
-| 75 | 0x4B | party set state | PartySetState | Handled | the role of a member; [party-roles.md](party-roles.md) |
-| 76 | 0x4C | party use skill | PartyUseSkill | Handled | skill 2 calls a member; skill 1 (the healing) is not built, on purpose; [party-roles.md](party-roles.md) |
+| 75 | 0x4B | party set state | PartySetState | Handled | the role of a member; [party-roles.md](../social/party-roles.md) |
+| 76 | 0x4C | party use skill | PartyUseSkill | Handled | skill 2 calls a member; skill 1 (the healing) is not built, on purpose; [party-roles.md](../social/party-roles.md) |
 | 77 | 0x4D | safebox item move | SafeboxItemMove | Handled (S2-60) | `StorageHandlers`: a move inside the storage |
 | 78 | 0x4E | party parameter | PartyParameterIn | Handled |  |
 | 80 | 0x50 | guild | GuildChangeMemberGrade (sub 0x08), GuildChargeGsp (sub 0x0C), GuildDepositMoney (sub 0x0D), GuildExperienceInvestPacket (sub 0x04), GuildInviteIncoming (sub 0x00), GuildInviteResponse (sub 0x0B), GuildMemberMakeLeaderPacket (sub 0x0A), GuildNewsAddPacket (sub 0x05), GuildNewsDelete (sub 0x06), GuildRankChangePacket (sub 0x03), GuildRefreshComments (sub 0x07), GuildRemoveMemberRequest (sub 0x01), GuildRenameRank (sub 0x02), GuildUseSkill (sub 0x09), GuildWithdrawMoney (sub 0x0E) | Handled | sub header 0x01 expels a member and 0x08 changes a rank; 0x0D, 0x0E read, nothing; 0x09 casts a guild skill and 0x0C refills the spirit |
-| 81 | 0x51 | answer make guild | GuildCreateAnswer | Handled | the name typed in the window the guild manager opened (GC 82); [guilds.md](guilds.md) |
-| 82 | 0x52 | fishing | FishingAction | Handled | `FishingHandler`: a cast, the pull, or the end of a line; answered with GC 89 (`FishingNotice`); [fishing.md](fishing.md) |
+| 81 | 0x51 | answer make guild | GuildCreateAnswer | Handled | the name typed in the window the guild manager opened (GC 82); [guilds.md](../guilds/guilds.md) |
+| 82 | 0x52 | fishing | FishingAction | Handled | `FishingHandler`: a cast, the pull, or the end of a line; answered with GC 89 (`FishingNotice`); [fishing.md](../items/fishing.md) |
 | 83 | 0x53 | give item | ItemGive | Handled |  |
 | 90 | 0x5A | empire | Empire | Handled |  |
 | 96 | 0x60 | refine | RefineRequest | Handled |  |
@@ -177,7 +177,7 @@ capture session (S0-02) is the place to confirm them. 0xCB and 0xCC a client sen
 | `ScriptSelectItem` 0x72 | selection (u32) |
 | `MessengerAddByVid` 0x43/0, `MessengerAddByName` 0x43/1, `MessengerRemove` 0x43/2 | vid (u32), or name (24 bytes) |
 | `MyShopBuild` 0x37 | sign (33 bytes), count (u8), days (u8), then count x 17 bytes (`MyShopItem`) |
-| `PrivateShopSearch` 0xD8, `PrivateShopSearchClose` 0xD9, `PrivateShopSearchBuy` 0xDA | see [private-shops.md](private-shops.md) |
+| `PrivateShopSearch` 0xD8, `PrivateShopSearchClose` 0xD9, `PrivateShopSearchBuy` 0xDA | see [private-shops.md](../economy/private-shops.md) |
 | `DragonSoulRefineRequest` 0xCD (no sequence) | sub type (u8), 15 x (window, cell) |
 | `GuildSymbolUpload` 0x70 (no sequence) | size (u16, whole packet), guild id (u32), image bytes |
 | `GuildRemoveMemberRequest` 0x50/1, `GuildChangeMemberGrade` 0x50/8, `GuildUseSkill` 0x50/9, `GuildChargeGsp` 0x50/12, `GuildDepositMoney` 0x50/13, `GuildWithdrawMoney` 0x50/14 | pid (u32) [+ grade u8]; skill id and target vid (u32 each); points of spirit (0x0C) or money (u32) |
@@ -217,8 +217,8 @@ The original client has no struct for the packets below, so one that does not kn
 `NewerClientPacketsDocTests` fails when a packet of the headers 0xE0 to 0xEF is missing from the table, a (header, direction) is used twice, a class or
 size in the table is not the code's, or a header is used inside a reserved range.
 
-**Rules of every feature that adds packets** (the party finder first, then the market's `docs/design/player-market.md`):
-- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE4 are the market's (0xE5 to 0xE7 reserved for it), 0xE8 to 0xEC are the party finder's, 0xED is the quest panel's (`QuestStepsAsk` and `QuestSteps`), 0xEE is the page of the quest window (`QuestPage`), 0xEF is the frame of the notices (`Notice`) (a test of `docs/qa/security-e2e-matrix.md` uses 0xF0 as a header the server does not know).
+**Rules of every feature that adds packets** (the party finder first, then the market's `docs/design/economy/player-market.md`):
+- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE4 are the market's (0xE5 to 0xE7 reserved for it), 0xE8 to 0xEC are the party finder's, 0xED is the quest panel's (`QuestStepsAsk` and `QuestSteps`), 0xEE is the page of the quest window (`QuestPage`), 0xEF is the frame of the notices (`Notice`) (a test of `docs/project/security-e2e-matrix.md` uses 0xF0 as a header the server does not know).
 - **The server sends them only on a connection that already sent one of them.** That is how a client says it knows them: it sends a request first. The original client never does, so it never gets one. The only thing sent without a question is the end of an ask (party finder).
 - The handlers are always registered. With the feature off they answer "closed" (a `Reply` with the code 100), because an unknown header would close the connection.
 - A request that is not valid counts on the abuse counter of the connection, as a dropped packet does; a refusal by the rules does not.
@@ -248,7 +248,7 @@ size in the table is not the code's, or a header is used inside a reserved range
 | 0xED | server to client | QuestSteps | 6 + 38 each, 6 at most | The things a quest asks for, for the quest panel: when the client asks, when a step or a count changes, at login and after a warp | Sent a QuestStepsAsk | Nothing |
 | 0xEE | server to client | QuestPage | 122 + body (at most 1200) + 71 for each step (at most 6) + 9 for each prize item (at most 6) | The page of the quest window: index 2, state 1 (0 offered, 1 running, 2 ready), page 1, pages 1, quest id 33, level asked 2, title 33, speaker 33, body (2 + UTF-8 with the tokens `0x01` kind id(4) words(len 1 + bytes) `0x02`, `0x03` strong on/off, `0x04` paragraph), steps (count 1; kind 1, done 2, total 2, text 33, sub 33), experience 4, yang 4, choose 1, items (count 1; vnum 4, count 2, fits 1, classes mask 1, paths mask 1; a mask of 0 is every class or path, and the server sends 0: `fits` says whether this player may take it). Texts are UTF-8, cut on a character, zero filled. Built from the same compiled reward that pays | Sent a QuestStepsAsk (the one ask opens it too) | Nothing: a client that never asks gets the same text as plain lines |
 | 0xEF | server to client | Notice | 4 + payload, 512 at most | The one frame of our client's notices: after the size (2) a kind (1) and its payload. Kind 1 duel (35 bytes: event, vid, name 25, level 2, race, seconds, reason; the reasons are one list, see below), 2 skill path open (no payload; sent when the player talks to the Old Woman of the quest sino_03 and has no path yet, in place of the two answers in the dialog; the `/skillgroup` command is then accepted from him while she is near, once), 3 arena state (14 bytes: state 0 out, 1 queued, 2 called, 3 in the match, 4 result known; mode 1 or 2; seconds 2, the time waited or left to answer; two opponents, each race 1 and level 2, 0 when none; round, rounds won by us, rounds won by them, rounds in all; sent when it changes, looked at once a second, a change of the seconds alone is no change, and once after the ask), 4 dungeon state (35 bytes: in 1, the dungeon id 33 zero filled, the floor 1 from 1; sent on entering, on a new floor, on leaving and once after the ask); 5 party places (count 1, row size 1 (12; read it, a row may grow at its end), then the rows of id 4, x 4, y 4 in world units; sent every 2 seconds at most, only to a client that asked, only about members on the same map or copy beyond the view distance (10000), only when something moved, and an empty one once when nobody is out of sight any more; nothing while the player is in an arena match, a duel or a guild war; a warp makes the server tell again); 6 arena info (37 bytes: mode 1, range 1 (0 lower, 1 upper), season 2 (0: none told), days left 2 (65535: none told), rank 1 (0 unproven to 6), points 4, place 2 (0: not listed), points to the next rank 2, next rank 1 (0: none), matches 2, wins 2, losses 2, draws 2, streak 1, best streak 1, queue class of mode 1 and 2 (0 few, 1 some, 2 many), hours of a day start 2 end 2 and of the weekend start 2 end 2 (minutes of the day), last matches (count 1 and, when it is more than 0, the row size 1 (33) and up to 10 rows, the newest first: opponent name 25, level 1, result 1 (0 won, 1 lost, 2 drawn), points 2 signed, when 4 as seconds since 1970; a match of the other ranking is in them with 0 points; the opponent's name is empty when the character was deleted); streak and best streak are kept by the server (a win adds one to the streak, a loss or a draw ends it); the season number and the days left stay "none" until the owner chooses; **a closed season (a beta) is answered with the same notices** (no season, points at their start value of 1000, rank 0, no place, the record as it is; kind 7 with no row), a client that never asked keeps its chat lines; **the season state** is the last byte of the payload, always sent: 0 not told, 1 open, 2 closed. A client finds it at offset 37 when the count of last matches is 0, and at 38 + count x 33 when it is above 0 (after the row size and the rows). A client that does not know it stops at the fields it knows; asked by the window with the command `/arena info [1|2]`, answered from the memory of 30 seconds, one a second a player), 7 arena ranking (fixed 12 bytes: mode 1, range 1, page 1 from 0, pages 1, rows in all 1, row size 1, own place 2, own points 4; then rows of 45 bytes: place 2, name 25, level 1, points 4, class 1, guild name 12 (zero filled, no end mark, cut on a character; empty with no guild); 11 rows a frame (4 + 12 + 11 x 45 = 511 bytes), own place and points in every frame; asked with `/arena top [1|2] [1|2]` (mode, then range, default the player's own), the whole list of up to 100 rows is sent in its frames; a row may grow at its end and then its size says so); the wins and losses of a row are not sent yet; the class and the guild are read from the character and the guilds, not copied; 8 and up free. A client skips a kind it does not know by the size. No new header for a new notice: a new kind | Sent a QuestStepsAsk (one ask opens every kind) | Nothing: a client that never asks gets nothing |
-| 0xDC | server to client | AttackBroadcast | 33 | On every attack, to every player nearby | **Option `Game:Battle:AttackBroadcast`** (`All` by default, `NewerClients`, `Off`). According to our reading an original client may close the connection on it; a capture decides (S0-02, docs/qa/reference-client-validation.md) | `Game:Battle:AttackBroadcast` |
+| 0xDC | server to client | AttackBroadcast | 33 | On every attack, to every player nearby | **Option `Game:Battle:AttackBroadcast`** (`All` by default, `NewerClients`, `Off`). According to our reading an original client may close the connection on it; a capture decides (S0-02, docs/project/reference-client-validation.md) | `Game:Battle:AttackBroadcast` |
 | 0xF6 | client to server | CipherHello | 68 | The client asks for the cipher, first thing on a connection (ADR-005) | It is the request | A server with the cipher off closes the connection on it, as on an unknown header |
 | 0xF7 | server to client | CipherAccept | 139 | The answer to CipherHello | Sent a CipherHello | - |
 <!-- newer-packets:end -->
@@ -294,9 +294,9 @@ reason and the name as the player typed it, and nothing else of the player it na
 
 | Feature | Backlog item | Document |
 |---|---|---|
-| Safebox and item shop storage | S2-60 | [storage.md](storage.md) |
-| Friends (messenger) | S2-61 | [friends.md](friends.md) |
-| Private shops and their search | S2-62 | [private-shops.md](private-shops.md) |
+| Safebox and item shop storage | S2-60 | [storage.md](../items/storage.md) |
+| Friends (messenger) | S2-61 | [friends.md](../social/friends.md) |
+| Private shops and their search | S2-62 | [private-shops.md](../economy/private-shops.md) |
 
 ## What only a capture of the real client can confirm
 

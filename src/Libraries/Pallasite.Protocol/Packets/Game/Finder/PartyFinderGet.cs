@@ -12,7 +12,7 @@ public enum FinderGetKind : byte
 }
 
 /// <summary>
-/// Party finder (docs/design/party-finder.md, section 6): a request of the window. A packet of this server: the original client has no struct for it
+/// Party finder (docs/design/social/party-finder.md, section 6): a request of the window. A packet of this server: the original client has no struct for it
 /// (no TPacketCG... matches), and never sends it. 10 bytes with the sequence byte: request (4), kind (1), target (2), page (1).
 /// </summary>
 [Packet(0xE8, EDirection.INCOMING, Sequence = true)]

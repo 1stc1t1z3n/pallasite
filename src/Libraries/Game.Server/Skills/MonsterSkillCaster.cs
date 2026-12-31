@@ -15,7 +15,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Skills;
 
 /// <summary>
-/// The skills of one monster (docs/design/monster-skills.md), one or two, tried in their order at the moment of an attack. A use shows the motion to the players
+/// The skills of one monster (docs/design/monsters/monster-skills.md), one or two, tried in their order at the moment of an attack. A use shows the motion to the players
 /// in view; its hits land later, each at a point fixed at the start, straight ahead of the monster: whoever has stepped aside is not hit. Each skill has its own
 /// cooldown and a new monster has all ready. All on the tick, no I/O, no draw but from the monster's (the map's) random.
 /// </summary>

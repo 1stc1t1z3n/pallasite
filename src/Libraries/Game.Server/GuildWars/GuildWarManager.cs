@@ -38,7 +38,7 @@ public interface IGuildWarRules
 }
 
 /// <summary>
-/// The guild wars (S2-32, docs/design/guild-wars.md): declaring, answering, starting, scoring and ending the field war
+/// The guild wars (S2-32, docs/design/guilds/guild-wars.md): declaring, answering, starting, scoring and ending the field war
 /// between two guilds. The state is in memory and is changed on the tick only; every change is first written by an
 /// awaited call of <see cref="GuildWarStore"/> (off the tick, the continuation comes back to it), so a restart loses
 /// at most the scores of the last ten seconds. The hit rule reads a copy of the running pairs (<see cref="GuildWarBook.Running"/>),
@@ -498,7 +498,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
         ? w.Copy == map
         : string.Equals(w.NameA, guild, StringComparison.OrdinalIgnoreCase) || string.Equals(w.NameB, guild, StringComparison.OrdinalIgnoreCase)));
 
-    // a short wait between two entries of one character (docs/design/guild-war-maps.md, section 6)
+    // a short wait between two entries of one character (docs/design/guilds/guild-war-maps.md, section 6)
     private static readonly TimeSpan WatchAgain = TimeSpan.FromSeconds(10);
     private readonly Dictionary<uint, DateTime> _watchAgainAt = [];
 
@@ -544,7 +544,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
             return;
         }
 
-        // the watchers' place, in metres of the map (docs/design/guild-war-maps.md)
+        // the watchers' place, in metres of the map (docs/design/guilds/guild-war-maps.md)
         var (mx, my) = war.Type == War.FlagType ? (122, 131) : (141, 117);
         var entry = ((int)copy.Position.X + mx * 100, (int)copy.Position.Y + my * 100);
         if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is not { } place)

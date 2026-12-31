@@ -92,7 +92,7 @@ key is offline, on a medium that is not connected to a server.
   only to a new file (never over an existing one, permissions for the owner only where the system allows it) and never goes to the log or to
   the output. CI refuses PEM headers of a private key in the repository: the tests generate the keys.
 - The headless client receives the keys and the mode from a verified manifest (`CipherClientOptions.FromManifest`).
-- Serving: see `docs/docs/Guides/release-manifest.md`.
+- Serving: see `docs/guide/guides/release-manifest.md`.
 
 ## Alternatives
 

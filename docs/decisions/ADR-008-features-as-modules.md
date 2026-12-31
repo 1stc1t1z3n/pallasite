@@ -2,7 +2,7 @@
 
 Status: **accepted** (December 2026). It rests on [ADR-001](ADR-001-execution-model.md) (one simulation thread) and
 [ADR-003](ADR-003-write-behind.md) (writes off the tick). Content without code is in
-[creating-content.md](../design/creating-content.md). How to write a feature: [features.md](../docs/Guides/features.md).
+[creating-content.md](../design/creating-content.md). How to write a feature: [features.md](../guide/guides/features.md).
 
 ## Context
 
@@ -106,7 +106,7 @@ that needs it:
 - A feature is a folder, a line in the executable and a section in the configuration.
 - Whoever wants to add C# has to build the server, until option 3 exists.
 - Two handlers of one packet are an error, where before the alphabet chose the winner.
-- The six old interfaces are gone. Nothing called them, so nothing can miss them ([API-BREAKS.md](../plugins/API-BREAKS.md)).
+- The six old interfaces are gone. Nothing called them, so nothing can miss them ([API-BREAKS.md](../project/API-BREAKS.md)).
 - `Pallasite.API.Features` is small so that it can stay stable. The rest of `CorePluginAPI` still changes.
 - There is one more thing to look after: the time the features take in the tick. The budget is per listener, so many
   features that are all within it can still be too much together.

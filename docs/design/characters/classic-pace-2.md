@@ -1,7 +1,7 @@
 # Back to the classic pace: respawn, death, recovery
 
 Author: `balance-designer`, 26 Dec 2026. State: **proposal**; it follows section 7 of [first-hour.md](first-hour.md). Computed by
-[respawn_model.py](respawn_model.py) on the spawn places of a server's own data (three minutes); nobody played it. The rates (x2.5, x2 from 70) do not change.
+[respawn_model.py](../../../tools/analysis/respawn_model.py) on the spawn places of a server's own data (three minutes); nobody played it. The rates (x2.5, x2 from 70) do not change.
 
 **In short**
 1. **The classic respawn can be turned on, with a limit: a place does not fill while the monsters left there without a leader are two groups' worth.** The classic refills whenever the leader is gone, whatever followers still stand; without a limit a ground keeps growing.

@@ -36,7 +36,7 @@ public class Guild
     public ushort MaxMemberCount { get; set; }
     public uint Gold { get; set; }
 
-    /// <summary>Ladder points: a guild needs more than zero to fight a war (docs/design/guild-wars.md)</summary>
+    /// <summary>Ladder points: a guild needs more than zero to fight a war (docs/design/guilds/guild-wars.md)</summary>
     public int LadderPoints { get; set; } = 1000;
 
     /// <summary>The level (0 to 7) of each guild skill, in the order of <c>GuildSkills.All</c>; the points free are worked out, not stored</summary>

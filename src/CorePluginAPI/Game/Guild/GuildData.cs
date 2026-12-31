@@ -12,7 +12,7 @@ public class GuildData
     public ushort MaxMemberCount { get; set; }
     public uint Gold { get; set; }
 
-    /// <summary>The guild owns a plot (docs/design/guild-land.md)</summary>
+    /// <summary>The guild owns a plot (docs/design/guilds/guild-land.md)</summary>
     public bool HasLand { get; set; }
     public int LadderPoints { get; set; }
     /// <summary>The level (0 to 7) of the six guild skills, in the order of the skill table</summary>

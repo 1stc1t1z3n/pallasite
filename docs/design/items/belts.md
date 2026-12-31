@@ -10,7 +10,7 @@ Public pages: [Belt System](https://en-wiki.metin2.gameforge.com/index.php/Belt_
 
 | Rule | Source |
 |---|---|
-| A belt (item type 34) has its own equipment place, slot 26 (position 206) | the slot listed in [client-systems](client-systems.md) |
+| A belt (item type 34) has its own equipment place, slot 26 (position 206) | the slot listed in [client-systems](../client/client-systems.md) |
 | Level, class and sex as every worn item; the applies of the item count | **our choice** |
 | Upgrades are the item table's refine chain. The random bonus items give a belt nothing ([item-bonuses](item-bonuses.md)) | the item data |
 

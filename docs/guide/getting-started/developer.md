@@ -23,7 +23,7 @@ dotnet build Pallasite.slnx -warnaserror
 
 The data comes from your client and your server files; it is never committed. Put it in the `data` folder of the project
 you start: `src/Executables/Single/data` or `src/Executables/Game/data`. The files are listed in
-[Configuration](../Configuration/index.md#additional-config-files).
+[Configuration](../configuration/index.md#additional-config-files).
 
 ### 3. Start the server
 
@@ -61,6 +61,6 @@ dotnet test --project Tests/E2E             # the scenarios with headless bots, 
 
 ## Further Reading
 
-* [Account Creation](../Guides/account-creation.md)
-* [Migrations](../Guides/dev-migrations.md)
+* [Account Creation](../guides/account-creation.md)
+* [Migrations](../guides/dev-migrations.md)
 * [Contributing](https://github.com/1stc1t1z3n/pallasite/blob/main/CONTRIBUTING.md)

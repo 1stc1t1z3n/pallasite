@@ -1,5 +1,5 @@
 # Bonuses 6 and 7 (item_attr_rare): a Pallasite design, not a dump. Explanation and sources in
-# docs/design/item-bonuses.md. A rare bonus is always drawn at the maximum level of the item type, so the column
+# docs/design/items/item-bonuses.md. A rare bonus is always drawn at the maximum level of the item type, so the column
 # of the type picks the value. The weight is not used (the draw of the rare ones is uniform, as in the original); it stays at 1.
 # apply                 weight lv1  lv2  lv3  lv4  lv5  weapon body wrist foots neck head shield ear
 ATT_GRADE_BONUS          1    5   10   20   35   50       5    3     3     3    3    3      3   3

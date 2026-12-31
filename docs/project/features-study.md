@@ -1,7 +1,9 @@
 # Market, boxes and arenas: would they be better as features?
 
+> **History.** The study behind [ADR-008](../decisions/ADR-008-features-as-modules.md); the market and the arena were built afterwards.
+
 Study of the `tech-lead`, 22 December 2026, on `main` (`bedac7126`) and the open branches of the market. It is about the contract
-of [ADR-008](ADR-008-features-as-modules.md) and changes no decision of it. Nothing here is built.
+of [ADR-008](../decisions/ADR-008-features-as-modules.md) and changes no decision of it. Nothing here is built.
 
 | | As a feature? | Why |
 |---|---|---|
@@ -24,7 +26,7 @@ So nothing that exists moves, and the arenas would be the first real user of the
   `GameDbContext` cannot be in that unit. A private shop writes its sale there too, so the core would depend on a feature.
   Erasing an account empties its listings, in the **login process**, where no feature is loaded.
 
-**Arenas** (no design yet; this assumes teams in a copy of a map, [instances.md](../design/instances.md))
+**Arenas** (no design yet; this assumes teams in a copy of a map, [instances.md](../design/dungeons/instances.md))
 
 | Core: the match | Feature: the organisation |
 |---|---|

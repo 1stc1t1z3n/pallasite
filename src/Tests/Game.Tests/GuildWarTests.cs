@@ -33,7 +33,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>S2-32: the guild wars, rule by rule, over a real database (docs/design/guild-wars.md)</summary>
+/// <summary>S2-32: the guild wars, rule by rule, over a real database (docs/design/guilds/guild-wars.md)</summary>
 public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 {
     private const uint ANA = 2; // leader of Alpha

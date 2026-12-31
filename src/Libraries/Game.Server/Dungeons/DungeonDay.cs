@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// The day of the prizes of the dungeons (docs/design/instances.md section 4): one function of the clock, the wall clock of a zone minus the hour
+/// The day of the prizes of the dungeons (docs/design/dungeons/instances.md section 4): one function of the clock, the wall clock of a zone minus the hour
 /// the day starts. It is compared when a win is counted and nowhere else, so 05:59 and 06:00 are two days, also on the days the clock changes
 /// (the wall clock of the zone moves, and the day with it)
 /// </summary>

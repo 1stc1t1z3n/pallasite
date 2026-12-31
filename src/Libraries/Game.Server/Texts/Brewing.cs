@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>Herbs into drinks (docs/design/potion-brewing.md)</summary>
+    /// <summary>Herbs into drinks (docs/design/items/potion-brewing.md)</summary>
     public static class Brewing
     {
         public static readonly Text Label = new("brewing.label", "Preparar poções", "Brew potions");

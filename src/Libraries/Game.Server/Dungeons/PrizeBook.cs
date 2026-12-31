@@ -3,7 +3,7 @@ using Pallasite.API.Core.Models;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// What the quest <c>dungeon</c> saves about the prizes (docs/design/instances.md section 4), as functions of a <see cref="QuestState"/>:
+/// What the quest <c>dungeon</c> saves about the prizes (docs/design/dungeons/instances.md section 4), as functions of a <see cref="QuestState"/>:
 /// the day and how many prizes of it a dungeon gave (<c>day.id</c>, <c>n.id</c>), and the one that waits (the state <c>due.id</c> and the flag
 /// <c>seed</c>). Nothing here waits or saves by itself: the caller writes it inside the unit of a grant, so the count, the seed and the state
 /// are all saved or none is.

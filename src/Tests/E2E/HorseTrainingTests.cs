@@ -131,12 +131,12 @@ public sealed class HorseTrainingTests
         }
     }
 
-    /// <summary>The whole script of the guide (docs/docs/Guides/horse-training.md), with short numbers</summary>
+    /// <summary>The whole script of the guide (docs/guide/guides/horse-training.md), with short numbers</summary>
     private static string Guide()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
-        var script = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "docs", "Guides", "horse-training.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
+        var script = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "guide", "guides", "horse-training.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
         return Changed(script, ("kill 5 wild_dog", "kill 3 wild_dog"), ("kill 20 wolf", "kill 2 wolf"), ("wild_dog = 101", $"wild_dog = {TestServer.WildDog}"), ("archer = 2105, 2107", $"archer = {Wolf}"), ("kill 100 archer", "kill 4 archer"), ("demon = 1002", $"demon = {TestServer.WildDog}"), ("kill 300 demon", "kill 4 demon"));
     }
 

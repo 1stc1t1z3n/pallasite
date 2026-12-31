@@ -1,7 +1,7 @@
 # Technologies for the server — December 2026
 
 Date: 20 Dec 2026 · Author: `tech-scout` · Code read: `main` (`origin/main` on 20 Dec 2026), ADR-003 of PR #39
-and `docs/qa/performance-2026-12-20.md`. Read-only research: I did not run builds or tests.
+and `docs/reports/2026-12-20-bot-baseline.md`. Read-only research: I did not run builds or tests.
 
 Scope: what has an impact on **Sprint 1 and Sprint 2** (ADR-001 steps 1 to 5, ADR-003, ADR-002).
 Dates of the sources: the publication date when the page shows it; otherwise "consulted 20 Dec 2026".
@@ -241,7 +241,7 @@ S2-15 (runtime async) and S1-48 (CsCheck, the 5th of the top 5):
 
 | Title | Owner | Est. | Acceptance criteria |
 |---|---|---|---|
-| Explicit GC configuration, the same in `Game`, `Single` and the LoadTest, chosen by measurement | qa-performance | S | Report in `docs/qa/` with the three configurations at 250 bots (tick p99/max, period, pauses); `Game`, `Single` and LoadTest with the same choice |
+| Explicit GC configuration, the same in `Game`, `Single` and the LoadTest, chosen by measurement | qa-performance | S | Report in `docs/project/` with the three configurations at 250 bots (tick p99/max, period, pauses); `Game`, `Single` and LoadTest with the same choice |
 | Spike: `IRedisStore` with StackExchange.Redis | persistence-engineer | S | `Core.Caching.Tests` green with Testcontainers.Redis; write queue (write-behind) benchmark without regression > 5 %; decision in the PR |
 | Try runtime async (.NET 11) | qa-performance | S | LoadTest before/after with allocation/s and GC; decision in the PR |
 

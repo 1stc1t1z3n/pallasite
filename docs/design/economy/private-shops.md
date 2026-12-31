@@ -88,7 +88,7 @@ used by private shops.
 - `count` at most 40 (`MyShopBuild.MaxItems`; the client's own note says 39, its window has 40 slots). The reader accepts up to 240 and cuts the connection beyond that; the
   handler refuses 41 to 240. No empty shops.
 - Every item: the cell holds an item of the player, in the inventory window, not equipped, not already in the shop,
-  not bound or untradeable (the same rules as trade, `docs/design/trades.md`); the **item id and count in the packet
+  not bound or untradeable (the same rules as trade, `docs/design/economy/trades.md`); the **item id and count in the packet
   are never trusted** (use the ones at the cell; the count is at most the stack). The display position is below 40
   and unique. A price of 0 is refused, both yang and cheque at most their caps (one shop cannot make yang appear).
 - The seller cannot trade, fight, move, or use items while his shop is open (opening a storage is refused too once

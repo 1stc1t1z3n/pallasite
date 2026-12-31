@@ -1,7 +1,10 @@
 # The numbers of the horse
 
+> **History.** Written before the build: its state line is the one it had then. What the server does now is in the code and in the
+> [parity list](../../project/classic-parity.md).
+
 Author: `balance-designer`, 23 Dec 2026. State: **proposal**, answers the six questions of `horse.md`, section 3. Nothing here is built or played.
-Computed by [horse_numbers.py](horse_numbers.py) on a server's own data; no table of that data is here. The curves are ours, fitted to the pace of the classic game.
+Computed by [horse_numbers.py](../../../tools/analysis/horse_numbers.py) on a server's own data; no table of that data is here. The curves are ours, fitted to the pace of the classic game.
 **The classic game is the measure; every place where this leaves it is marked (ours).**
 
 **In short**

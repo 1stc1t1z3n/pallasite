@@ -1,6 +1,6 @@
 # brewing.json
 
-Potion brewing ([rules](../../design/potion-brewing.md)): the persons who brew, their recipes and the numbers. The file goes in the data
+Potion brewing ([rules](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/items/potion-brewing.md)): the persons who brew, their recipes and the numbers. The file goes in the data
 folder, is read at the start and checked there; a mistake stops the server with its reason. Without the file there is no brewing. The item
 and NPC numbers below are invented.
 

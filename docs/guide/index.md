@@ -13,9 +13,9 @@ and it contains no game assets and no code of the original game.
 
 ## Where to start
 
-- [Run a server](Getting%20Started/user.md)
-- [Set up a client](Getting%20Started/client.md)
-- [Work on the code](Getting%20Started/developer.md)
-- [Configuration](Configuration/index.md)
+- [Run a server](getting-started/user.md)
+- [Set up a client](getting-started/client.md)
+- [Work on the code](getting-started/developer.md)
+- [Configuration](configuration/index.md)
 
 What works today, the roadmap and the credits are in the [README](https://github.com/1stc1t1z3n/pallasite#readme).

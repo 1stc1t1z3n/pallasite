@@ -1,7 +1,7 @@
 # Changes to the management API
 
 What a website or a backoffice has to change when it updates the server, newest first. The API itself is in
-[ADR-007](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/plan/ADR-007-management-api.md). Only what stops an existing client from working is here: new
+[ADR-007](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/decisions/ADR-007-management-api.md). Only what stops an existing client from working is here: new
 routes and new fields are not, so a client should ignore the fields it does not know.
 
 **A PR that breaks a route adds its own entry at the top:** the route, what a client must send or expect now, and the PR.

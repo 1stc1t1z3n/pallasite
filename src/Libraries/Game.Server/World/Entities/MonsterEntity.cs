@@ -206,7 +206,7 @@ public sealed partial class MonsterEntity : Entity
     private DamageTable _damagers; // who hurt it and how much (BAL-05): the experience and the drops follow it
     private readonly INpcTranslationManager? _npcTranslations;
 
-    /// <summary>The skill this monster uses (docs/design/monster-skills.md), or null: the option is off, it is not in our table or its slot has none</summary>
+    /// <summary>The skill this monster uses (docs/design/monsters/monster-skills.md), or null: the option is off, it is not in our table or its slot has none</summary>
     internal Pallasite.Game.Skills.MonsterSkillCaster? Skills
     {
         get;
@@ -222,7 +222,7 @@ public sealed partial class MonsterEntity : Entity
 
     internal void SettleSpecial() => FightsSpecially = _hasStates || Skills is not null || Proto.SummonId != 0;
 
-    // ---- regeneration out of combat (docs/design/monster-regeneration.md)
+    // ---- regeneration out of combat (docs/design/monsters/monster-regeneration.md)
     private readonly bool _regen, _regenStones;
     private readonly bool _nothingWithoutExperience;
     private readonly int _regenIdleSeconds;
@@ -575,7 +575,7 @@ public sealed partial class MonsterEntity : Entity
     }
 
     /// <summary>
-    /// Who is rewarded for this kill and how much of the damage each line did (docs/design/damage-split.md): fills the arrays and
+    /// Who is rewarded for this kill and how much of the damage each line did (docs/design/combat/damage-split.md): fills the arrays and
     /// returns how many lines there are; <paramref name="owner"/> is the line of the owner of the drops (-1: none). A line is
     /// in its party's group only if the player is still in the party he hit in; the others stand alone.
     /// </summary>
@@ -705,7 +705,7 @@ public sealed partial class MonsterEntity : Entity
     }
 
     /// <summary>
-    /// Who is in line for the items when two or more fall (docs/design/damage-split.md): the characters with at least a tenth of all the
+    /// Who is in line for the items when two or more fall (docs/design/combat/damage-split.md): the characters with at least a tenth of all the
     /// damage who are online on this map within 50 m, alive or dead, highest first. Fills <paramref name="order"/>
     /// (their players) and returns how many; 0: no owner at all.
     /// </summary>
@@ -741,7 +741,7 @@ public sealed partial class MonsterEntity : Entity
         return count;
     }
 
-    /// <summary>Within 30 m of the monster: a party member this near may take the turn of another (docs/design/damage-split.md)</summary>
+    /// <summary>Within 30 m of the monster: a party member this near may take the turn of another (docs/design/combat/damage-split.md)</summary>
     internal const int PartyItemRange = 3000;
 
     /// <summary>
@@ -767,7 +767,7 @@ public sealed partial class MonsterEntity : Entity
         return first;
     }
 
-    /// <summary>It is a vein of ore (docs/design/mining.md): a target that no blow hurts and that digging never uses up</summary>
+    /// <summary>It is a vein of ore (docs/design/items/mining.md): a target that no blow hurts and that digging never uses up</summary>
     internal Mining.MiningVein? Vein { get; set; }
 
     public override int Damage(IEntity? attacker, EDamageType damageType, int damage)

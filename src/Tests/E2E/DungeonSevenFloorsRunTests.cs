@@ -15,7 +15,7 @@ using Texts = Pallasite.Game.Texts;
 namespace E2E;
 
 /// <summary>
-/// DG-26: seven made-up floors in one run by three bots, with each kind of step of docs/design/catacomb-pieces.md in it (M1 to M12 and the clock's
+/// DG-26: seven made-up floors in one run by three bots, with each kind of step of docs/design/dungeons/catacomb-pieces.md in it (M1 to M12 and the clock's
 /// lines). Each piece has its own tests; here they follow one another
 /// </summary>
 public sealed class DungeonSevenFloorsRunTests

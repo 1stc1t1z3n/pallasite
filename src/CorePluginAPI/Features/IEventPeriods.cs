@@ -1,6 +1,6 @@
 namespace Pallasite.API.Features;
 
-/// <summary>The named periods of <c>Game:Periods:Dates</c> (docs/design/event-periods.md)</summary>
+/// <summary>The named periods of <c>Game:Periods:Dates</c> (docs/design/events/event-periods.md)</summary>
 public interface IEventPeriods
 {
     /// <summary>

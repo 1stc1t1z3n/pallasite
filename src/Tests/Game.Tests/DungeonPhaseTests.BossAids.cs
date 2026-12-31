@@ -13,7 +13,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>What is taken at the entry and the boss that others hold up (docs/design/dungeon-pieces.md, P13 to P15)</summary>
+/// <summary>What is taken at the entry and the boss that others hold up (docs/design/dungeons/dungeon-pieces.md, P13 to P15)</summary>
 public sealed partial class DungeonPhaseTests
 {
     private static string Aided(string aids, string until = "{ \"killed\": 42 }") =>

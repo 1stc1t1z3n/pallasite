@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace Pallasite.Game.Skills;
 
 /// <summary>
-/// The seventh and eighth skills (docs/design/ward-and-boost.md), from the public wiki: a ward takes a share off one skill's damage and a boost
+/// The seventh and eighth skills (docs/design/combat/ward-and-boost.md), from the public wiki: a ward takes a share off one skill's damage and a boost
 /// adds one to the skill of the own path. Their numbers and the skills they are for are listed here and nowhere else
 /// </summary>
 internal static class WardAndBoost

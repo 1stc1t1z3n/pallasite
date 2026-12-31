@@ -528,7 +528,7 @@ public sealed class PvpManager
     }
 
     /// <summary>
-    /// The modes of docs/design/pvp-modes.md, after the match and the war: a protected player on a map of its own
+    /// The modes of docs/design/combat/pvp-modes.md, after the match and the war: a protected player on a map of its own
     /// kingdom (either of the two), then another kingdom, one party, a marked victim, and last the attacker's mode.
     /// Two kingdoms are settled by the two modes: only a protected one asks where he is
     /// </summary>

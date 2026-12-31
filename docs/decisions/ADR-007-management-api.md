@@ -60,7 +60,7 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 - **Receipt and effect do not fit one unit.** The receipt is in the game database and the sanction in the auth one. So the command's
   `id` goes to the sanction, in a unique column (`CommandId`, and `RevokeCommandId` for lifting), and
   `ISanctionService.ApplyAsync`/`LiftAsync` accept it and are idempotent: the same `id` returns the same sanction. This changes the
-  plugin API (see `docs/plugins/API-BREAKS.md`). The receipt is written **before** the effect ("accepted") and becomes "applied" **after** the
+  plugin API (see `docs/project/API-BREAKS.md`). The receipt is written **before** the effect ("accepted") and becomes "applied" **after** the
   effect is in the database; it does not go through the tick's write queue because none of the effects belongs to the world.
 - **Refuse only what is certain.** An unexpected failure while running a command does not refuse it, because the effect may already be
   saved: it stays "accepted" and the recovery resolves it (a sanction by asking the auth server for the `id`, the rest once the command
@@ -131,7 +131,7 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 
 ### Movements and guild money (credential `Read`, game process)
 
-What the movement log (docs/design/item-history.md) and the guild's money moves say, newest first. Every route is a `POST` with a JSON body,
+What the movement log (docs/design/items/item-history.md) and the guild's money moves say, newest first. Every route is a `POST` with a JSON body,
 read as strictly as the other bodies: `{"staff", "reason", "beforeId", "from", "to", "max"}`, the last four optional. Nothing is asked in the
 address, which proxies and the host's own request log write down.
 

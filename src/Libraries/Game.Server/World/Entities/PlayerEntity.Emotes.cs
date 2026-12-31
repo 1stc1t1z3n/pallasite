@@ -11,7 +11,7 @@ using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.World.Entities;
 
-// The emotions (docs/design/emotions.md). The ones around see them; the ones for two need the other near, both free and his yes. On the tick
+// The emotions (docs/design/social/emotions.md). The ones around see them; the ones for two need the other near, both free and his yes. On the tick
 public partial class PlayerEntity
 {
     // our choices: the public pages give no number
@@ -93,7 +93,7 @@ public partial class PlayerEntity
     private bool MayEmoteWith(PlayerEntity other, bool otherSex)
     {
         if (!MayEmote()) return false;
-        // a married pair of one sex may kiss too: the server lets any two marry (docs/design/marriage.md)
+        // a married pair of one sex may kiss too: the server lets any two marry (docs/design/social/marriage.md)
         var married = Marriage is { State: MarriageState.Married } pair && pair.PartnerId == other.Player.Id;
         if (otherSex && !married && Player.PlayerClass.GetGender() == other.Player.PlayerClass.GetGender()) this.SendText(MarriageRead ? Texts.Emotes.SameSex : Texts.Marriage.NotReadYet);
         else if (WhyNot(Activity.Emote) is { } mine)

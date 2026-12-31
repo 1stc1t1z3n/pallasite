@@ -15,7 +15,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Game.Tests;
 
-/// <summary>The party finder (PF-01) with a false clock and a made-up world: the rules of section 3 of docs/design/party-finder.md</summary>
+/// <summary>The party finder (PF-01) with a false clock and a made-up world: the rules of section 3 of docs/design/social/party-finder.md</summary>
 public sealed class PartyFinderTests
 {
     private readonly FakeTimeProvider _time = new();

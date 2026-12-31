@@ -7,7 +7,7 @@ using Pallasite.Game.Skills;
 
 namespace Pallasite.Game.World.Entities;
 
-// Mining (docs/design/mining.md): what the player carries for it. The rules are in Mining.MiningService.
+// Mining (docs/design/items/mining.md): what the player carries for it. The rules are in Mining.MiningService.
 public partial class PlayerEntity
 {
     private Mining.MiningService? _mining;

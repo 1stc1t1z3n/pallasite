@@ -66,7 +66,7 @@ public class ParserTests
         });
     }
 
-    /// <summary>What docs/docs/Configuration/spawns.md says that is read</summary>
+    /// <summary>What docs/guide/configuration/spawns.md says that is read</summary>
     [Theory]
     [InlineData("m\t1\t2\t3\t4\t0\t0\t90s\t100\t1\t101", 90)]
     [InlineData("m\t\t1\t2\t3\t4\t0\t0\t5m\t100\t1\t101\textra", 300)]

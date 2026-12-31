@@ -37,7 +37,7 @@ an example of what the user's data has to contain.
 | 10 | Shining | client only | S (verification) | client-engineer | 3 (right parts) |
 | 11 | Gift system (item box) | with 5 | M | persistence-engineer | — |
 
-Items in `docs/plan/BACKLOG.md` (Phase 2): #0 → F2-01 and F2-02; #1 → F2-03; #2 → F2-04; #3 → F2-05 and
+Items in `docs/project/BACKLOG.md` (Phase 2): #0 → F2-01 and F2-02; #1 → F2-03; #2 → F2-04; #3 → F2-05 and
 F2-06; #4 → F2-07 and F2-08; #5 → F2-10 and F2-11; #6 → F2-12; #7 → F2-13; #8 → F2-14; #9 → F2-15;
 #10 is not in it; #11 → F2-09.
 
@@ -154,7 +154,7 @@ by the `ATTACK_FIRE`/`ATTACK_ICE` flags) were dropped. The server follows rules 
   cap (see Risks).
 - Each step is an integer and truncates as in C, over the value already accumulated.
 - PvP without elements, as in the original (PvP bonuses are still class and human).
-- The attack of a lovers' item is added at the start of the attack bonus, against monsters only ([marriage.md](marriage.md)).
+- The attack of a lovers' item is added at the start of the attack bonus, against monsters only ([marriage.md](../social/marriage.md)).
 
 ### What already existed in Pallasite (20 Dec 2026, before the work)
 - `EApplyType` goes up to 91 (`ANTI_PENETRATE_PCT`): **92 to 99 are missing**.
@@ -163,7 +163,7 @@ by the `ATTACK_FIRE`/`ATTACK_ICE` flags) were dropped. The server follows rules 
 - `ERaceFlags` has bits 0 to 16 (includes `ATTACK_ELEC`…`ATTACK_DARK`); 17 to 20 are missing, which are not
   needed.
 - `Entity.CalculateAttackBonus` was an empty skeleton then: the bonuses against races, classes and elements and the class and weapon
-  resistances are built since ([item-bonuses.md](item-bonuses.md)).
+  resistances are built since ([item-bonuses.md](../items/item-bonuses.md)).
 
 ### Risks (rule 3)
 The client sends no element value: the server computes everything from the equipment and the
@@ -591,7 +591,7 @@ Exchange quest (NPC 9005), `item_proto` (80020).
 
 ## 7. Energy system
 
-The Alchemist and the exchange of old pieces have their own page: [alchemist.md](alchemist.md). The public pages give the crystal two hours
+The Alchemist and the exchange of old pieces have their own page: [alchemist.md](../items/alchemist.md). The public pages give the crystal two hours
 of play that only run online, not the 30 minutes below. The crystal and its effect are built as that page says (section 7, AL-2), with the file
 `alchemist.json` in place of `blend.txt`; where this section differs, that page holds.
 

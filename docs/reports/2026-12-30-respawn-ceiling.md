@@ -20,7 +20,7 @@ The world is the one of the ceiling benchmark: a map of 6 x 6 units with 1,000 p
 - **Real server** (`Pallasite.LoadTest ceiling --ceiling 10|5`): 100 bots over the loopback stand on a grid over the ground and walk 1,000 units to and fro, 2 s each way. The tick is timed for 120 s (about 12,000 ticks of 10 ms). Three runs of each ceiling, in turns: 10, 5, 10, 5, 10, 5.
 - **Benchmark** (`Game.Benchmarks ceiling 10000 1000 10|5`): the same ground in one thread, no sockets, 10,000 ticks one after the other. Two runs of each, in turns.
 
-The load test sets `ServerGarbageCollection`, so its server collects as `Executables/Single` does. `Executables/Game` sets nothing and runs the workstation collector ([collector settings](../docs/Guides/market-before-turning-on.md#the-garbage-collector-on-a-small-machine)): the pauses, the longest ticks and the memory below are not those of `Game`.
+The load test sets `ServerGarbageCollection`, so its server collects as `Executables/Single` does. `Executables/Game` sets nothing and runs the workstation collector ([collector settings](../guide/guides/market-before-turning-on.md#the-garbage-collector-on-a-small-machine)): the pauses, the longest ticks and the memory below are not those of `Game`.
 
 The ceiling of 5 was set with `Game:Respawn:MaxLeaderlessGroups`; the build is the same for both.
 

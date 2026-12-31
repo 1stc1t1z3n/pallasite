@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Pallasite.Game.Persistence.Entities.Guilds;
 
 /// <summary>
-/// One change of a guild's money (docs/design/guild-land.md): who, how much, when. Written with the change itself, so it is also what tells a
+/// One change of a guild's money (docs/design/guilds/guild-land.md): who, how much, when. Written with the change itself, so it is also what tells a
 /// write that is tried again that it was already made. Kept after the guild is gone.
 /// </summary>
 public class GuildMoneyMove

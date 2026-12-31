@@ -44,7 +44,7 @@ ground, so a share refused after that is lost with it, as everything that lay th
 
 ## The third hand
 
-The yang of a kill that goes straight to the purse (`ThirdHand`, [special-slots.md](special-slots.md)) counts as picked up by the one who wears it: the same parts, held and
+The yang of a kill that goes straight to the purse (`ThirdHand`, [special-slots.md](../items/special-slots.md)) counts as picked up by the one who wears it: the same parts, held and
 written in the same way. A refused part falls to the ground where the monster died. When the wearer's own part does not fit, the piles fall as usual and are split when they are
 picked up.
 

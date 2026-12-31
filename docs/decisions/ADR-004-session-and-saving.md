@@ -70,7 +70,7 @@ write, to cross.
 
 The cores all stop and all update at the same time. A new core is not started next to an old one: an old
 core neither raises nor carries the session number, and its saves are not checked. The changes to the plugin API
-are in `docs/plugins/API-BREAKS.md`.
+are in `docs/project/API-BREAKS.md`.
 
 ## Consequences
 

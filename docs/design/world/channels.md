@@ -1,7 +1,7 @@
 # Channels
 
 A realm of people, and the channel is only where one stands. The realm opens with one channel; the number is configuration (`Game:Channels`, `Hosting:ChannelId`,
-`docs/docs/Configuration/game.md`). One process for each channel first (S2-55): the world is in the memory of the process, and a crash takes one channel.
+`docs/guide/configuration/game.md`). One process for each channel first (S2-55): the world is in the memory of the process, and a crash takes one channel.
 
 | Step | What |
 |---|---|
@@ -11,7 +11,7 @@ A realm of people, and the channel is only where one stands. The realm opens wit
 | C3 (done) | the state of each channel in the cache; `/channel N`, an option that is off (below) |
 | C4 (done) | what is realm-wide and what is not (below) |
 
-Decided: whispers, guild chat and the shout reach the whole realm (all three do; the whispers in [whispers.md](whispers.md), also between the cores of one channel); guild wars are per
+Decided: whispers, guild chat and the shout reach the whole realm (all three do; the whispers in [whispers.md](../social/whispers.md), also between the cores of one channel); guild wars are per
 realm; a change of channel leaves the party, with a text; `/event` reaches all channels through management, and from the
 game only the channel where it is typed; 500 players and busy at 70 % by default.
 
@@ -56,7 +56,7 @@ the 2 s of one count can pass `MaxPlayers` by as many.
 | The live copies of an account (`MaxLivePerAccount`) and of an address (`MaxLivePerAddress`), the wait between entries (`EntryEverySeconds`) | each process tells the others what it counts, at once after an entry and every 2 s (topic `dungeons:limits`); what a stopped process said is forgotten after 15 s. The address goes as a hash with the key `Auth:Credential`; without that key the hash has no secret and the addresses can be found by trying. Two characters of one address who enter on two channels in the same moment can pass the limit of the address by one |
 | The wait and the tries of a dungeon file | on the character, in the database |
 | The flags of the server (`/eventflag`, the bells) | the database, and each change told to the others (topic `flags:changed`); one lost on the way is seen after a restart, and so is one told while the other process starts. An addition and a new value given on two channels in the same moment can leave the two memories different until a restart; the database has one value |
-| Guild wars | the database and the topic `guild:war`. **A war on a map has one copy, on the first channel of `Game:Channels`**; the members on another channel read which one it is, and have to join it. That channel stopped: the war is cancelled, or ends as a draw ([guild-war-maps.md](guild-war-maps.md), 9) |
+| Guild wars | the database and the topic `guild:war`. **A war on a map has one copy, on the first channel of `Game:Channels`**; the members on another channel read which one it is, and have to join it. That channel stopped: the war is cancelled, or ends as a draw ([guild-war-maps.md](../guilds/guild-war-maps.md), 9) |
 | Whispers, guild chat, the shout | topics of the cache |
 | Kicks and sanctions, a notice with no channel | every process. A command for a channel that is not in the list is refused |
 | The key of a warp | opens only the channel it was issued for |

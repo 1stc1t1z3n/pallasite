@@ -10,7 +10,7 @@ State: built. The rules come from the classic game; where a number is ours it sa
 - Refused with a line: the same item as one already worn, or an item of the same **kind**. The kinds are lists written by the operator in
   `Game:Special:Kinds` (each with a `Name`, the `Items` and an optional effect); the shipped list is empty and means the classic kinds: the items below whose effect the
   public wikis state. That the experience rings are one kind, and the gloves another, is our choice. A list of the operator replaces them all (a full example is in
-  `docs/docs/Configuration/game.md`).
+  `docs/guide/configuration/game.md`).
 - Putting on is refused within 1.5 s (`Game:Special:PutOnAfterAttackMs`) of the player's own last attack or skill, and while transformed. Taking off is always allowed.
   Level, class, sex and the four stats are checked as for every item.
 
@@ -30,7 +30,7 @@ With no list, these work (`Game:Special:ClassicItems`, on; off, an empty list me
 | 70006, 70047, 71005 to 71007, Language Ring | every kingdom is read, and reads the wearer (kingdom-languages.md) | the effect: the Language Ring page of the English and German wikis |
 | 70012, Goddess Tear | a death by a monster takes half (`Game:Death:HalfLossItems`) | public wiki, "Goddess Tear"; another page says "at most 1 %", we keep the half |
 | 70048, Fugitive's Cape | the rank shows as neutral (0 points) | public wiki, "Cloak of Secrecy" |
-| 70040, Orc Stubbornness | the running stamina falls half as fast ([running-stamina.md](running-stamina.md)) | no public source |
+| 70040, Orc Stubbornness | the running stamina falls half as fast ([running-stamina.md](../characters/running-stamina.md)) | no public source |
 | 70049, Lucy's Ring | at a death that takes items, the ring falls in place of them (`Game:Death:Items:GuardItems`) | public wiki, "Other Items" |
 
 How it adds up. The ring multiplies what the timed bonuses, cut to `Game:Rates:TimedExpBonusCap` (100), and the kingdom's bonus (50) already make: 2.5 becomes 3.75, before the
@@ -42,15 +42,15 @@ both). The start warns when a guard item in use can never fall at a death, as it
 | `Experience` (Percent) | experience of a kill, each bonus on the result of the last: 50 % and 20 % give x1.8 | `ScaleExperience`, after the rate and the shop's bonus |
 | `DropChance` | the chance of the items doubled, once (a bought status, the gloves or both) | `DropProvider.CalculateDropPercentages` |
 | `YangChance` | the chance of yang doubled, up to 100 %, not the amount | `DropProvider.GoldDropPercent` |
-| `ThirdHand` | the yang of a kill goes straight to the purse, in a party in the same parts as a pick-up ([party-yang.md](party-yang.md)); a full purse leaves it on the ground | `MonsterEntity` gold piles |
+| `ThirdHand` | the yang of a kill goes straight to the purse, in a party in the same parts as a pick-up ([party-yang.md](../social/party-yang.md)); a full purse leaves it on the ground | `MonsterEntity` gold piles |
 | `RankByTime` / `RankByKill` | a negative rank recovers 12 a minute (not 6) / gains 1.4 a kill (not 0.7) | `AlignmentRules` |
 | `LeaderBook` (Percent) | points of party experience, worn by the leader who shares the kill | `Entity.KillShares` |
 | `MoveSpeed` (Percent) | movement speed points | `CalculateMovement` |
-| `FishingBook` | the fish at a bite is told, and a place's `fishWithBook` list is used | `FishingService.HasBook` (`docs/design/fishing.md`) |
-| `LoveFeather` | a pair's love points grow faster (no percent) | [marriage.md](marriage.md) |
-| `LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence` | the lovers' items of a married pair, against monsters; the numbers are `Game:Marriage:Tiers` | [marriage.md](marriage.md) |
+| `FishingBook` | the fish at a bite is told, and a place's `fishWithBook` list is used | `FishingService.HasBook` (`docs/design/items/fishing.md`) |
+| `LoveFeather` | a pair's love points grow faster (no percent) | [marriage.md](../social/marriage.md) |
+| `LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence` | the lovers' items of a married pair, against monsters; the numbers are `Game:Marriage:Tiers` | [marriage.md](../social/marriage.md) |
 | `HideRank` | the rank shows as neutral to all; who may hit whom, whether a kill is a murder and the chance to be spared (the killer's too) go by the shown rank; what a death takes, the rank points lost and everything else by the real one; the real rank shows at once when the item is taken off or runs out | `PvpManager`, `PunishMurder` |
-| `EmotionMask` | with such a kind in the list, every emotion asks for a worn item of it | `docs/design/emotions.md` |
+| `EmotionMask` | with such a kind in the list, every emotion asks for a worn item of it | `docs/design/social/emotions.md` |
 
   An unknown effect, a `Percent` where there is none (or none where it is needed) and an item in two kinds stop the start with a text that names the entry.
 - A worn item of `Game:Death:HalfLossItems` (empty: the Goddess Tear) halves the experience a death takes (after the cap; not used up; the death text says the half).

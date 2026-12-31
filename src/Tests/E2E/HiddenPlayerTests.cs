@@ -18,7 +18,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// Who is told of a hidden player (docs/design/visibility.md): a player who may not see him gets no packet with his place, target or name, in each way:
+/// Who is told of a hidden player (docs/design/world/visibility.md): a player who may not see him gets no packet with his place, target or name, in each way:
 /// the map entry, the view update, the party, the target, the whisper and the rest. One scene: A is the one who hides, B a player near, P in A's party.
 /// </summary>
 public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestServer>

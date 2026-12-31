@@ -1,5 +1,8 @@
 # The horse
 
+> **History.** Written before the build: its state line is the one it had then. What the server does now is in the code and in the
+> [parity list](../../project/classic-parity.md).
+
 Author: `game-designer`, 23 Dec 2026. State: **design**; three choices are decided for now (section 4). Nothing here is built.
 Classic facts: the official wiki ([Horse](https://en-wiki.metin2.gameforge.com/index.php/Horse)) and the [horse guide](https://gameforge.com/en-GB/games/metin2-horse-guide.html). What came after the classic game is left out. **(ours)** marks what they do not say.
 
@@ -86,7 +89,7 @@ After 3 there is something to show; after 5, a mounted fight. F2-06 (mount costu
 
 ## 3b. The levels 2 to 21 (built)
 
-Quest `horse_training` at the Stable Boy (a script, `content/quests/horse_training.quest`, with the big tests; the rides and hunts of the normal steps are written by the realm in its own script, `docs/docs/Guides/horse-training.md`). A click shows a button only when there is something to do. Two events of ours reach every quest: `Mount` and `Dismount` (any way off: key, click, death, no stamina, a warp, a form, a logout).
+Quest `horse_training` at the Stable Boy (a script, `content/quests/horse_training.quest`, with the big tests; the rides and hunts of the normal steps are written by the realm in its own script, `docs/guide/guides/horse-training.md`). A click shows a button only when there is something to do. Two events of ours reach every quest: `Mount` and `Dismount` (any way off: key, click, death, no stamina, a warp, a form, a logout).
 
 **A normal step** (the level the horse gets is 2 to 10 or 12 to 20). To begin: one Horse Medal (50050) in the bag, **looked at, not taken**; the wait over; riding; health and stamina both above 10 %. At the start the next wait is set at once (12 to 24 hours for levels 2 to 10, 16 to 32 for 12 to 20, whole hours by the server's draw), and one test is chosen: a ride (1 to 15 places on one map, in the given order or in any) or a hunt (a count of one monster, his own kills). He must stay in the saddle: getting off or a logout fails the test, which costs nothing (the medal and the wait stay). A warp or a scroll of return fails a ride and not a hunt. A ride has a place for each kingdom and begins only on the map of his; elsewhere he is told and nothing starts. A place counts only when ridden to: a call of a party leader or any other move of the server's during a ride ends the test the same way, with a text (event `Placed`). A push (a blow, a sync) does not end it, and a place reached by a push does not count: it counts when a step of his own comes into the circle from outside. When it is done he talks to the Stable Boy: a roll of 50 %. A win takes the medal, gives the level and full bars, and the wait stays; a loss takes nothing and clears the wait. At the levels 10 and 20 a win clears the wait. No time limit.
 

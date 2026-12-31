@@ -101,7 +101,7 @@ public sealed class StealthTests
         Concealed(player).Should().BeTrue("a buff is not an act against somebody");
 
         player.Damage(mob, EDamageType.POISON, 5);
-        Concealed(player).Should().BeTrue("poison and burning go on without showing him (docs/design/visibility.md)");
+        Concealed(player).Should().BeTrue("poison and burning go on without showing him (docs/design/world/visibility.md)");
         Directory.Delete(root, true);
     }
 

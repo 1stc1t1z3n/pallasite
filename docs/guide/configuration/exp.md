@@ -26,4 +26,4 @@ A CSV file with information about how much experience is required per level.
 * This would make a level 1 player require 300 experience to level up to level 2.
 * This would set the max level to 10
 
-Without a file in the data folder the server uses the table built into it, our own curve of 99 levels (`src/Libraries/Game.Server/Data/exp.csv`, written by `docs/design/experience_curve.py`), and says so in the log at start: which table and how many levels. A file in the data folder replaces it.
+Without a file in the data folder the server uses the table built into it, our own curve of 99 levels (`src/Libraries/Game.Server/Data/exp.csv`, written by `tools/analysis/experience_curve.py`), and says so in the log at start: which table and how many levels. A file in the data folder replaces it.

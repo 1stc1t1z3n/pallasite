@@ -1,6 +1,6 @@
 # The Alchemist
 
-Rules: [docs/design/alchemist.md](../../design/alchemist.md). A player drags a piece of equipment onto the Alchemist; after a question the piece is destroyed and Energy Fragments may come. A click on him makes an Energy Crystal of them, which adds a share of the worn bonuses for a time. It is set by the data file `alchemist.json` alone: there are no options.
+Rules: [docs/design/items/alchemist.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/items/alchemist.md). A player drags a piece of equipment onto the Alchemist; after a question the piece is destroyed and Energy Fragments may come. A click on him makes an Energy Crystal of them, which adds a share of the worn bonuses for a time. It is set by the data file `alchemist.json` alone: there are no options.
 
 ## alchemist.json
 

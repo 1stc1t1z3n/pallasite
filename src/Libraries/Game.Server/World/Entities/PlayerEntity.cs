@@ -54,7 +54,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal SashWindow SashWindow { get; }
     internal StorageWindow Storage { get; }
 
-    /// <summary>The trade this player is in, with the other one (docs/design/trades.md). On the tick</summary>
+    /// <summary>The trade this player is in, with the other one (docs/design/economy/trades.md). On the tick</summary>
     internal Trade? Trade { get; set; }
 
     /// <summary>The private shop this player has open (S2-62): he cannot move, fight, trade or use items meanwhile. On the tick</summary>
@@ -69,7 +69,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal Shops.ShopPace OpenPace { get; } = new();
     internal Shops.ShopPace VisitPace { get; } = new();
 
-    /// <summary>A fishing rod or a pickaxe is his weapon: the hit and the skills do nothing (docs/design/fishing.md, docs/design/mining.md)</summary>
+    /// <summary>A fishing rod or a pickaxe is his weapon: the hit and the skills do nothing (docs/design/items/fishing.md, docs/design/items/mining.md)</summary>
     internal bool HoldsRod
     {
         get
@@ -671,7 +671,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return _equipmentBonus[(byte)applyOn] + ElixirBonus(applyOn) + (applyOn == EApplyType.MALL_EXP_BONUS ? TimedExperienceBonus() : GetAffectBonus(applyOn));
     }
 
-    /// <summary>The timed experience bonuses as they count: cut to the limit when read, so the sum kept stays true (docs/design/experience-fish.md)</summary>
+    /// <summary>The timed experience bonuses as they count: cut to the limit when read, so the sum kept stays true (docs/design/items/experience-fish.md)</summary>
     private int TimedExperienceBonus()
     {
         var sum = GetAffectBonus(EApplyType.MALL_EXP_BONUS);
@@ -693,7 +693,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         Array.Clear(_equipmentBonus);
         _maxDirty = true;
-        // the energy crystal (docs/design/alchemist.md): the share of the sum of each kind over the pieces, worked out here and never on a hit
+        // the energy crystal (docs/design/items/alchemist.md): the share of the sum of each kind over the pieces, worked out here and never on a hit
         var energy = GetAffectBonus(EApplyType.ENERGY);
         Span<int> energySums = stackalloc int[energy == 0 ? 0 : _equipmentBonus.Length];
         foreach (var slot in Enum.GetValues<EquipmentSlot>())
@@ -1091,7 +1091,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return toggle && TooSoonToChange() ? Texts.Horse.TooSoon : null;
     }
 
-    /// <summary>The client's own command (docs/design/horse.md): the kind and the two bars, 0 to 3, for the icon</summary>
+    /// <summary>The client's own command (docs/design/characters/horse.md): the kind and the two bars, 0 to 3, for the icon</summary>
     internal void SendHorseState()
     {
         if (_ridingHired)
@@ -1383,7 +1383,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>In a match of an arena (any state of it)</summary>
     internal bool InMatch => _pvp.InMatch(this);
 
-    /// <summary>The pair of this character (docs/design/marriage.md); null when he has none. Set when he enters, dropped when he leaves</summary>
+    /// <summary>The pair of this character (docs/design/social/marriage.md); null when he has none. Set when he enters, dropped when he leaves</summary>
     internal Marriages.MarriageView? Marriage { get; set; }
 
     /// <summary>False from his entry until his pair has been read: until then a null <see cref="Marriage"/> says nothing</summary>
@@ -1473,7 +1473,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     /// <summary>
-    /// The experience a death by a monster takes (<c>Game:Death</c>, docs/design/game-loop-and-balance.md 2.5): once for each death that
+    /// The experience a death by a monster takes (<c>Game:Death</c>, docs/design/characters/game-loop-and-balance.md 2.5): once for each death that
     /// asked for it, when he restarts on the spot. One death in <c>OneIn</c>; never below <c>MinLevel</c>, at the top level, by a player, in a duel,
     /// a war or a match; the share of what the level needs, capped; the experience of the level goes to 0 at most. The effect that spares it is used
     /// up only when there would have been a loss. A dungeon's file may keep a share of it, or none.
@@ -2285,7 +2285,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return false;
     }
 
-    /// <summary>When this character last asked for a building (docs/design/guild-land.md): one a second</summary>
+    /// <summary>When this character last asked for a building (docs/design/guilds/guild-land.md): one a second</summary>
     internal long LastBuildAsk { get; set; }
 
     /// <summary>A line of an input that no client sends as it is: a failed packet, counted on the movement's abuse counter</summary>
@@ -6019,7 +6019,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         }
     }
 
-    /// <summary>In an arena match the stuns have diminishing returns (docs/design/arenas.md, "Stuns")</summary>
+    /// <summary>In an arena match the stuns have diminishing returns (docs/design/combat/arenas.md, "Stuns")</summary>
     private const int StunWindowSeconds = 10;
 
     private TimeSpan _stunWindowStart;
@@ -6037,7 +6037,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return _stunsInWindow >= 2 ? TimeSpan.Zero : duration / 2;
     }
 
-    /// <summary>In an arena match the slows have a window of their own (docs/design/arenas.md, "Slow in a match"): the first lasts at most <see cref="FirstSlowSeconds"/>, the second half of that, the third nothing</summary>
+    /// <summary>In an arena match the slows have a window of their own (docs/design/combat/arenas.md, "Slow in a match"): the first lasts at most <see cref="FirstSlowSeconds"/>, the second half of that, the third nothing</summary>
     private const int FirstSlowSeconds = 4;
 
     private TimeSpan _slowWindowStart;

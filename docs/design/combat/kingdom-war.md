@@ -1,7 +1,7 @@
 # Kingdom war (CG-13, the war)
 
 State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3); hitting, falls and logout on the Holy Land (KW-4); points and round one (KW-5); round two, the last boss, the end and the bonus (KW-6); the load measurement is written (KW-8) and not yet run at full size.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
-is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
+is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](../events/quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
 30 May 2010, 19 October 2011 and 18 April 2012 (the same rules), and the German forum's
@@ -37,7 +37,7 @@ boss falls by the winner's blow, as a flag of the server with the time it ends, 
 never adds to the amount.
 
 It stands **beside the timed experience bonuses, outside their limit** (`Game:Rates:TimedExpBonusCap`): with the defaults, up to +100 % from those and +50 %
-from the war make **+150 %**, before what worn items give and the server's rate. The most one kill gives stays as it is ([exp-rules.md](exp-rules.md)).
+from the war make **+150 %**, before what worn items give and the server's rate. The most one kill gives stays as it is ([exp-rules.md](../characters/exp-rules.md)).
 
 **After the boss** the war ends and everybody goes home 60 s later (our choice, `AfterBossSeconds`: time to pick up what it left). A war that staff stop or that
 a server's stop ends gives nobody a bonus. A kingdom that is out, and everybody of a war that is over, hits nobody and nothing on the war maps while he
@@ -59,7 +59,7 @@ it goes back to the boss's place, with a warning 30 s before, and the same chara
 the seal, nobody takes it for as long. At the server's run speed (about 6 m a
 second) 180 s is about 1 km, there and back on a ground 500 m across. No map ships: an operator picks the number for its ground.
 
-The key is a cell of the bag in memory, never a row ([dungeon-pieces.md](dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
+The key is a cell of the bag in memory, never a row ([dungeon-pieces.md](../dungeons/dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
 bag of who kills the boss. Only a player of that kingdom can pick it up, and only its own seal takes it; the server checks both. If its holder leaves the ground
 (a fall, a logout, sent away) or drops it, it lies at the boss's place until one of the kingdom takes it, so it cannot be lost and the boss comes once.
 
@@ -93,13 +93,13 @@ Each says why it has no off switch.
 - **Uneven kingdoms** are not evened: no page does it. Each kingdom has the same limit, `Places`, 100 (our choice): three of them are the 300 of the measurement below.
 - **A server that stops:** the war is lost, nobody gets a bonus, everybody logs in where he came from (the saved position is the way out, as in a dungeon).
   A bonus already won stays.
-- **The load.** The quiz measurement ([quiz-event.md](quiz-event.md)) is the only start: 200 players all in view, walking, about 5 MB/s in all and 25 KB/s each;
+- **The load.** The quiz measurement ([quiz-event.md](../events/quiz-event.md)) is the only start: 200 players all in view, walking, about 5 MB/s in all and 25 KB/s each;
   what is sent grows about with the square of those in view, so 300 on one spot would be near 11 MB/s by walking alone. A war adds blows, skills, damage
   numbers, monsters and falls, none measured. Every mass move (the gate, the removals, the end) is 20 players a tick, as the quiz does.
   The quiz measured walking, not fighting.
   **To measure (KW-8) before the event is switched on for players:** 300 players in one view fighting with skills, the tick (median and longest) and the bytes;
   100 moved through a gate with their reconnections; round two's monsters appearing with both kingdoms there. `Places` went from 66 to 100 once
-  300 players, 100 a kingdom, were measured ([quiet hour](../perf/quiet-hour.md)): the tick stands it. That fight is Sword Spin only, and no real client
+  300 players, 100 a kingdom, were measured ([quiet hour](../../reports/2026-12-30-quiet-hour.md)): the tick stands it. That fight is Sword Spin only, and no real client
   was tried.
 
 **How to run it**, on a quiet machine, from `src` (it starts its own server on 127.0.0.1, with a temporary database, and stops it at the end):

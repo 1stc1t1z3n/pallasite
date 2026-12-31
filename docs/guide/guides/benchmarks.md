@@ -83,7 +83,7 @@ in `base`. Five things to know:
 - The background collector and the profile of the compiler are off, because they make two runs of the same code different. A server has them on, so these numbers compare
   two builds and are not the speed of a server.
 
-For the time and the memory of one build, use BenchmarkDotNet as before: [reference results](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/perf/reference-benchmarks.md).
+For the time and the memory of one build, use BenchmarkDotNet as before: [reference results](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/reports/reference-benchmarks.md).
 
 ## On your machine
 

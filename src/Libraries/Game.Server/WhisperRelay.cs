@@ -85,7 +85,7 @@ internal sealed class WhisperAnswer
 }
 
 /// <summary>
-/// Whispers to a name that is not on this process (docs/design/whispers.md). The sender's process asks, whoever has the name answers, and the
+/// Whispers to a name that is not on this process (docs/design/social/whispers.md). The sender's process asks, whoever has the name answers, and the
 /// text goes to that process only. Nothing of it is awaited by the packet handler, so the sender's next packets do not wait.
 /// </summary>
 internal sealed class WhisperRelay : ILoadable

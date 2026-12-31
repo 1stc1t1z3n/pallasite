@@ -15,7 +15,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// The skill of a boss (docs/design/monster-skills.md), with made-up numbers: two bots fight the dog turned into a boss with a crush of 300 around it; both see its
+/// The skill of a boss (docs/design/monsters/monster-skills.md), with made-up numbers: two bots fight the dog turned into a boss with a crush of 300 around it; both see its
 /// motion (MOB_SKILL, slot 0) and then both are hit by the blow
 /// </summary>
 public sealed class MonsterSkillTests

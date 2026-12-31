@@ -7,7 +7,7 @@ namespace Pallasite.Game.PacketHandlers.Game;
 
 /// <summary>
 /// CG 82 (HEADER_CG_FISHING, no named struct: one byte, the rotation in steps of 5 degrees). With no line out it is a cast in that direction; with
-/// one out it is the pull (or the end of a cast that has had no bite). Everything is decided by the server (docs/design/fishing.md).
+/// one out it is the pull (or the end of a cast that has had no bite). Everything is decided by the server (docs/design/items/fishing.md).
 /// </summary>
 internal class FishingHandler(Fishing.FishingService fishing) : IGamePacketHandler<FishingAction>
 {

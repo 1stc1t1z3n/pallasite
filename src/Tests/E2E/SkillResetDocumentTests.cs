@@ -17,7 +17,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The Skill Reset Document (docs/design/skill-reset-document.md)</summary>
+/// <summary>The Skill Reset Document (docs/design/items/skill-reset-document.md)</summary>
 public sealed class SkillResetDocumentTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

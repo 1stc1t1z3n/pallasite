@@ -1,6 +1,6 @@
 # Monster regeneration (step 2 of the monsters)
 
-Monsters recover life by their data, but only out of combat. Off by default (`Game:Battle:MonsterRegen`, see `docs/docs/Configuration/game.md`);
+Monsters recover life by their data, but only out of combat. Off by default (`Game:Battle:MonsterRegen`, see `docs/guide/configuration/game.md`);
 with it off nothing changes.
 
 ## The rule

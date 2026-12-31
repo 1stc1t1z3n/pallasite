@@ -579,7 +579,7 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         return (stone, behaviour, () => world.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IWorld.SpawnEntity)) / 2, Player(1));
     }
 
-    // S2-112, cases 1, 2 and 8 (docs/design/instances.md): the ten steps are tenths of the life the stone really has, 22 groups in all
+    // S2-112, cases 1, 2 and 8 (docs/design/dungeons/instances.md): the ten steps are tenths of the life the stone really has, 22 groups in all
     [Theory]
     [InlineData(100, 100)] // 1 member (and 0 %: 3 members)
     [InlineData(220, 220)] // 3 members at 60 %: life 2200
@@ -629,7 +629,7 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         spawned().Should().Be(before);
     }
 
-    // ---- BAL-01: the server rates of items and yang (docs/design/drop-rates.md)
+    // ---- BAL-01: the server rates of items and yang (docs/design/items/drop-rates.md)
 
     private DropProvider DropsWith(RatesOptions rates, Random? dice = null) => new(NullLogger<DropProvider>.Instance,
         Options.Create(new GameOptions { Rates = rates }), _items, Substitute.For<IParserService>(),

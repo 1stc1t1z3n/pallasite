@@ -103,7 +103,7 @@ public class Shop : IShop
         }
 
         p.Storage.EndQuestion(p); // a password asked and not answered is no reason
-        if (p.Trade is not null || p.Storage.IsActive || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
+        if (p.Trade is not null || p.Storage.IsActive || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/economy/trades.md)
         {
             if (npc is not null) p.SayWhy(p.Trade is not null ? Texts.Refusal.Trade : p.Storage.IsActive ? Texts.Refusal.Window : Texts.Refusal.TooFar);
             return;

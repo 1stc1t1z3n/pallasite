@@ -4,8 +4,8 @@
 Reads a server's data folder and prints aggregates; nothing of that data is written to this repository (CLAUDE.md, rule 9).
 The curves of the horse here are ours. Standard library only, a few seconds.
 
-    python -I docs/design/horse_numbers.py                         # self-check and the horse's own table
-    python -I docs/design/horse_numbers.py --data <server>/data
+    python -I tools/analysis/horse_numbers.py                         # self-check and the horse's own table
+    python -I tools/analysis/horse_numbers.py --data <server>/data
 """
 import argparse
 import os

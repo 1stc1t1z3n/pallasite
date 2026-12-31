@@ -10,7 +10,7 @@ internal enum FailedUpgrade
     OneGradeDown,
 }
 
-/// <summary>The numbers and the draws of mining (docs/design/mining.md): pure, so a table can test them</summary>
+/// <summary>The numbers and the draws of mining (docs/design/items/mining.md): pure, so a table can test them</summary>
 internal static class MiningRules
 {
     /// <summary>How much each pickaxe, +0 to +9, adds to the chance of ore, in percent</summary>

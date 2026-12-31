@@ -161,7 +161,7 @@ Joining a party in the middle of a fight is no escape, in the classic game as he
 invitation that the other side accepts, so the one hitting (or his own party's leader) would have to let the victim in.
 
 A hit between players does not by itself stop anybody from mounting (the classic rule). A wait in seconds, 0 by
-default, comes with the horse (`docs/design/horse.md`).
+default, comes with the horse (`docs/design/characters/horse.md`).
 
 ## Cost on the hot path
 

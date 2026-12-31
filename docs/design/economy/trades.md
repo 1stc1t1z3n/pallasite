@@ -13,7 +13,7 @@ Packets: CG 0x1B (`ExchangeRequest`) and GC 0x2A (`ExchangeReply`). Code: `Playe
 - A hit given or taken after the window has opened does not close it.
 - Only items from the bag go, without the `GIVE` flag and outside any other window. An item in the window does not move, get used, dropped, destroyed, sold or equipped (`IsHeld`). An item with a write in progress (being used, dropped, sold or placed) does not go either; if one starts after the offer, the final step cancels the trade.
 - The yang offered does not go over what the player has. A player who would end up with 2,000,000,000 or more, and with more than they had, is refused; one who only gives, or is already at the limit and receives nothing, is not.
-- A death closes it before the items lost at a death are drawn (`docs/design/pvp-modes.md`), so what was offered is drawn as the rest of the bag.
+- A death closes it before the items lost at a death are drawn (`docs/design/combat/pvp-modes.md`), so what was offered is drawn as the rest of the bag.
 - It cancels by itself on distance, death, map change, leaving the game, closing the connection, choosing a character and server shutdown.
 - The client is not trusted: positions, cells, amounts, unknown subheaders and out-of-order packets are ignored without closing the connection.
 

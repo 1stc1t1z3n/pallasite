@@ -17,7 +17,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The Bravery Cape pulls the idle monsters around (docs/design/bravery-cape.md)</summary>
+/// <summary>The Bravery Cape pulls the idle monsters around (docs/design/items/bravery-cape.md)</summary>
 public sealed class BraveryCapeTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

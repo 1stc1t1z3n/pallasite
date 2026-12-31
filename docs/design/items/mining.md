@@ -44,9 +44,9 @@ The operator's file `mining.json` (data folder, JSON, **none by default**: no fi
 When the clock of a place turns and no vein lives there, one vein of a kind drawn by weight appears at a random point within the range, then the next turn is drawn.
 
 **Cost when nobody is there:** a place is one timer in the event queue, not a visit of the tick; a vein has no work of its own. A dig is one small record on the digger, looked at once a tick while it goes.
-A vein has no behaviour, as any person, so it is at rest (`AtRest`) from its first tick and the tick does not visit it again (`docs/design/idle-maps.md`, `IdleMapTests`).
+A vein has no behaviour, as any person, so it is at rest (`AtRest`) from its first tick and the tick does not visit it again (`docs/design/world/idle-maps.md`, `IdleMapTests`).
 
-A small invented example is in `docs/docs/Configuration/mining.md`. The numbers of the pickaxes are the same for every server, so they are not in the file.
+A small invented example is in `docs/guide/configuration/mining.md`. The numbers of the pickaxes are the same for every server, so they are not in the file.
 
 ## What is tested
 `MiningRulesTests`: the tables (the skill, the chance by pickaxe and skill, the bands of the amount and their shares, the upgrade outcomes with both rules, the smelting chance, the strokes), the ranges of a dig's draw, the file (a good one, nine bad ones) and the options.

@@ -175,10 +175,10 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The NPC that is the campfire in the fishing tests (an NPC of the realm: the wild dog made an NPC)</summary>
     public const uint CampfireNpc = 20_950;
 
-    /// <summary>The Alchemist (docs/design/alchemist.md), his fragment, and two swords of level 50 and 34</summary>
+    /// <summary>The Alchemist (docs/design/items/alchemist.md), his fragment, and two swords of level 50 and 34</summary>
     public const uint Alchemist = 27610, Fragment = 27600, Sword50 = 27601, Sword34 = 27602, Sword55 = 27603, Crystal = 27604;
 
-    /// <summary>Brewing (docs/design/potion-brewing.md), all invented: a brewer, two herbs, a bottle, a juice, a water from level 32 and a dew</summary>
+    /// <summary>Brewing (docs/design/items/potion-brewing.md), all invented: a brewer, two herbs, a bottle, a juice, a water from level 32 and a dew</summary>
     public const uint Brewer = 27620, Herb = 27621, Lilac = 27622, Bottle = 27623, Juice = 27624, Water = 27625, Dew = 27626;
 
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>

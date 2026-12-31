@@ -14,7 +14,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Dungeons;
 
-/// <summary>The one clock of a boss with moves (docs/design/dungeon-pieces.md, P17). Made with the boss: a tick allocates nothing</summary>
+/// <summary>The one clock of a boss with moves (docs/design/dungeons/dungeon-pieces.md, P17). Made with the boss: a tick allocates nothing</summary>
 internal sealed class BossClock
 {
     public BossClock(PhaseBoss boss)

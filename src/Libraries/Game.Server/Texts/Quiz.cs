@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The quiz event (docs/design/quiz-event.md)</summary>
+    /// <summary>The quiz event (docs/design/events/quiz-event.md)</summary>
     public static class Quiz
     {
         public static readonly Text Off = new("quiz.off", "Este servidor não tem quiz.", "This server has no quiz.");

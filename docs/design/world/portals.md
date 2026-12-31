@@ -58,7 +58,7 @@ A portal heals nobody: the life is kept between connections.
 
 ## Copies of maps
 
-A `GOTO` inside a copy stays in the copy. A `WARP` is a way out like any other: the rules of [instances.md](instances.md) for a warp
+A `GOTO` inside a copy stays in the copy. A `WARP` is a way out like any other: the rules of [instances.md](../dungeons/instances.md) for a warp
 decide what happens to the place. A copy has only the portals its dungeon puts there.
 
 Mounts and pets do not exist yet. When they do, they go as in any warp, because a portal uses the same one.

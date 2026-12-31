@@ -1,5 +1,8 @@
 # Polymorph balls
 
+> **History.** Written before the build: its state line is the one it had then. What the server does now is in the code and in the
+> [parity list](../../project/classic-parity.md).
+
 Status: **design, nothing built.** Backlog item CG-08. Written from how the classic game plays, in our own words. Every number is the default of an
 option (`Game:Polymorph`) or a column of data, so it changes without code. Lines marked *to confirm* need the client's skill description or a
 packet capture before they are final.

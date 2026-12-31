@@ -9,7 +9,7 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>
-/// S2-37: block and dodge, and the effect of a critical or a penetration, as docs/design/dodge-and-block.md says.
+/// S2-37: block and dodge, and the effect of a critical or a penetration, as docs/design/combat/dodge-and-block.md says.
 /// A monster hits a player (no PvP rule in the way); a player hits a monster for the effects.
 /// </summary>
 public class DodgeBlockTests

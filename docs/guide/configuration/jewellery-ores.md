@@ -1,6 +1,6 @@
 # Ore in jewellery
 
-Rules: [docs/design/ore-in-jewellery.md](../../design/ore-in-jewellery.md). There are no options; the Mining Guide is `Game:Skills:MiningGuideId` ([game](game.md)).
+Rules: [docs/design/items/ore-in-jewellery.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/items/ore-in-jewellery.md). There are no options; the Mining Guide is `Game:Skills:MiningGuideId` ([game](game.md)).
 
 ## jewellery_ores.txt
 

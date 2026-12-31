@@ -614,7 +614,7 @@ public class MapTests
         await Task.CompletedTask;
     }
 
-    // The respawn times that follow the share of the map that stands (docs/design/dynamic-respawn.md)
+    // The respawn times that follow the share of the map that stands (docs/design/monsters/dynamic-respawn.md)
 
     /// <summary>The services of the tests with the options of the game that a test chooses</summary>
     private sealed class WithOptions(IServiceProvider inner, GameOptions options) : IServiceProvider

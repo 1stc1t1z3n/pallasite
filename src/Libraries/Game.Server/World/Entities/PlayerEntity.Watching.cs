@@ -13,7 +13,7 @@ using Pallasite.Game.Persistence.Entities;
 namespace Pallasite.Game.World.Entities;
 
 /// <summary>
-/// A staff member who watches (<c>/invisible</c>, docs/design/visibility.md): hidden as a hidden player is (<see cref="Hidden"/> is on, so everything
+/// A staff member who watches (<c>/invisible</c>, docs/design/world/visibility.md): hidden as a hidden player is (<see cref="Hidden"/> is on, so everything
 /// that asks <see cref="IsSeenBy"/> answers for him too), seen by staff of his rank or above only, and no part of the game.
 /// </summary>
 public partial class PlayerEntity
@@ -29,7 +29,7 @@ public partial class PlayerEntity
 
     private volatile bool _warWatcher; // as _invisible: written by the tick, read also by the connection's thread
 
-    /// <summary>He watches a guild war from the Battle Bailiff (docs/design/guild-war-maps.md): <see cref="Invisible"/> as a staff member who watches is, to everybody, until he leaves the war's map</summary>
+    /// <summary>He watches a guild war from the Battle Bailiff (docs/design/guilds/guild-war-maps.md): <see cref="Invisible"/> as a staff member who watches is, to everybody, until he leaves the war's map</summary>
     internal bool WarWatching => _warWatcher;
 
     /// <summary>A staff member who watches: the one kind of watching that also hides that he is in the game</summary>

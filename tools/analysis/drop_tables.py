@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Turns the tables of docs/design/drop-tables.md into the server's drop files, and checks them with the hunting model (BAL-09).
+"""Turns the tables of docs/design/items/drop-tables.md into the server's drop files, and checks them with the hunting model (BAL-09).
 
 The rules and every number of ours are in the document, in tables marked with `<!-- table: name -->`. The items and the
 monsters are looked up in the operator's own data by what they are (kind, level, class, creature), never by a list
 in this repository: nothing of that data is written here (CLAUDE.md, rule 9). The files come out of this script only;
 a change is made in the document and the script is run again. Standard library only, a few seconds.
 
-    python -I docs/design/drop_tables.py                                            # self-check of the document's tables
-    python -I docs/design/drop_tables.py --data <server>/data [--out <folder>] [--yang]
-    python -I docs/design/drop_tables.py --data <server>/data --counts <file>       # what fell in the server's own code
+    python -I tools/analysis/drop_tables.py                                            # self-check of the document's tables
+    python -I tools/analysis/drop_tables.py --data <server>/data [--out <folder>] [--yang]
+    python -I tools/analysis/drop_tables.py --data <server>/data --counts <file>       # what fell in the server's own code
 
 <server>/data is the folder the game server reads. --out can be the same one.
 """
@@ -26,8 +26,8 @@ sys.dont_write_bytecode = True
 import experience_model as model  # noqa: E402
 import server_data  # noqa: E402
 
-HEADER = "# Written by docs/design/drop_tables.py from docs/design/drop-tables.md. Do not edit: change the document and run it."
-DOC = os.path.join(HERE, "drop-tables.md")
+HEADER = "# Written by tools/analysis/drop_tables.py from docs/design/items/drop-tables.md. Do not edit: change the document and run it."
+DOC = os.path.join(HERE, "..", "..", "docs", "design", "items", "drop-tables.md")
 EXP = os.path.join(HERE, "..", "..", "src", "Libraries", "Game.Server", "Data", "exp.csv")
 SOURCES = {"PAWN": "Pawn", "S_PAWN": "Strong pawn", "KNIGHT": "Knight", "S_KNIGHT": "Strong knight", "BOSS": "Boss", "KING": "Boss"}
 RANKS = list(SOURCES)

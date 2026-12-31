@@ -1,11 +1,14 @@
 # Player market
 
+> **History.** Written before the build: its state line is the one it had then. What the server does now is in the code and in the
+> [parity list](../../project/classic-parity.md).
+
 Players sell and buy items from any map, without a shop and without the other player being in the game. This document has
 the rules and the first five steps (ME1 to ME5). After ME5 there is a market that works with the original client on one
 game process. Not built yet.
 
-It stands on what exists: [private shops](private-shops.md), [storage](storage.md), [stacks](stacks.md),
-[trades](trades.md), the [item history](item-history.md) and the write queue ([ADR-003](../plan/ADR-003-write-behind.md)).
+It stands on what exists: [private shops](private-shops.md), [storage](../items/storage.md), [stacks](../items/stacks.md),
+[trades](trades.md), the [item history](../items/item-history.md) and the write queue ([ADR-003](../../decisions/ADR-003-write-behind.md)).
 
 ## Two ways to sell
 
@@ -102,7 +105,7 @@ make a unit fail:
 5 % in all, destroyed: **1 % when listing** and **4 % when it sells**, each rounded up. The seller sees both before
 confirming. These are the default values, and they are settings.
 
-The study in [game-loop-and-balance.md](game-loop-and-balance.md) asks for 3 % on shops. This is 5 because selling from
+The study in [game-loop-and-balance.md](../characters/game-loop-and-balance.md) asks for 3 % on shops. This is 5 because selling from
 anywhere is worth more, and because a private shop without a fee keeps an advantage. With 200 players for 3 hours a day,
 about 60 million yang a day are left over; if that changes hands once, 5 % destroys 3 million. It helps, but upgrading and
 the sash are the sinks that hold the prices. The part paid in advance keeps out listings at absurd prices.
@@ -178,7 +181,7 @@ one waits for the write queue.
 - `/market_review <account> [days]` (7 by default, 30 at most, ten accounts, both ways); `hold` and `release` need a reason that stays in the command log; a hold
   makes the balance row when there is none and stops listing and buying as well as taking.
 - Known and left: a ring of many accounts multiplies the limits (they bound an account); the day is fixed at 06:00; `ItemMovements` is kept
-  longer than `MarketSales`. See `docs/docs/Guides/market-before-turning-on.md`.
+  longer than `MarketSales`. See `docs/guide/guides/market-before-turning-on.md`.
 
 **Where the refusals are (ME4).** The question "may this player use the market now" is `MarketService.WhyNot`. The actions that move yang
 elsewhere are refused while a yang unit of the market is in flight (one round trip): `Shop.BuyAsync`, `Shop.SellAsync`,

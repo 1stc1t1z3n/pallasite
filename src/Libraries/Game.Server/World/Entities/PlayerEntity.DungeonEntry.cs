@@ -6,7 +6,7 @@ using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>What a dungeon takes at its entry (docs/design/dungeon-pieces.md, P13). All on the tick</summary>
+/// <summary>What a dungeon takes at its entry (docs/design/dungeons/dungeon-pieces.md, P13). All on the tick</summary>
 public partial class PlayerEntity
 {
     /// <summary>A stack of the bag that may be spent: not worn, not a key, not in a trade, a shop, the sash window or a move under way, not expired</summary>

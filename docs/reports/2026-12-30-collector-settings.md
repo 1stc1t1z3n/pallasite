@@ -63,7 +63,7 @@ Over the whole run (start, filling and window) the longest pause was 18.1 / 19.8
 - **Longest pause:** A is the shortest in both rounds and both worlds. Against B the difference is large with the made-up allocation (3 to 6 ms against 60) and small in the guild war (19 ms against 25 to 28).
 - **Memory:** A uses the least. C and D cost 140 to 740 MB more than A.
 - **The price of A:** about twice the time of B in pauses all together (1.8 s of 120 s, 1.5 %, at 100 MB/s), and a tick p99 up to 1 ms higher in the ceiling world. In the guild war's fight the p99 is the same as the others'; at the enter step C and D are lower, by up to 1.2 ms.
-- **So:** `Executables/Game` changes nothing. `Executables/Single` gets `ServerGarbageCollection` `false` in its project, so both run the same collector. A realm can still choose the other with `DOTNET_gcServer=1` in the environment of the process ([collector settings](../docs/Guides/market-before-turning-on.md#the-garbage-collector-on-a-small-machine)).
+- **So:** `Executables/Game` changes nothing. `Executables/Single` gets `ServerGarbageCollection` `false` in its project, so both run the same collector. A realm can still choose the other with `DOTNET_gcServer=1` in the environment of the process ([collector settings](../guide/guides/market-before-turning-on.md#the-garbage-collector-on-a-small-machine)).
 
 ## Limits
 

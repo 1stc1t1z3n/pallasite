@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>Berserk and Fear (docs/design/berserk-fear.md). The percents are the public pages':
+/// <summary>Berserk and Fear (docs/design/combat/berserk-fear.md). The percents are the public pages':
 /// https://de-wiki.metin2.gameforge.com/index.php/Furcht and https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch</summary>
 public class StanceRulesTests
 {

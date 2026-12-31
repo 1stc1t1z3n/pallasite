@@ -18,7 +18,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-// Refined ore in jewellery (docs/design/ore-in-jewellery.md): the use of the diamond and the ore, the bonus, the clock
+// Refined ore in jewellery (docs/design/items/ore-in-jewellery.md): the use of the diamond and the ore, the bonus, the clock
 public partial class ItemDropPersistenceTests
 {
     private const int Hour = 3600;

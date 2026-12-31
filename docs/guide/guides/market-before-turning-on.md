@@ -81,7 +81,7 @@ Since PR 361 the programs of the solution do not tie the threads of the collecto
 Which collector a program runs with comes from its project, not from a setting of ours (only `NoAffinitize` is set, above):
 
 * `Executables/Game` uses the plain SDK (`Microsoft.NET.Sdk`) and sets nothing, so it runs the runtime's default: **workstation, concurrent**.
-* `Executables/Single` uses the web SDK (`Microsoft.NET.Sdk.Web`), which would turn the server collector on; its project sets `ServerGarbageCollection` to `false`, so it runs **workstation, concurrent** too ([measured](../../perf/collector-settings.md)).
+* `Executables/Single` uses the web SDK (`Microsoft.NET.Sdk.Web`), which would turn the server collector on; its project sets `ServerGarbageCollection` to `false`, so it runs **workstation, concurrent** too ([measured](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/reports/2026-12-30-collector-settings.md)).
 
 The measurements below were taken with `gcprobe`, which is a plain program with no setting of its own, so a row says "workstation" when no variable was given and "server" when it ran with
 `DOTNET_gcServer=1`. The default rows describe what both programs run.
@@ -89,7 +89,7 @@ A realm chooses on its own machine with `DOTNET_gcServer=0` (workstation) or `DO
 
 They were measured on a
 machine of 4 cores and 6 GB for the process, MySQL, 20,000 listings, 240 accounts, 100 ticks a second for a minute, with `gcprobe market`
-(`docs/docs/Guides/benchmarks.md`). One run each on a shared machine: read the p99 as plus or minus 30 %, and the longest pause as a single event that varies a lot.
+(`docs/guide/guides/benchmarks.md`). One run each on a shared machine: read the p99 as plus or minus 30 %, and the longest pause as a single event that varies a lot.
 
 **A full evening** (5 searches, 2 quotes and 1 purchase a second, the workstation collector): tick p99 0.5 to 1.2 ms in five runs (the market off: 0.7 ms),
 14 collections a minute, 1.7 MB allocated a second; the longest pause of a run was 3 to 60 ms. No promise is made that it stays under 10 ms: one
@@ -105,7 +105,7 @@ collection a minute can be long.
 | server, DATAS off | 1.8 ms | 15.6 ms | 10, 84 ms | 672 MB |
 
 **Keep the default for every realm, the market included**, also on a machine of 4 cores and 8 GB that runs the database. The server rows above come from one run each at the market's ceiling, a load far above any realm.
-The server collector with DATAS off and 2 heaps (`DOTNET_gcServer=1`, `DOTNET_GCDynamicAdaptationMode=0`, `DOTNET_GCHeapCount=2`, hexadecimal) has since been [measured](../../perf/collector-settings.md), without the market,
+The server collector with DATAS off and 2 heaps (`DOTNET_gcServer=1`, `DOTNET_GCDynamicAdaptationMode=0`, `DOTNET_GCHeapCount=2`, hexadecimal) has since been [measured](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/reports/2026-12-30-collector-settings.md), without the market,
 two rounds, against the default:
 
 | | Default | Server, DATAS off, 2 heaps |

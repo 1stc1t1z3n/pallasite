@@ -13,7 +13,7 @@ nothing else to install) has its own steps: [START-HERE](https://github.com/1stc
 | `Pallasite.Game` | one for each channel | 13001 |
 
 Every process reads `appsettings.json` and `appsettings.Production.json` (the game server beside its program, the login server in the folder it
-is started from: start each in its own folder), then environment variables (`Section__Key`) and the command line: see [Configuration](../Configuration/index.md). What the processes must agree on:
+is started from: start each in its own folder), then environment variables (`Section__Key`) and the command line: see [Configuration](../configuration/index.md). What the processes must agree on:
 
 | Setting | Login server | Game servers |
 |---|---|---|
@@ -23,12 +23,12 @@ is started from: start each in its own folder), then environment variables (`Sec
 | `Auth:BaseUrl`, where the login server answers the game | | `http://localhost:5000` when unset |
 
 - The port of the calls from the game is for your internal network only. It listens on `localhost:5000`; `ASPNETCORE_URLS` changes it
-  ([Auth settings](../Configuration/auth.md)).
+  ([Auth settings](../configuration/auth.md)).
 - Give the cache a password: whoever can write in it decides where the clients are sent.
 - `Hosting:IpAddress` is the address a process listens on, `127.0.0.1` when unset. `Hosting:AdvertisedIpAddress` is the address the clients
   are told to come to; when unset it is `Hosting:IpAddress`. **Set both** when you listen on `0.0.0.0` (as in a container).
 - A game server reads its game data from the `data` folder beside its program (`item_proto`, `mob_proto`, `atlasinfo.txt`, quests, the other files of
-  [Configuration](../Configuration/index.md)). Give every channel the same files.
+  [Configuration](../configuration/index.md)). Give every channel the same files.
 
 ## One login server
 
@@ -41,7 +41,7 @@ differ by less than the claim: keep them within 3 minutes of each other (the cla
 does. When you replace one version with another, stop the old copy before you start the new one.
 
 The one-time codes waiting in the database are stored under the key of the login server (`Auth:CodeKey`, or one derived from `Auth:Credential`,
-see [Auth](../Configuration/auth.md)). Changing the key, and the first start with a version that has it, end the codes that are waiting: whoever
+see [Auth](../configuration/auth.md)). Changing the key, and the first start with a version that has it, end the codes that are waiting: whoever
 had one asks again.
 
 ## Channels
@@ -63,7 +63,7 @@ and `Hosting:ChannelId` says which one it is:
 Hosting__ChannelId=2 Hosting__Port=13002 ./Pallasite.Game
 ```
 
-The keys of the list are in [Channels](../Configuration/game.md#channels). On one machine each process needs its own `Hosting:Port` (and its own
+The keys of the list are in [Channels](../configuration/game.md#channels). On one machine each process needs its own `Hosting:Port` (and its own
 `Management:Address`, if you use the management API). The list does not set the port a process listens on: `Hosting:Port` does.
 
 **To open a second channel:**
@@ -77,7 +77,7 @@ The keys of the list are in [Channels](../Configuration/game.md#channels). On on
    Open a kingdom war or a quiz on one channel.
 
 A player picks the channel at the login. What counts once for the realm and what each channel has for itself is in
-[With more than one channel](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/channels.md#with-more-than-one-channel).
+[With more than one channel](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/world/channels.md#with-more-than-one-channel).
 
 **To close one:** stop its process and wait for its end, take it out of the list everywhere, write the manifest again. The characters are in the
 database: they enter on another channel where they left. A dungeon that was running there is lost, as with a restart.
@@ -116,7 +116,7 @@ The server did not start: the port <port> on <address> cannot be used (<what the
 
 **Stop:** the game servers first, then the login server, then the cache and the database. Stop a process with Ctrl+C or `SIGTERM` and wait: a game
 server ends with `Write-behind stopped: <n> changes written while stopping, 0 not written`. Your supervisor must allow it the time to do so, more
-than the 10 s that Docker gives by default: see [Write-behind and shutdown](../Configuration/write-behind.md).
+than the 10 s that Docker gives by default: see [Write-behind and shutdown](../configuration/write-behind.md).
 
 ## A server that dies
 
@@ -167,7 +167,7 @@ WantedBy=multi-user.target
 With 10 s between starts, systemd keeps trying for as long as it takes, for example while the database is still coming
 up after a reboot.
 
-The time to stop, here and in Compose, is `StopSeconds + 40`: 70 s with the default of 30. See [Write-behind and shutdown](../Configuration/write-behind.md).
+The time to stop, here and in Compose, is `StopSeconds + 40`: 70 s with the default of 30. See [Write-behind and shutdown](../configuration/write-behind.md).
 
 **Windows.** `start-server.cmd` does not start the server again. This script does, and ends on a clean stop or on wrong
 configuration or data. Save it beside the server, for example as `keep-running.cmd`:
@@ -214,18 +214,18 @@ With `Pallasite.Single`, the database is `data/database.db`: stop the server and
 4. Start the login server, then **one** game server, wait until it listens, then the others.
 
 Each server brings the database up to date by itself when it starts; there is no command to run. An older version may not read an updated database,
-so to go back, restore the backup. What changed for the management API is in [its page](../management-api-changes.md).
+so to go back, restore the backup. What changed for the management API is in [its page](management-api-changes.md).
 
 ## Decide before opening
 
 | What | Default | Where |
 |---|---|---|
-| How long the log of items and yang is kept (`Movements:RetentionDays`). It deletes for good, and the log grows all the time without it | 0: everything | [Movements](../Configuration/game.md#movements), with [how to keep a copy](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/item-history.md#size) |
-| How long the log of game master commands is kept (`GmCommandLog:RetentionDays`) | 0: everything | [Auth settings](../Configuration/auth.md#gm-command-log) |
-| How long the log files are kept (`LogFiles:KeepDays`); they can hold addresses of players, so your privacy text should say this | 30 days | [LogFiles](../Configuration/common.md#logfiles) |
-| Connections from one address (`Hosting:MaxConnectionsPerIp`) | 5 | [Hosting](../Configuration/common.md#hosting) |
-| Wrong logins before a lock, and packet limits | on | [Hosting](../Configuration/common.md#hosting) |
-| Encryption of the connections. The original client does not speak it, and sends passwords in clear | off | [Cipher](../Configuration/common.md#cipher-adr-005) |
+| How long the log of items and yang is kept (`Movements:RetentionDays`). It deletes for good, and the log grows all the time without it | 0: everything | [Movements](../configuration/game.md#movements), with [how to keep a copy](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/items/item-history.md#size) |
+| How long the log of game master commands is kept (`GmCommandLog:RetentionDays`) | 0: everything | [Auth settings](../configuration/auth.md#gm-command-log) |
+| How long the log files are kept (`LogFiles:KeepDays`); they can hold addresses of players, so your privacy text should say this | 30 days | [LogFiles](../configuration/common.md#logfiles) |
+| Connections from one address (`Hosting:MaxConnectionsPerIp`) | 5 | [Hosting](../configuration/common.md#hosting) |
+| Wrong logins before a lock, and packet limits | on | [Hosting](../configuration/common.md#hosting) |
+| Encryption of the connections. The original client does not speak it, and sends passwords in clear | off | [Cipher](../configuration/common.md#cipher-adr-005) |
 
 The migrations create an account `admin` with a public password. Outside the `Development` environment the login server locks it at the start: run
 your servers in `Production` (the default of .NET), and make your own accounts ([Account creation](account-creation.md)).

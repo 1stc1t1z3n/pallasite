@@ -22,7 +22,7 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>
-/// The tick visits only what is awake (docs/design/idle-maps.md): a map without players costs nothing, and whoever arrives finds it as it
+/// The tick visits only what is awake (docs/design/world/idle-maps.md): a map without players costs nothing, and whoever arrives finds it as it
 /// would have been. What a map with players shows is compared tick by tick in <see cref="SleepingMonsterTests"/>
 /// </summary>
 public class IdleMapTests
@@ -263,7 +263,7 @@ public class IdleMapTests
         stone.Map.Should().BeNull();
     }
 
-    /// <summary>A vein of ore (docs/design/mining.md) on a map without players: its place's clock brings it, it stands still, and its life's end takes it away</summary>
+    /// <summary>A vein of ore (docs/design/items/mining.md) on a map without players: its place's clock brings it, it stands still, and its life's end takes it away</summary>
     [Fact]
     public void AVeinAppears_IsNotVisited_NeverWanders_AndGoesAtItsLifesEnd()
     {

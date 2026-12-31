@@ -6,7 +6,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Quest;
 
 /// <summary>
-/// The state of the dungeon prizes of one character (docs/design/instances.md section 4). It has no dialogue: the dungeons drive it
+/// The state of the dungeon prizes of one character (docs/design/dungeons/instances.md section 4). It has no dialogue: the dungeons drive it
 /// (<see cref="DungeonManager"/>), and what it saves is described by <see cref="PrizeBook"/>
 /// </summary>
 [Quest(PrizeBook.QuestId)]

@@ -23,7 +23,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The guild's money (docs/design/guild-land.md): any member deposits, only the owner withdraws</summary>
+/// <summary>The guild's money (docs/design/guilds/guild-land.md): any member deposits, only the owner withdraws</summary>
 public sealed class GuildMoneyTests
 {
     private const uint Yang = 10_000;

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Pallasite.Game.Persistence.Entities;
 
-/// <summary>The two states a pair can be saved in; a pair that is neither is not a row (docs/design/marriage.md)</summary>
+/// <summary>The two states a pair can be saved in; a pair that is neither is not a row (docs/design/social/marriage.md)</summary>
 public enum MarriageState : byte
 {
     /// <summary>Not a state of a row; the value of a pair that is not saved</summary>
@@ -46,7 +46,7 @@ public enum PairChangeKind : byte
 }
 
 /// <summary>
-/// What a lost ceremony owes to one character (docs/design/marriage.md): written in the unit that deletes the pair, and deleted in the unit that pays it,
+/// What a lost ceremony owes to one character (docs/design/social/marriage.md): written in the unit that deletes the pair, and deleted in the unit that pays it,
 /// so it is paid once, whoever is in the game and whatever stops in between
 /// </summary>
 public class MarriageRefund
@@ -102,7 +102,7 @@ public class MarriageRefund
 }
 
 /// <summary>
-/// A pair of characters (docs/design/marriage.md): one row for the two. The lower character id is always <see cref="LowPlayerId"/>.
+/// A pair of characters (docs/design/social/marriage.md): one row for the two. The lower character id is always <see cref="LowPlayerId"/>.
 /// It goes with either character (cascade), so deleting a character or an account deletes it. A character is in one row at most: each column is
 /// unique, and the other half (a character that is Low in one row and High in another) is checked by the one unit that writes a pair, which holds both
 /// characters.

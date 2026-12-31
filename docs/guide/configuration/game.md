@@ -68,7 +68,7 @@ Section: `Game:Skills`
 |`ExtraTargets`|`map byte to text`|`{47: "2 + floor(6 * k)", 140: "5"}`|`false`|`{"47": "2 + floor(6 * k)"}`|The extra targets (`AddFlyTargeting`) one shot of the skill may add: a formula of the skill's power `k`. A skill not listed takes none|
 |`MotionRepeats`|`map byte to text`|`{46: "2 + floor(6 * k)"}`|`false`|`{"46": "2 + floor(6 * k)"}`|The most loops the move packet of the skill may carry (at most 15; more are cut to this). A skill not listed: no check|
 |`Leaps`|`map byte to int`|`{32:100, 36:100}`|`false`|`{"32": 0}`|Skills that end behind their victim (the ninja's 32 and 36 in the classic), with the units past the victim. When one is used on a victim it may hurt, the server puts the player there once, on ground the straight line allows (else on this side of the victim), and tells the clients as it does a push; a victim farther than 1000 units, a wall on the line or a cell without PvP gives no leap. Not listed: the skill does not move its user. The settings are added to the built-in ones, so an empty list turns nothing off: give a skill `0` to turn its leap off. The skill's range and wait bound how far and how often|
-|`WardAndBoost:Enabled`|`bool`|`false`|`false`|`false`|The seventh and eighth skills (`docs/design/ward-and-boost.md`), against players only. Skill numbers 221 to 228 (ward) and 231 to 238 (boost): the start fails if `skilltable.txt` uses one. Read at start|
+|`WardAndBoost:Enabled`|`bool`|`false`|`false`|`false`|The seventh and eighth skills (`docs/design/combat/ward-and-boost.md`), against players only. Skill numbers 221 to 228 (ward) and 231 to 238 (boost): the start fails if `skilltable.txt` uses one. Read at start|
 |`WardAndBoost:WardMaxPercent`|`int`|`30`|`false`|`30`|What a ward at P takes off its skill, 0 to 100|
 |`WardAndBoost:BoostMaxPercent`|`int`|`20`|`false`|`20`|What a boost at P adds to its skill, 0 to 100|
 |`WardAndBoost:WardManualId, BoostManualId, WardBookId, BoostBookId, SoulStonePlusId, RemovingScrollId`|`uint`|`0`|`false`|`0`|The realm's items: the two manuals, the two books, the Soul Stone+ and the removing scroll. 0: none. Each number once|
@@ -109,18 +109,18 @@ Section: `Game:Rates`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Exp`|`{From, Rate}[]`|empty (x1)|`false`|`[{"From":1,"Rate":250},{"From":70,"Rate":200},{"From":99,"Rate":100}]`|Experience rate in percent by level range: a band applies from its `From` level up to the next band (any order). The rate is the one of the level of the character that gets the experience (the killer and, in a party, each member near the kill). A level below the first band is x1, and so is everything with no list. Applied to the experience of a kill, after the level difference and before it is added; the experience of quests is not multiplied. `From` of 0 or more and `Rate` from 0 to 100000, or the start fails. The launch profile (`appsettings.json` of `Game`) is x2.5 from level 1 to 69, x2 from 70 to 98 and x1 from 99. The rates in force are in the management API's `GET /status`, under `rates`|
-|`Item`|`int`|`100`|`false`|`150`|Rate in percent of the items that fall by chance from monsters and stones (100 is x1): it multiplies the chance of every item drop, as the last step of the chance, after the premium, the gloves and the mall bonuses. `0` to `100000` or the start fails. The launch value is the owner's, and the default changes nothing. See `docs/design/drop-rates.md`|
+|`Item`|`int`|`100`|`false`|`150`|Rate in percent of the items that fall by chance from monsters and stones (100 is x1): it multiplies the chance of every item drop, as the last step of the chance, after the premium, the gloves and the mall bonuses. `0` to `100000` or the start fails. The launch value is the owner's, and the default changes nothing. See `docs/design/items/drop-rates.md`|
 |`GoldDrop`|`int`|`100`|`false`|`150`|Rate in percent of the chance that a kill drops yang (100 is x1), applied to the final chance, after the level difference. It is not capped at 100: the roll is 1 to 100. `0` to `100000` or the start fails|
 |`GoldAmount`|`int`|`100`|`false`|`150`|Rate in percent of each pile of yang a kill drops, and of the amount of a yang entry (item number 1) of an item table (100 is x1; the chance of that entry does not follow `Item`, and a rate of 0 makes none). Yang that players drop, quest rewards and the shop are not changed. `0` to `100000` or the start fails. The three rates are in `GET /status`, under `rates`|
-|`PartyBonus`|`int[]`|empty (`[12,18,26,40,53,70,100]`)|`false`|`[12,18,26,40,53,70,100]`|Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (members online, alive, on the same map and within 5000 units of the monster). Exactly seven values from 0 to 1000, or none for the default (the numbers of the public wiki's experience page), or the start fails. After 30 minutes since the party was formed 5 points more are added. The leader chooses how the pool is split: equal parts (the default) or by level. See `docs/design/party-experience.md`|
-|`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/party-taking-part.md`|
+|`PartyBonus`|`int[]`|empty (`[12,18,26,40,53,70,100]`)|`false`|`[12,18,26,40,53,70,100]`|Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (members online, alive, on the same map and within 5000 units of the monster). Exactly seven values from 0 to 1000, or none for the default (the numbers of the public wiki's experience page), or the start fails. After 30 minutes since the party was formed 5 points more are added. The leader chooses how the pool is split: equal parts (the default) or by level. See `docs/design/social/party-experience.md`|
+|`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/social/party-taking-part.md`|
 |`PartyBlessingMaxSeconds`|`int`|`300`|`false`|`300`|The most seconds a blessing on another member counts as taking part, however long the blessing lasts (it counts at least `PartyTakePartSeconds`). 0 to 3600|
-|`PartyTimeBonusMinutes`|`int`|`60`|`false`|`60`|Minutes a party has to be together for `PartyTimeBonusPercent` more experience, once, kept while the party lives. 0 turns it off. See `docs/design/party-roles.md`|
+|`PartyTimeBonusMinutes`|`int`|`60`|`false`|`60`|Minutes a party has to be together for `PartyTimeBonusPercent` more experience, once, kept while the party lives. 0 turns it off. See `docs/design/social/party-roles.md`|
 |`PartyTimeBonusPercent`|`int`|`5`|`false`|`5`|The experience the time together gives, in percent, added to the bonus of the number of members|
 
 ### Death
 
-Section: `Game:Death`. The experience a death by a monster takes when the character restarts on the spot (design: `docs/design/game-loop-and-balance.md`, 2.5). Never taken: in the city, by a player, in a duel, a guild war or a match, below `MinLevel`, at the top level. The effect 511 (the item that gives it is used from the bag) spares one loss and is used up only then. Leaving the game dead counts as restarting on the spot.
+Section: `Game:Death`. The experience a death by a monster takes when the character restarts on the spot (design: `docs/design/characters/game-loop-and-balance.md`, 2.5). Never taken: in the city, by a player, in a duel, a guild war or a match, below `MinLevel`, at the top level. The effect 511 (the item that gives it is used from the bag) spares one loss and is used up only then. Leaving the game dead counts as restarting on the spot.
 
 |Key|Type|Default|Required|Example|Description|
 |-|-|-|-|-|-|
@@ -134,7 +134,7 @@ Section: `Game:Death`. The experience a death by a monster takes when the charac
 
 #### Items lost with a negative rank
 
-Section: `Game:Death:Items`. A death may leave items of a character with a negative rank on the ground (design: `docs/design/pvp-modes.md`). Not in a duel, a guild war or an arena match.
+Section: `Game:Death:Items`. A death may leave items of a character with a negative rank on the ground (design: `docs/design/combat/pvp-modes.md`). Not in a duel, a guild war or an arena match.
 
 |Key|Type|Default|Required|Example|Description|
 |-|-|-|-|-|-|
@@ -145,13 +145,13 @@ Section: `Game:Death:Items`. A death may leave items of a character with a negat
 
 ### Special
 
-Section: `Game:Special`. The two special equipment places and what the items worn in them do (design: `docs/design/special-slots.md`). The bonuses an item gives by its own applies come from the item data and need no entry here; an entry gives an item a rule of the server.
+Section: `Game:Special`. The two special equipment places and what the items worn in them do (design: `docs/design/items/special-slots.md`). The bonuses an item gives by its own applies come from the item data and need no entry here; an entry gives an item a rule of the server.
 
 |Key|Type|Default|Required|Example|Description|
 |-|-|-|-|-|-|
 |`Kinds`|list|empty (the classic kinds)|`false`|see below|The kinds of special items. Each has a `Name` (unique), the `Items` (item numbers, none in two kinds) and optionally an `Effect` and a `Percent`. Two worn items of one kind are refused, and so are two of the same item. Empty: the three kinds of the original (see below). Writing the list **replaces** them: copy the ones you still want|
 |`ClassicItems`|`bool`|`true`|`false`|`false`|One switch for the four lists that are classic when empty: `Fireworks`, `Kinds`, `Game:Death:HalfLossItems` and `Game:Death:Items:GuardItems`. `false`: an empty list means that no item does it. A list of your own counts either way|
-|`Fireworks:N:Item`, `:Kind`|list|empty (then 50100 to 50106, kinds 7 to 13)|`false`|`50100`, `7`|The items that are [fireworks](../../design/fireworks.md) and what the client draws: `7` to `12` the six colours, `13` Christmas. A list replaces the classic one, up to 100 items|
+|`Fireworks:N:Item`, `:Kind`|list|empty (then 50100 to 50106, kinds 7 to 13)|`false`|`50100`, `7`|The items that are [fireworks](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/items/fireworks.md) and what the client draws: `7` to `12` the six colours, `13` Christmas. A list replaces the classic one, up to 100 items|
 |`FireworkWaitMs`|`int`|`1000`|`false`|`0`, `5000`|The least time between two fireworks of one player, `0` to `60000`; one too soon is not used up|
 |`PutOnAfterAttackMs`|`int`|`1500`|`false`|`1500`|Putting a special item on is refused for this long after the player's own attack or skill. 0 to 60000|
 |`WarnMinutes`|`int`|`5`|`false`|`5`|The player is told this many minutes before a worn item runs out. 0 to 1440 (0: no warning)|
@@ -209,7 +209,7 @@ A full example (the item numbers are an example: write the ones of your item dat
 
 ### Belts
 
-Section: `Game:Belts`. Belts and their own bag, not classic (design: `docs/design/belts.md`).
+Section: `Game:Belts`. Belts and their own bag, not classic (design: `docs/design/items/belts.md`).
 
 |Key|Type|Default|Required|Example|Description|
 |-|-|-|-|-|-|
@@ -236,7 +236,7 @@ Section: `Game:Drops`
 
 ### PvP modes
 
-Section: `Game:Pvp` (`docs/design/pvp-modes.md`). Read at start.
+Section: `Game:Pvp` (`docs/design/combat/pvp-modes.md`). Read at start.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -260,7 +260,7 @@ Section: `Game:Battle`
 |`ElementApplyCap`|`int`|`20`|`false`|`15`|Highest element apply (attack bonus against an element, applies 94 to 99, or one of the six element resistances) an item proto should have. At startup, each proto above it logs one warning. The original's protos go up to 10. Cannot be negative|
 |`RegenBonusScalePercent`|`int`|`100`|`false`|`100`|How much of an item's `HP_REGEN` and `SP_REGEN` bonus counts, in percent: at 100 an item of 30 % makes each natural regeneration step 30 % bigger. The public sources give the bonus values and not the way it is counted: this is the server's own choice. Applies from a player's next login|
 |`ExpDoubleFactor`|`int`|`2`|`false`|`2`|How many times the experience of a kill a lucky one gives, for a player whose items give `EXP_DOUBLE_BONUS` (its value is the chance in percent). The server's own reading of a bonus the public sources only call a chance to double. Applies from a player's next login|
-|`MonsterRegen`|`bool`|`false`|`false`|`true`|Monsters recover life by their data (`RegenDelay` seconds, `RegenPercentage` of the life) after `MonsterRegenIdleSeconds` with no hit from either side. Off: nothing recovers. Read at start (`docs/design/monster-regeneration.md`)|
+|`MonsterRegen`|`bool`|`false`|`false`|`true`|Monsters recover life by their data (`RegenDelay` seconds, `RegenPercentage` of the life) after `MonsterRegenIdleSeconds` with no hit from either side. Off: nothing recovers. Read at start (`docs/design/monsters/monster-regeneration.md`)|
 |`MonsterRegenIdleSeconds`|`int`|`10`|`false`|`10`|Seconds without a hit taken or dealt after which a hurt monster is out of combat and starts to recover|
 |`MonsterRegenStones`|`bool`|`false`|`false`|`false`|Whether metin stones recover too. The data gives them 1 to 2 %, but the stones are broken in shifts by many groups, so by default the damage stays until they break|
 |`Aggro:RangedHitFactor`|`double`|`1.2`|`false`|`1.2`|Who a monster fights when several hit it: each has a weight, apart from the damage that shares the drops and the experience. A hit adds its damage times its kind's factor; this one is a plain hit with a bow. The factors are finite and above 0. Read at start|
@@ -275,7 +275,7 @@ Section: `Game:Battle`
 |`Aggro:LeaderShareDivisor`|`int`|`2`|`false`|`2`|A hit on a group's leader gives each other monster of the group its weight divided by this, which it does not pass on|
 |`Aggro:MemberShareDivisor`|`int`|`3`|`false`|`3`|The same for a hit on another monster of the group|
 |`Aggro:WanderRadius`|`int`|`1500`|`false`|`1500`|How far, in units (100 a cell), a monster with no target strolls from the place where it was put: its steps stay inside this circle, and one that stands outside walks back in (a monster led away by a fight goes home as before). 0 is no limit: each step starts from where it stands and in time it drifts away (0 to 100000). Read at start|
-|`MonsterSkills:Enabled`|`bool`|`true`|`false`|`false`|The monsters with a row, the classic bosses and those of `MonsterSkills:Monsters`, use their skills (`docs/design/monster-skills.md`). Off: no monster uses a skill. Read at start|
+|`MonsterSkills:Enabled`|`bool`|`true`|`false`|`false`|The monsters with a row, the classic bosses and those of `MonsterSkills:Monsters`, use their skills (`docs/design/monsters/monster-skills.md`). Off: no monster uses a skill. Read at start|
 |`MonsterSkills:FallbackWarningSeconds`|`double`|`0.6`|`false`|`0.6`|For a row without `Hits`: seconds from the motion to the hit when the monster's motion file has no time|
 |`MonsterSkills:FallbackCooldownSeconds`|`double`|`4`|`false`|`4`|Cooldown when the skill's row in `skilltable.txt` has no formula for it|
 |`MonsterSkills:PushCooldownSeconds`|`double`|`1`|`false`|`1`|A player is pushed by a boss at most once in this many seconds (0 to 60)|
@@ -289,7 +289,7 @@ Section: `Game:Battle`
 |`MonsterStunRestSeconds`|`int`|`3`|`false`|`5`|after a monster's stun on a player ends, the seconds in which no monster (hit or skill) stuns him again, so a pack cannot hold him. Our own improvement, our choice. 0: off. Between 0 and 60|
 |`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
 |`SkillStealChance`|`int`|`80`|`false`|`0`|a skill that gives life or spirit back on a plain hit (Enchanted Blade) works on this percent of the plain hits; its percent of the damage (of the victim's life, for spirit) comes to the player and the victim loses nothing. From 0 to 100. Read at login|
-|`BerserkDamageTakenPercent`|`int`|`25`|`false`|`0`|percent more damage a player takes from plain hits and arrows while Berserk is on, at skill power factor 1 (`docs/design/berserk-fear.md`). From 0 to 200, 0 is off. Read at login|
+|`BerserkDamageTakenPercent`|`int`|`25`|`false`|`0`|percent more damage a player takes from plain hits and arrows while Berserk is on, at skill power factor 1 (`docs/design/combat/berserk-fear.md`). From 0 to 200, 0 is off. Read at login|
 |`FearPercent`|`int`|`30`|`false`|`0`|Fear, at skill power factor 1: percent less damage of plain hits and arrows on its holder, and percent of the arrows that miss him, to at most 90 after the factor. From 0 to 80. 0 turns off all that the server adds to Fear, also that aggressive monsters of his level or lower do not start on him. Read at login|
 |`KillRecoverPercent`|`int`|`10`|`false`|`5`|the life and spirit recovery bonuses of a kill: when one fires, this percent of the maximum comes back. Our own choice. Cannot be negative|
 |`HitSpRecover`|`int`|`5`|`false`|`10`|the spirit recovery bonus when hit: the SP that comes back when it fires. Our own choice. Cannot be negative|
@@ -381,7 +381,7 @@ Section: `Game:PrivateShops`
 
 ### Party
 
-Section: `Game:Party`. The leader's call of a member: `docs/design/party-roles.md`.
+Section: `Game:Party`. The leader's call of a member: `docs/design/social/party-roles.md`.
 
 |Key|Type|Default|Required|Example|Description|
 |---|---|---|---|---|---|
@@ -394,7 +394,7 @@ Section: `Game:Party`. The leader's call of a member: `docs/design/party-roles.m
 
 ### Portals
 
-Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal whose destination is no good gives a warning at the start, with its map and point, and stays closed.
+Section: `Game:Portals`. How portals work: `docs/design/world/portals.md`. A portal whose destination is no good gives a warning at the start, with its map and point, and stays closed.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -406,7 +406,7 @@ Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal wh
 
 ### Log out
 
-Section: `Game:Logout`. The wait before a log out, a change of character or a quit: `docs/design/logout-wait.md`.
+Section: `Game:Logout`. The wait before a log out, a change of character or a quit: `docs/design/world/logout-wait.md`.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -436,11 +436,11 @@ A realm opens its maps one by one: the client may not have them all yet, or an e
 
 ### Horse
 
-The state of the horse (docs/design/horse.md). The numbers are those of `docs/design/horse-numbers.md`, section 1. Health and stamina are saved with the character and worked out from a time when read.
+The state of the horse (docs/design/characters/horse.md). The numbers are those of `docs/design/characters/horse-numbers.md`, section 1. Health and stamina are saved with the character and worked out from a time when read.
 
-The test of the first horse is a quest, `quests/shipped/horse.quest`: the level, the monster, how many, the minutes, the price and the hours of the wait stand there and no longer here (`FirstLevel`, `FirstTestMonster`, `FirstTestKills`, `FirstTestMinutes`, `FirstPrice` and `SealHours` are not read, and the start says so when one is set). To change them, copy the file to `quests/horse.quest` and change the copy ([Writing a quest](../Guides/writing-quests.md)). A realm that gave the Stable Boy another number (`StableBoyVnum`) writes it there too. In `Game:Quests:Off`, `horse` is this test, `horse_training` the levels 2 to 21 and `stable` is the ticket and the revival.
+The test of the first horse is a quest, `quests/shipped/horse.quest`: the level, the monster, how many, the minutes, the price and the hours of the wait stand there and no longer here (`FirstLevel`, `FirstTestMonster`, `FirstTestKills`, `FirstTestMinutes`, `FirstPrice` and `SealHours` are not read, and the start says so when one is set). To change them, copy the file to `quests/horse.quest` and change the copy ([Writing a quest](../guides/writing-quests.md)). A realm that gave the Stable Boy another number (`StableBoyVnum`) writes it there too. In `Game:Quests:Off`, `horse` is this test, `horse_training` the levels 2 to 21 and `stable` is the ticket and the revival.
 
-The levels after the first are a quest too, `quests/shipped/horse_training.quest`: the big tests of the levels 11 and 21, with their monsters, minutes, prices and the medal (`MedalItem` is not read any more, and the start says so when it is set). The rides and hunts of the other levels are the realm's own: [Training the horse](../Guides/horse-training.md).
+The levels after the first are a quest too, `quests/shipped/horse_training.quest`: the big tests of the levels 11 and 21, with their monsters, minutes, prices and the medal (`MedalItem` is not read any more, and the start says so when it is set). The rides and hunts of the other levels are the realm's own: [Training the horse](../guides/horse-training.md).
 
 |Name|Type|Default|Required|Example|Description|
 |---|---|---|---|---|---|
@@ -482,7 +482,7 @@ several, each process runs one channel (`Hosting:ChannelId`), and every process 
 |`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy|
 
 `Game:ChangeChannelInGame` (`bool`, default `false`): `/channel` shows the channels and `/channel 2` changes to one without a logout. Off, as in
-the classic game, there is no such command: a player logs out and picks another channel. The rules are in `docs/design/channels.md`.
+the classic game, there is no such command: a player logs out and picks another channel. The rules are in `docs/design/world/channels.md`.
 
 While the list has more than one channel each process writes `ch<id>:state:<address>`, its number of players, every 2 seconds with a life of
 15 seconds: no key, a closed channel.
@@ -502,7 +502,7 @@ A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file (
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map for dungeons that may exist at once in this process (the arena has `MaxArenaCopies`); at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map for dungeons that may exist at once in this process (the arena has `MaxArenaCopies`); at the limit no copy is made. `0` allows none (`docs/design/dungeons/instances.md`)|
 |`MaxArenaCopies`|`int`|`10`|`false`|`10`|copies for the arena at once, apart from `MaxCopies`: a full arena never takes the room of a dungeon, nor the other way. 0 to 500|
 |`Limits:MaxYang`|`uint`|`100000`|`false`|`100000`|most yang a dungeon file's prize may give; a prize over a limit is the error `over_limit` and stops the start|
 |`Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|most experience of a dungeon prize|
@@ -518,7 +518,7 @@ A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file (
 |`EmptySeconds`|`int`|`15`|`false`|`15`|seconds a copy made for a dungeon lives with no player and no place (everybody left, or never arrived), instead of `IdleSeconds`. 1 to 3600|
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`MaxLivePerAddress`|`int`|`10`|`false`|`10`|dungeon copies all the accounts of one address may have open at once; staff are not counted. 0 (no limit) to 500|
-|`PhaseWorkPercent`|`int`|`1`|`false`|`1`|the share, in percent, of the life of the monsters of a phase that a character's work must reach to have taken part (`docs/design/instances.md`). 0 to 100|
+|`PhaseWorkPercent`|`int`|`1`|`false`|`1`|the share, in percent, of the life of the monsters of a phase that a character's work must reach to have taken part (`docs/design/dungeons/instances.md`). 0 to 100|
 |`MaxMonstersAtOnce`|`int`|`60`|`false`|`60`|monsters that one step of a dungeon phase may put at once, groups counted. 1 to 1500: raise it only after measuring the server's tick with that number|
 |`MaxMonstersOfCopies`|`int`|`6000`|`false`|`6000`|monsters that the dungeon copies of the server are held to together: a running copy counts with what lives in it, never less than half of its own number at once, and a new one, counted whole, that would pass this is refused at the entry. Copies that fill a floor at once can pass it. A dungeon file whose own number passes it stops the start. Who raises `monstersAtOnce` in a file looks at `MaxLivePerAccount` and `MaxLivePerAddress` too: they say how many copies of that size one account or address holds. 1 to 1000000|
 |`PhaseActs`|`int`|`5`|`false`|`5`|the acts a character must have in a phase besides that share (a blow that did damage, a blow taken from a monster, a healing that gave life back). Two casts on members are enough alone. 0 to 100|
@@ -550,7 +550,7 @@ Starting gear can be sold to a shop and given away unless its item flags say oth
 
 ### Respawn
 
-Section: `Game:Respawn` (`docs/design/dynamic-respawn.md`)
+Section: `Game:Respawn` (`docs/design/monsters/dynamic-respawn.md`)
 
 **Updating a server:** the classic clock is now on by default, and the dynamic respawn is ignored while it is (one warning at start). A server that wants a group back only when all of it is dead, or uses `Dynamic`, sets `Game:Respawn:Classic` to `false`.
 
@@ -580,7 +580,7 @@ Section: `Game:Guild`
 |`MoneyWarningYang`|`uint`|`100000000`|`false`|`50000000`|when what was taken from a guild in 24 hours reaches this, the staff are told once and it is logged; nothing is stopped. 0: no warnings|
 |`ManagerNpcs`|`uint[]`|`11000, 11002, 11004`|`false`||the NPCs that found and disband guilds|
 |`NameWindowSeconds`|`int`|`120`|`false`|`120`|seconds the client's name window may stay open|
-|`WarMinMembers`|`int`|`8`|`false`|`8`|members a guild needs to declare, accept and start a guild war (`docs/design/guild-wars.md`)|
+|`WarMinMembers`|`int`|`8`|`false`|`8`|members a guild needs to declare, accept and start a guild war (`docs/design/guilds/guild-wars.md`)|
 |`WarSeconds`|`int`|`1800`|`false`|`1800`|seconds a war runs; the guild with more points wins|
 |`WarStartSeconds`|`int`|`60`|`false`|`60`|seconds between the accept and the start of a war, so both guilds can gather|
 |`DeclarationMinutes`|`int`|`5`|`false`|`5`|minutes a declaration waits for the answer before it runs out|
@@ -615,7 +615,7 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience, or of a level's, in one reward of a quest from a file (a file holds 1 to 50)|
 |`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, or of one that is once `each time`, all its payments together. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
 |`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file, or of one that is once `each time`, may give, all its payments together, with what a shop pays for their items. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
-|`Game:Quests:Limits:LastingBonuses`|`map of string to int`|`{}`|`false`|`{ "life": 1000, "attack_speed": 5 }`|The bonuses that scripts may give for good (`bonus life 100`), by their names in [the language](../Guides/writing-quests.md), each with the most that all the scripts of the realm give together, 1 to 100000. A bonus that is not named here is a fault and stops the start. Taking a name away later stops the start too, until the script no longer gives it|
+|`Game:Quests:Limits:LastingBonuses`|`map of string to int`|`{}`|`false`|`{ "life": 1000, "attack_speed": 5 }`|The bonuses that scripts may give for good (`bonus life 100`), by their names in [the language](../guides/writing-quests.md), each with the most that all the scripts of the realm give together, 1 to 100000. A bonus that is not named here is a fault and stops the start. Taking a name away later stops the start too, until the script no longer gives it|
 |`Game:Quests:Limits:TimedBonuses`|`map of string to int`|`{}`|`false`|`{ "attack": 50 }`|The bonuses a quest prize may give for a time (`boost attack 50 for 30 minutes`), each with the most of it in one prize. The names are those of `LastingBonuses`. Empty, as it comes, no script gives one|
 |`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|
 |`Game:Quests:Limits:NpcsNeverUsed`|`uint[]`|`[]`|`false`|`[20001]`|NPCs no quest from a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons). The realm may add, never take away|
@@ -627,7 +627,7 @@ Section: `Game:Quests`
 
 ### Marriage
 
-Section: `Game:Marriage`. The rules are in [docs/design/marriage.md](../../design/marriage.md).
+Section: `Game:Marriage`. The rules are in [docs/design/social/marriage.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/social/marriage.md).
 
 Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) and no rings (`EngagementRing`, `WeddingRing` = 0) in the operator's data, nothing changes for anyone. No NPC offers marriage, no item does anything, and no row is ever written.
 
@@ -675,11 +675,11 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:LoveFightPointsPerDay`|`int`|`0`|`false`|`0`|the most love points fighting adds on one day (UTC); 0: no limit, as the public pages name none; 0 to 50|
 |`Game:Marriage:LovePartnerActiveSeconds`|`int`|`0`|`false`|`0`|our choice, off by default: fighting points also need the partner to have dealt or taken a monster's hit in these last seconds; 0 to 3600|
 |`Game:Marriage:LoveSideBySide`|`bool`|`false`|`false`|`false`|our choice, off by default: the partner's items and the fighting points also need the two within the distance at which a party shares experience; off, the same map is enough|
-|`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](../../design/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
+|`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/social/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
 
 ### Guild land
 
-Section: `Game:GuildLand` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/guild-land.md))
+Section: `Game:GuildLand` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/guilds/guild-land.md))
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -689,7 +689,7 @@ Section: `Game:GuildLand` ([design](https://github.com/1stc1t1z3n/pallasite/blob
 
 ## The quiz event
 
-Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quiz-event.md)). Staff lead it with `/quiz open`, `close` (the entry), `question`, `skip`, `prize <item> <count>`, `confirm`, `end` (home after 5 s), `stop` (at once) and `status`. With `Enabled` the server reads and checks the ground and `quiz.json`
+Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/events/quiz-event.md)). Staff lead it with `/quiz open`, `close` (the entry), `question`, `skip`, `prize <item> <count>`, `confirm`, `end` (home after 5 s), `stop` (at once) and `status`. With `Enabled` the server reads and checks the ground and `quiz.json`
 (data folder; example in `content/quiz.example.json`) and does not start with a mistake in them.
 
 |Key|Type|Default|Required|Examples|Notes|
@@ -707,9 +707,9 @@ Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main
 
 Section: `Game:Periods`
 
-Named periods with a start and an end, and the items every monster may also drop in them (see `docs/design/event-periods.md`). None by default. They begin and end while the server runs, and every player online reads a notice; changing the configuration needs a restart. A bad date or time zone, an end that is not after the start, a drop of a period or of an item that does not exist, or a chance or level range out of bounds stops the start with a line that says which.
+Named periods with a start and an end, and the items every monster may also drop in them (see `docs/design/events/event-periods.md`). None by default. They begin and end while the server runs, and every player online reads a notice; changing the configuration needs a restart. A bad date or time zone, an end that is not after the start, a drop of a period or of an item that does not exist, or a chance or level range out of bounds stops the start with a line that says which.
 
-Quests may name a period too (see [A quest of a season](../Guides/writing-quests.md#a-quest-of-a-season)). What to know then:
+Quests may name a period too (see [A quest of a season](../guides/writing-quests.md#a-quest-of-a-season)). What to know then:
 
 - **Leave a period that a quest names here, with its old dates**, when it is over. A quest that names a period which is not here stops the start.
 - A quest that is done once `each time` opens again when a period of its name **starts after the moment the player accepted**. Next year's dates do that, and so does a `Start` that is moved to later while the period runs: whoever had accepted before it can do the quest, and be paid, again. The server cannot tell the two apart and does not warn. Another `End` opens nothing.
@@ -753,7 +753,7 @@ Quests may name a period too (see [A quest of a season](../Guides/writing-quests
 
 Section: `Features`
 
-Optional parts of the server ([how they work](../Guides/features.md)). Each has a section with its name and is off until `Enabled` is `true`. A section with a name no feature has, or a bad value in a feature that is on, stops the start.
+Optional parts of the server ([how they work](../guides/features.md)). Each has a section with its name and is off until `Enabled` is `true`. A section with a name no feature has, or a bad value in a feature that is on, stops the start.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -795,7 +795,7 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 
 Section: `Features:arena`
 
-The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`, `/arena top [2]`, `/arena me`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
+The queue for matches of one against one and two against two (see `docs/design/combat/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`, `/arena top [2]`, `/arena me`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -906,13 +906,13 @@ and strong against Lycans (no page has it; without it he would be the only class
 
 Section: `Movements`
 
-The log of item and yang movements (what moved, why, from whom to whom; see `docs/design/item-history.md`). The lines are written in the transaction of the change itself and only ever added, so the tables grow all the time: see [how much they grow and how to keep a copy](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/item-history.md#size) before the first public test.
+The log of item and yang movements (what moved, why, from whom to whom; see `docs/design/items/item-history.md`). The lines are written in the transaction of the change itself and only ever added, so the tables grow all the time: see [how much they grow and how to keep a copy](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/items/item-history.md#size) before the first public test.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Movements:RetentionDays`|`int`|`0`|`false`|`90`|Lines older than this many days are deleted, **from the first start and for good**. `0` keeps everything and the purge does nothing|
 |`Movements:BatchSize`|`int`|`2000`|`false`|`5000`|Lines deleted per statement, so the tables are never locked for long|
-|`Movements:Pause`|`TimeSpan`|`00:00:00.1`|`false`|`00:00:00.5`|Between two of those statements, for the writes of the game. With the defaults about 5000 lines a second go; see `docs/design/item-history.md` before turning the retention on with a year of lines behind|
+|`Movements:Pause`|`TimeSpan`|`00:00:00.1`|`false`|`00:00:00.5`|Between two of those statements, for the writes of the game. With the defaults about 5000 lines a second go; see `docs/design/items/item-history.md` before turning the retention on with a year of lines behind|
 |`Movements:Interval`|`TimeSpan`|`01:00:00`|`false`|`00:30:00`|Time between two runs of the purge and of the size check|
 |`Movements:WarnRows`|`long`|`50000000`|`false`|`10000000`|The server logs a warning, at start and at every interval, when the item or yang table holds more lines than this (counted as the span of the ids, never with a `COUNT`). `0` turns the warning off. It does not delete anything|
 
@@ -922,7 +922,7 @@ The totals of consumables and of yang picked up (one line per player and minute)
 
 ## The kingdom war
 
-Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds, on the Holy Land hit each other and fall, round one puts the weakest kingdom out, round two decides the winner, and the last boss gives its kingdom the bonus. The load measurements are still to do.
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/combat/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds, on the Holy Land hit each other and fall, round one puts the weakest kingdom out, round two decides the winner, and the last boss gives its kingdom the bonus. The load measurements are still to do.
 Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged, and the command needs the permission `kingdomwar`. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
 
 |Key|Type|Default|Notes|
@@ -978,7 +978,7 @@ as a map of the world does; the start refuses a map with none. The boss and the 
 
 ## Running stamina (`Game:Stamina`)
 
-The rule and what the client is told are in `docs/design/running-stamina.md`.
+The rule and what the client is told are in `docs/design/characters/running-stamina.md`.
 
 |Key|Default|Meaning|
 |---|---|---|

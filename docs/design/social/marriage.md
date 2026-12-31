@@ -7,7 +7,7 @@ number or a rule is ours it says **our choice** and why. A rule with no public p
 - Two characters ask at the Old Lady, get engaged, are taken to a private copy of a wedding map, and are married there by the Wedding Planner.
 - A pair is **one row** (`Marriages`). Everything that costs something (yang, rings) goes in **one write unit** with that row.
 - Love points are **computed** from the engagement day, the experience gained together (saved) and a feather worn right now.
-- The six lovers' items are **effects of the special items** ([special-slots.md](special-slots.md)). The Wedding Ring takes one partner to the other.
+- The six lovers' items are **effects of the special items** ([special-slots.md](../items/special-slots.md)). The Wedding Ring takes one partner to the other.
 - The client needs a few packets and windows (section 5). Their numbers and bytes have **no public source** and come later (M9).
 
 ## 1. The states, and the ways between them
@@ -58,7 +58,7 @@ say: the pair is taken to the wedding map and married at the Wedding Planner; an
 Planner plays the wedding march and can bring snow and a dark sky; the wedding lasts until one of the two declares it ended; who leaves without talking to the
 Planner is not married; the preparations cost 1,000,000 yang. What we add is for safety, and each says **our choice**.
 
-- **Place.** A copy of the wedding map for each wedding, made with the machinery of the dungeons' copies ([instances.md](instances.md)): nothing of it is saved,
+- **Place.** A copy of the wedding map for each wedding, made with the machinery of the dungeons' copies ([instances.md](../dungeons/instances.md)): nothing of it is saved,
   and a player inside is saved where he came from. `Game:Marriage:WeddingMap` names the map (empty: weddings are closed and engaging still works), with the
   two entry points, the Planner's point and `PlannerNpc`.
 - **Start.** After the engagement, or later at the Old Lady (**Go to the wedding**) with both beside her: the row gets `CeremonyUntil` and after 5 s the two are
@@ -140,7 +140,7 @@ rates, the caps, and that nothing but the feather's end lowers the number. Each 
 
 ### The lovers' items
 
-Six special items worn in the special places ([special-slots.md](special-slots.md), PR 398's `Game:Special:Kinds`), each a new **effect** with a tier table.
+Six special items worn in the special places ([special-slots.md](../items/special-slots.md), PR 398's `Game:Special:Kinds`), each a new **effect** with a tier table.
 They go only on a **married** character (our choice; one who wears one when the marriage ends keeps it on, with no effect), work only **against monsters**, never in PvP.
 
 The public pages ([English wiki, Item-Shop](https://en-wiki.metin2.gameforge.com/index.php/Item-Shop)) say that one worn item serves both, that the effect depends on
@@ -225,7 +225,7 @@ Two more things are shown, married or not:
 | the amulet of the lovers' items (`LoversAmulet`, 71145) | special effect 24 (`SpecialEffect`, GC 114), to the wearer and all in sight | once, when it is put on; not at login. Only if the operator has 71145 among the lovers' items |
 | the time in which love grows faster (the feather) | affect 505 (`AffectAdd`, `AffectRemove`), seconds left, no bonus | when a feather goes on and at each entry into the game while it is worn; it goes when the feather does |
 
-A hidden partner reads as far, never near, as the Wedding Ring answers "away" for one. The partner follows the friends list of `docs/design/visibility.md`: a hidden player stays in the game; an invisible staff member, when that is built, reads as
+A hidden partner reads as far, never near, as the Wedding Ring answers "away" for one. The partner follows the friends list of `docs/design/world/visibility.md`: a hidden player stays in the game; an invisible staff member, when that is built, reads as
 not in it. With several processes, a partner on another one reads
 as not in the game too.
 

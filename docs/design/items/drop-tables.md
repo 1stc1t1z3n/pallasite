@@ -7,7 +7,7 @@ whom and how often. **The tables here are the source**: `drop_tables.py` reads t
 files from them. To change a chance, change it here and run the script; the written file is never edited.
 
 ```shell
-python -I docs/design/drop_tables.py --data <server>/data --out <server>/data
+python -I tools/analysis/drop_tables.py --data <server>/data --out <server>/data
 ```
 
 It reads the data folder as the game server does, and nothing else: no other copy of the data is needed. It writes:
@@ -413,7 +413,7 @@ and 1,267 h to 99, instead of 183 and 1,299. A party can already do better: the 
 
 ```shell
 DROP_TABLES_DATA=<server>/data DROP_TABLES_COUNTS=counts.tsv dotnet test --project src/Tests/Game.Tests --filter-class Game.Tests.DropTablesSimulationTests
-python -I docs/design/drop_tables.py --data <server>/data --counts counts.tsv
+python -I tools/analysis/drop_tables.py --data <server>/data --counts counts.tsv
 ```
 
 - **The hourly targets, two ways.** The script counts what an hour gives with the monsters that stand on the hunting maps, by ten levels, and stops if it is more than 10 %

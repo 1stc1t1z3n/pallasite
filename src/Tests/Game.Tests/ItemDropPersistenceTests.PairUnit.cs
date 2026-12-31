@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>CG-10 (M3): the unit of a pair: what two characters pay and get, and the row, all or nothing (docs/design/marriage.md)</summary>
+/// <summary>CG-10 (M3): the unit of a pair: what two characters pay and get, and the row, all or nothing (docs/design/social/marriage.md)</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint ENGAGEMENT_RING = 27501, WEDDING_RING = 27502, FEE = 1000;

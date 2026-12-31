@@ -1,10 +1,13 @@
 # Dungeon copies: the engine (DG-01 to DG-07)
 
+> **History.** Written before the build: its state line is the one it had then. What the server does now is in the code and in the
+> [parity list](../../project/classic-parity.md).
+
 Author: `game-designer`, 22 Dec 2026. State: **proposal for the tech-lead**. Accepting it closes DG-01.
 
 A party gets its own copy of a map, does what a file says, and goes back out. This document says how that fits into the server as it is in
 `main` (`3b6e686c4`). It answers the five points of the review of `levels-70-to-78.md` and replaces section 4.3 of
-[creating-content.md](creating-content.md). What a player sees in the first dungeon stays in [levels-70-to-78.md](levels-70-to-78.md).
+[creating-content.md](../creating-content.md). What a player sees in the first dungeon stays in [levels-70-to-78.md](../characters/levels-70-to-78.md).
 
 **In short**
 - A copy is **one more `Map`** with the coordinates and the terrain of the original, outside the grid of the world.
@@ -143,7 +146,7 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 | flags `day.<id>`, `n.<id>` | the day, and how many prizes in it |
 | state `due.<id>` and flag `seed` | a prize waits, and which draw it is |
 
-1. **At the end**, for each member with a place who took part (the acts of [party-taking-part.md](party-taking-part.md), done at least once in this copy): the experience of the dungeon. If
+1. **At the end**, for each member with a place who took part (the acts of [party-taking-part.md](../social/party-taking-part.md), done at least once in this copy): the experience of the dungeon. If
    he still has prizes today, day, count, seed and state are written **in one unit**.
 2. **At once**, and later at the guard if it did not fit, `CompleteAsync("due.<id>", "free", prize)` gives it: state, items, yang in one unit, or nothing.
 
@@ -211,9 +214,9 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
   A key is a cell of the bag in memory and never a row. It is picked up, dropped, used and dragged onto a seal; every other way out of the cell refuses it. It ends with its phase, and whoever leaves has it fall where he stood, before the save. The start refuses a key number that is not one cell, that the realm already gives or asks for, or whose monsters are never put or never come back. It does not see numbers inside C# quests or plugin options: a key number must be one that nothing else uses.
 - **A rest floor** ([P6](dungeon-pieces.md)): a phase with `"goOn": { "npc": 101, "x": 10, "y": 10, "minLevel": 60 }` and `restSeconds` (1 to 600) and nothing else it could put or end by (`at` and `say` stay); not the last of the file. A member of `minLevel` or more (without it, anybody) clicks the NPC and says yes, and everybody goes up; the dead with deaths left stand up there. At `restSeconds` they go by themselves with such a member inside and alive, else the copy closes; the start of the rest says so. The distance to the NPC is checked at the click, not again at the yes (everybody in the copy is the party). It is no phase for the prize, and the close of a copy where nobody acts does not run in it.
 - **A shared first floor** ([P12](dungeon-pieces.md)): `"sharedFloor": { "stone": 105, "x": 10, "y": 10, "everySeconds": 1000, "retrySeconds": 60, "afterSeconds": 6 }`. The guard's map is the floor, open to all; the dungeon puts the stone there on a clock of its own. The party of the last blow (those ready as at the guard, near the breaker, with no fresh fight with a player; alone, he alone) is told and goes up into a copy by the guard's own road, under the same limits of live copies; the stone is back early only when no copy was free, and the guard himself lets nobody in. Nothing is saved.
-- **A smith on a rest floor** ([P10](dungeon-pieces.md)): `"smiths": { "drawnFrom": [{ "npc": 102, "takes": "weapon" }], "triesEach": 1, "chancePlus": 10 }` beside a `goOn` without `npc`; one of the list is drawn and stands there. `takes` is `weapon`, `armor` (body, helmet, shield) or `jewel` (every other piece that is worn). A piece dragged onto him opens the ordinary upgrade ([item-upgrading.md](item-upgrading.md)) with `chancePlus` points on top of the table (never above 100); yang and materials are the table's unless `"yang": false` or `"materials": false`. A failure destroys the piece. `triesEach` tries (1 by default) for each character in the whole run (two smith floors share them), spent at the confirmation and given back only when the write is refused; a refusal spends none. A file with materials and yang both off is read with a warning: that smith raises for nothing. A click on him is the rest's own question, so he never blocks the way on.
+- **A smith on a rest floor** ([P10](dungeon-pieces.md)): `"smiths": { "drawnFrom": [{ "npc": 102, "takes": "weapon" }], "triesEach": 1, "chancePlus": 10 }` beside a `goOn` without `npc`; one of the list is drawn and stands there. `takes` is `weapon`, `armor` (body, helmet, shield) or `jewel` (every other piece that is worn). A piece dragged onto him opens the ordinary upgrade ([item-upgrading.md](../items/item-upgrading.md)) with `chancePlus` points on top of the table (never above 100); yang and materials are the table's unless `"yang": false` or `"materials": false`. A failure destroys the piece. `triesEach` tries (1 by default) for each character in the whole run (two smith floors share them), spent at the confirmation and given back only when the write is refused; a refusal spends none. A file with materials and yang both off is read with a warning: that smith raises for nothing. A click on him is the rest's own question, so he never blocks the way on.
 - **Rising where one fell:** `"riseOnTheSpot": true` on the dungeon (off by default): "restart here" stands the dead where they fell instead of at the start of the floor. Everything else is the ordinary restart in a copy: the wait, the life, the short protection, the death that counts.
-- **Horses:** a copy of a dungeon takes them, as the classic game does; `"noHorses": true` refuses them there ([horse.md](horse.md)).
+- **Horses:** a copy of a dungeon takes them, as the classic game does; `"noHorses": true` refuses them there ([horse.md](../characters/horse.md)).
 - **As built in DG-06:** `thresholds: [{ "belowPercent": 75, "group": 0 }]` (or `"monster"` and `"count"`) on a phase that ends by `{"killed": vnum}`: when the boss is hurt and lives, below that
   `belowPercent` is compared with the life in whole percent, rounded down: at 50 % a threshold of 50 is not called, at 49 it is.
   percent of its life, once each (a heal and a new hurt do not call again), the group appears where it stands. The hit only notes it (`IHealthWatch`, null on every monster nobody watches);
@@ -286,7 +289,7 @@ Measured on 22 Dec 2026 with a throwaway test on `TickWorld`, Release, one run o
 | **a tick of 30 copies with 60 idle monsters** | **0.02 to 0.04 ms** | 0.2 to 0.4 % of a tick of 10 ms |
 | memory of a copy | about 85 KB | terrain not counted: it is shared |
 
-- **Monsters with nothing to do are not visited** ([idle maps](idle-maps.md)). Nothing to build.
+- **Monsters with nothing to do are not visited** ([idle maps](../world/idle-maps.md)). Nothing to build.
 - **No spawning in small batches.** 60 at once cost less than a tenth of a tick. The limit of 60 per step holds it; batches come if DG-09 shows a need.
 - What costs is what the parties do: fights and packets to those who see them. They cost the same outside. DG-09 measures it with bots.
 
@@ -345,7 +348,7 @@ What the way in and out needs, written once for dungeons and arenas, which know 
 ### DG-03b. The file, the guard, in and out (done in `pf/dungeon-entry`)
 **The guard has to come from the spawn data of the entry map** (`entry.map`, else `map`): the start refuses a file whose guard is put by no spawn point of that map, alone, in a group (leader or member) or in a collection of groups. A map with no spawn data at all is not judged (a test map). `--check-dungeons` cannot see it: it runs without the maps.
 
-Off by default: with no `dungeons/*.json` nothing of this exists for a player. The file of this step (`docs/design/instances.md` section 5 without the
+Off by default: with no `dungeons/*.json` nothing of this exists for a player. The file of this step (`docs/design/dungeons/instances.md` section 5 without the
 phases, which come with DG-05):
 
 ```jsonc

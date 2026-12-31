@@ -34,7 +34,7 @@ With Docker instead, one container holds the whole server: [Docker](docker.md).
 
    Put these files into the `data` folder next to `Pallasite.Single.exe`
 
-2. Add an `atlasinfo.txt` with the maps of your server ([format](../Configuration/atlasinfo.md)). Without it the default
+2. Add an `atlasinfo.txt` with the maps of your server ([format](../configuration/atlasinfo.md)). Without it the default
    positions may not match your maps, and a new character does not enter the world
 
 3. Your folder should look like this now:
@@ -126,7 +126,7 @@ Start listening for connections on 127.0.0.1:13001 (game)
 ```
 
 you can connect to the game & auth server from the same machine. To accept players from other machines, set
-[`Hosting:IpAddress`](../Configuration/common.md#hosting) (for example `0.0.0.0`) and `Hosting:AdvertisedIpAddress` to the address
+[`Hosting:IpAddress`](../configuration/common.md#hosting) (for example `0.0.0.0`) and `Hosting:AdvertisedIpAddress` to the address
 they reach it at. The migrations create a default account in every environment:
 
 ```txt
@@ -175,4 +175,4 @@ usable password until you set one; delete it with its items if you do not want i
 ## Next steps
 
 By default, the server will start fine but many configurations may be missing. Please add them to add additional
-features / data: [Configurations](../Configuration/index.md)
+features / data: [Configurations](../configuration/index.md)

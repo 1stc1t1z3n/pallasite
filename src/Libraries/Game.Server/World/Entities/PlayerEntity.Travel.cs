@@ -8,7 +8,7 @@ using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
 
-// Going to another place by the player's own will (CT-09, docs/design/portals.md): the portals, and any NPC who takes people. On the tick
+// Going to another place by the player's own will (CT-09, docs/design/world/portals.md): the portals, and any NPC who takes people. On the tick
 public partial class PlayerEntity
 {
     private readonly PortalOptions _travel;

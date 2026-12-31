@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Pallasite.Game.Matches;
 
-/// <summary>How long each part of a match lasts, and how many rounds it has (docs/design/arenas.md, section 2)</summary>
+/// <summary>How long each part of a match lasts, and how many rounds it has (docs/design/combat/arenas.md, section 2)</summary>
 public sealed record MatchSettings
 {
     public TimeSpan Waiting { get; init; } = TimeSpan.FromSeconds(60);

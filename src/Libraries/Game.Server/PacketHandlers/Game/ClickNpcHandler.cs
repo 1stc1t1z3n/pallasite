@@ -78,7 +78,7 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
         // a player is nobody's keeper: the number of his entity is his class, not the vnum of a person
         if (entity is PlayerEntity) return Task.CompletedTask;
 
-        // a vein: the dig (docs/design/mining.md)
+        // a vein: the dig (docs/design/items/mining.md)
         if (entity is MonsterEntity { Vein: not null } vein && player is PlayerEntity digger && _mining is { } mining)
         {
             mining.Click(digger, vein);

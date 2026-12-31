@@ -20,7 +20,7 @@ using Xunit;
 #pragma warning disable CA2000 // the server and the bot are disposed with the scene
 namespace E2E;
 
-/// <summary>The Alchemist (docs/design/alchemist.md): a piece is given, he asks, the piece goes and fragments come, or nothing</summary>
+/// <summary>The Alchemist (docs/design/items/alchemist.md): a piece is given, he asks, the piece goes and fragments come, or nothing</summary>
 public sealed class AlchemistTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);

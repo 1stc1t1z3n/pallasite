@@ -7,7 +7,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>
-/// What a staff member who watches may send (docs/design/visibility.md). Every packet the game server takes is named here, on the list or off it:
+/// What a staff member who watches may send (docs/design/world/visibility.md). Every packet the game server takes is named here, on the list or off it:
 /// a new one fails this test until somebody has decided. Refused is what it is until then.
 /// </summary>
 public class WatchingPacketsTests
