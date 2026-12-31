@@ -13,7 +13,7 @@
     </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\CorePluginAPI\CorePluginAPI.csproj"/>
+    <ProjectReference Include="..\..\Libraries\CorePluginAPI\CorePluginAPI.csproj"/>
   </ItemGroup>
 
 </Project>

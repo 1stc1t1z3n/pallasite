@@ -101,7 +101,7 @@ public class TextsTests
         var obj = $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}";
         var quest = $"{Path.DirectorySeparatorChar}Quest{Path.DirectorySeparatorChar}";
         var found = new List<string>();
-        foreach (var dir in new[] { "Libraries", "CorePluginAPI", "Core", "Features" })
+        foreach (var dir in new[] { "Libraries", "Features" })
         {
             foreach (var file in Directory.EnumerateFiles(Path.Combine(root, dir), "*.cs", SearchOption.AllDirectories))
             {

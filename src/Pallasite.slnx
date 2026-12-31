@@ -17,6 +17,9 @@
         <Project Path="Features/Arena/Arena.csproj" />
     </Folder>
     <Folder Name="/Libraries/">
+        <Project Path="Libraries/ServiceDefaults/ServiceDefaults.csproj" />
+        <Project Path="Libraries/CorePluginAPI/CorePluginAPI.csproj" />
+        <Project Path="Libraries/Core/Core.csproj" />
         <Project Path="Libraries/Auth.Server/Auth.Server.csproj" />
         <Project Path="Libraries/Pallasite.Protocol/Pallasite.Protocol.csproj" />
         <Project Path="Libraries/Pallasite.Protocol.Generators/Pallasite.Protocol.Generators.csproj" />
@@ -26,6 +29,7 @@
         <Project Path="Libraries/Pallasite.Release/Pallasite.Release.csproj" />
     </Folder>
     <Folder Name="/Tests/">
+        <Project Path="Tests/Game.Benchmarks/Game.Benchmarks.csproj" />
         <Project Path="Tests/Auth.Tests/Auth.Tests.csproj" />
         <Project Path="Tests/Core.Caching.Tests/Core.Caching.Tests.csproj" />
         <Project Path="Tests/Pallasite.Protocol.Generators.Tests/Pallasite.Protocol.Generators.Tests.csproj" />
@@ -44,8 +48,4 @@
         <Project Path="Tools/Pallasite.Manifest/Pallasite.Manifest.csproj" />
         <Project Path="Tools/Pallasite.WikiExport/Pallasite.WikiExport.csproj" />
     </Folder>
-    <Project Path="Core/Core.csproj" />
-    <Project Path="CorePluginAPI/CorePluginAPI.csproj" />
-    <Project Path="Game.Benchmarks/Game.Benchmarks.csproj" />
-    <Project Path="ServiceDefaults/ServiceDefaults.csproj" />
 </Solution>

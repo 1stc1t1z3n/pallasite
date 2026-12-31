@@ -83,7 +83,7 @@ jobs:
       # break unnoticed. Only compiled, never run here: CI timings are noise (docs/perf/ has the reference)
       - name: Build benchmarks
         working-directory: src
-        run: dotnet build --verbosity minimal -warnaserror -c Release Game.Benchmarks
+        run: dotnet build --verbosity minimal -warnaserror -c Release Tests/Game.Benchmarks
 
       # each name of the default of the benchmark workflow names a case, or every run of it stops (docs/docs/Guides/benchmarks.md)
       - name: The default cases of the benchmark exist
@@ -92,21 +92,21 @@ jobs:
           cases=$(sed -n "/^      cases:/,/default:/ s/^ *default: '\(.*\)'$/\1/p" ../.github/workflows/benchmark.yml)
           [[ -n $cases ]] || { echo "::error::benchmark.yml has no default cases"; exit 1; }
           read -ra names <<<"$cases"
-          dotnet Game.Benchmarks/bin/Release/net11.0/Game.Benchmarks.dll probe find "${names[@]}"
+          dotnet Tests/Game.Benchmarks/bin/Release/net11.0/Game.Benchmarks.dll probe find "${names[@]}"
 
       # a benchmark with a set-up for some of its cases only: it throws when a case gets both (only prepared, what it takes is not looked at)
       - name: The benchmark sets each case up once
         working-directory: src
-        run: dotnet Game.Benchmarks/bin/Release/net11.0/Game.Benchmarks.dll probe plan "$RUNNER_TEMP/plan.txt" QuestDropKill.Look
+        run: dotnet Tests/Game.Benchmarks/bin/Release/net11.0/Game.Benchmarks.dll probe plan "$RUNNER_TEMP/plan.txt" QuestDropKill.Look
 
-      # every test project of the solution except Game.Tests and E2E, each on its own, and the job fails if any one did
+      # every test project of the solution except Game.Tests and E2E (Game.Benchmarks is none), each on its own, and the job fails if any one did
       - name: Test
         working-directory: src
         env:
           PALLASITE_REQUIRE_DOCKER: '1' # no Docker here would skip the MySQL and PostgreSQL tests: fail instead
         run: |
           status=0
-          projects=$(grep -o 'Tests/[^"]*\.csproj' Pallasite.slnx | grep -vE '^Tests/(Game\.Tests|E2E)/')
+          projects=$(grep -o 'Tests/[^"]*\.csproj' Pallasite.slnx | grep -vE '^Tests/(Game\.Tests|E2E|Game\.Benchmarks)/')
           [ -n "$projects" ] || { echo '::error::no test project found in Pallasite.slnx'; exit 1; }
           for project in $projects; do
             dotnet test --no-build --project "$project" || status=1

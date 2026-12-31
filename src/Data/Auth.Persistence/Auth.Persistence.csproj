@@ -6,9 +6,9 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\Core\Core.csproj"/>
+        <ProjectReference Include="..\..\Libraries\Core\Core.csproj"/>
       <ProjectReference Include="..\Core.Persistence\Core.Persistence.csproj" />
-      <ProjectReference Include="..\..\CorePluginAPI\CorePluginAPI.csproj" />
+      <ProjectReference Include="..\..\Libraries\CorePluginAPI\CorePluginAPI.csproj" />
     </ItemGroup>
 
     <ItemGroup>

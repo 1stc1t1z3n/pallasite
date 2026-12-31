@@ -7,7 +7,7 @@
 
     <ItemGroup>
         <!-- the contract, and nothing of the server: what is missing here is missing in the contract -->
-        <ProjectReference Include="..\..\CorePluginAPI\CorePluginAPI.csproj"/>
+        <ProjectReference Include="..\..\Libraries\CorePluginAPI\CorePluginAPI.csproj"/>
     </ItemGroup>
 
     <ItemGroup>

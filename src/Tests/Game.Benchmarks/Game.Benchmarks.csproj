@@ -11,11 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Tests\Shared\TickWorld.cs" Link="Benchmarks\TickWorld.cs" />
+    <Compile Include="..\Shared\TickWorld.cs" Link="Benchmarks\TickWorld.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Libraries\Game.Server\Game.Server.csproj"/>
+    <ProjectReference Include="..\..\Libraries\Game.Server\Game.Server.csproj"/>
   </ItemGroup>
 
 </Project>

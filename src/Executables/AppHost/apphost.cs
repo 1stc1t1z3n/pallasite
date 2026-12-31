@@ -19,7 +19,7 @@ var mysql = builder.AddMySql("db", dbPw, 8306)
 var valkey = builder.AddValkey("cache", 8379, cachePw)
     .WithLifetime(ContainerLifetime.Persistent);
 
-builder.AddDotnetProject("auth", "../Executables/Auth")
+builder.AddDotnetProject("auth", "../Auth")
     .WithEndpoint(11002, 11002, "tcp", "tcp", isProxied: false, protocol: ProtocolType.Tcp)
     .WithReference(mysql)
     .WaitFor(mysql)
@@ -35,7 +35,7 @@ builder.AddDotnetProject("auth", "../Executables/Auth")
     .WithEnvironment("ASPNETCORE_URLS", "http://127.0.0.1:5000")
     .WithOtlpExporter();
 
-builder.AddDotnetProject("game", "../Executables/Game")
+builder.AddDotnetProject("game", "../Game")
     .WithEndpoint(13001, 13001, "tcp", "tcp", isProxied: false, protocol: ProtocolType.Tcp)
     .WithReference(mysql)
     .WaitFor(mysql)

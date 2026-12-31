@@ -7,7 +7,7 @@ forms=../.github/scripts/blocking-waits.cs
 rules='VSTHRD002|VSTHRD103|CA1849'
 
 # an allowed wait says why on its line, and the rule comes back after it
-git ls-files Core CorePluginAPI Libraries/Game.Server | grep '\.cs$' | xargs awk -v rules="$rules" '
+git ls-files Libraries/Core Libraries/CorePluginAPI Libraries/Game.Server | grep '\.cs$' | xargs awk -v rules="$rules" '
   FNR == 1 { if (open) bad(last ": not restored"); open = 0 }
   function bad(what) { print "::error::" what; failed = 1 }
   { last = FILENAME }
@@ -31,7 +31,7 @@ fi
 
 want=$(grep -n '// REFUSED' "$forms" | cut -d: -f1 | sort -n)
 status=0
-for project in Core CorePluginAPI Libraries/Game.Server; do
+for project in Libraries/Core Libraries/CorePluginAPI Libraries/Game.Server; do
   copy=$project/BlockingWaits.scratch.cs
   trap 'rm -f "$copy"' EXIT
   cp "$forms" "$copy"

@@ -50,10 +50,12 @@ mkdir "$work/bin"
 
 build() { # <commit> <name>
   git worktree add --quiet --detach "$work/src-$2" "$1"
-  [[ -f $work/src-$2/src/Game.Benchmarks/Probe.cs ]] || fail "$2 (${1:0:9}) is older than this benchmark: join main in the branch, or give another base"
+  bench=Tests/Game.Benchmarks
+  [[ -d $work/src-$2/src/$bench ]] || bench=Game.Benchmarks # a revision from before it moved
+  [[ -f $work/src-$2/src/$bench/Probe.cs ]] || fail "$2 (${1:0:9}) is older than this benchmark: join main in the branch, or give another base"
   echo "Building $2, $(git log -1 --format='%h %s' "$1")"
-  (cd "$work/src-$2/src" && dotnet build --configuration Release --verbosity quiet Game.Benchmarks)
-  cp -r "$work/src-$2/src/Game.Benchmarks/bin/Release/net11.0" "$work/bin/$2"
+  (cd "$work/src-$2/src" && dotnet build --configuration Release --verbosity quiet "$bench")
+  cp -r "$work/src-$2/src/$bench/bin/Release/net11.0" "$work/bin/$2"
 }
 
 build "$base" base

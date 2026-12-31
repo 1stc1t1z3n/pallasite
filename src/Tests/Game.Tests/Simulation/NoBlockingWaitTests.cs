@@ -73,7 +73,7 @@ public partial class NoBlockingWaitTests
         XDocument.Load(Path.Combine(src, "Pallasite.slnx"))
             .Descendants("Project")
             .Select(p => (string)p.Attribute("Path")!)
-            .Where(p => !p.StartsWith("Tests/", StringComparison.Ordinal))
+            .Where(p => !p.StartsWith("Tests/", StringComparison.Ordinal) || p.StartsWith("Tests/Game.Benchmarks/", StringComparison.Ordinal))
             .Select(p => Path.GetDirectoryName(Path.Combine(src, p))!);
 
     /// <summary>src/, found from the test's own folder (src/Tests/Game.Tests/bin/...)</summary>

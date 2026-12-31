@@ -18,7 +18,7 @@
 
     <ItemGroup>
       <!-- the packets and the types they carry: plugins see them through this reference -->
-      <ProjectReference Include="..\Libraries\Pallasite.Protocol\Pallasite.Protocol.csproj" />
+      <ProjectReference Include="..\Pallasite.Protocol\Pallasite.Protocol.csproj" />
     </ItemGroup>
 
 </Project>
