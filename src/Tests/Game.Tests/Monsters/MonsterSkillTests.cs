@@ -16,7 +16,7 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>
-/// The skills of the monsters (docs/design/monster-skills.md), with a made-up boss: skill number 900 (above 255, which a byte cannot hold) at level 27, a crush of
+/// The skills of the monsters (docs/design/monsters/monster-skills.md), with a made-up boss: skill number 900 (above 255, which a byte cannot hold) at level 27, a crush of
 /// 300 around the boss, -5 × k × atk, every 4 s. The numbers are invented; the rules are the ones of the real rows.
 /// </summary>
 public class MonsterSkillTests
@@ -488,7 +488,7 @@ public class MonsterSkillTests
     }
 }
 
-/// <summary>The blow's time from a motion file (docs/design/monster-skills.md): the first event of type 4, not the last value of the file</summary>
+/// <summary>The blow's time from a motion file (docs/design/monsters/monster-skills.md): the first event of type 4, not the last value of the file</summary>
 public class MotionEventsTests
 {
     // made-up numbers: an effect, the blow (not the last event), and a later effect that the generic reader of the file would take

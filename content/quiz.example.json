@@ -1,4 +1,4 @@
-// The questions of the quiz event (docs/design/quiz-event.md). Copy to quiz.json in the data folder and write your own.
+// The questions of the quiz event (docs/design/events/quiz-event.md). Copy to quiz.json in the data folder and write your own.
 // "yes": true is the answer O, false is X. Each text is one line of at most 200 characters.
 {
   "questions": [

@@ -12,7 +12,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The states of a monster short of life and the death blow (docs/design/monster-states.md)</summary>
+/// <summary>The states of a monster short of life and the death blow (docs/design/monsters/monster-states.md)</summary>
 public class MonsterStatesTests
 {
     /// <summary>Every draw takes the lowest: a chance of 1 % or more passes, and so does the one in four</summary>

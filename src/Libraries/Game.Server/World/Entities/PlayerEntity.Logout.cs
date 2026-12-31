@@ -4,7 +4,7 @@ using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The wait before a log out, a change of character or a quit (docs/design/logout-wait.md), counted on the tick</summary>
+/// <summary>The wait before a log out, a change of character or a quit (docs/design/world/logout-wait.md), counted on the tick</summary>
 public partial class PlayerEntity
 {
     private readonly LogoutOptions _logout;

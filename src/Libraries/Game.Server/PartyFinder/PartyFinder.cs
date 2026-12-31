@@ -9,7 +9,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.PartyFinding;
 
 /// <summary>
-/// The party finder (docs/design/party-finder.md, PF-01): the listings of parties that look for people for a target, the asks to join them, the
+/// The party finder (docs/design/social/party-finder.md, PF-01): the listings of parties that look for people for a target, the asks to join them, the
 /// limits and the ends. Core, not a feature: one instance, on the tick only, no <c>await</c>, no I/O. Everything it needs of a player and of the
 /// world comes through <see cref="FinderHost"/>, and its time from the <see cref="TimeProvider"/>. Listings live in memory: a restart ends them.
 /// There is no packet yet: the answers are <see cref="FinderResult"/>s.

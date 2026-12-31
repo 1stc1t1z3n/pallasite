@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The build refuses a wait on a task in the projects the tick runs (docs/plan/ADR-012-no-blocking-waits.md): puts blocking-waits.cs in
+# The build refuses a wait on a task in the projects the tick runs (docs/decisions/ADR-012-no-blocking-waits.md): puts blocking-waits.cs in
 # each of them and looks at which lines break the build. Needs a build before it. Run it anywhere: .github/scripts/check-blocking-waits.sh
 set -euo pipefail
 cd "$(dirname "$0")/../../src"

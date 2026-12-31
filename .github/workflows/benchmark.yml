@@ -1,6 +1,6 @@
 name: Benchmark
 
-# By hand, for a branch or a pull request of this repository: docs/docs/Guides/benchmarks.md
+# By hand, for a branch or a pull request of this repository: docs/guide/guides/benchmarks.md
 # It runs the code of a branch, so it never gets a secret, a token that writes, a cache or another trigger
 on:
   workflow_dispatch:

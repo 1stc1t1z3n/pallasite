@@ -5,7 +5,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The Fugitive's Cape at a kill (docs/design/special-slots.md)</summary>
+/// <summary>The Fugitive's Cape at a kill (docs/design/items/special-slots.md)</summary>
 public class FugitiveCapeTests
 {
     [Theory]

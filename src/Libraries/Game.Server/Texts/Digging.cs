@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>Mining (docs/design/mining.md)</summary>
+    /// <summary>Mining (docs/design/items/mining.md)</summary>
     public static class Digging
     {
         public static readonly Text Disabled = new("mining.disabled",

@@ -3,7 +3,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// Gates (docs/design/catacomb-pieces.md, M2): while the monster of a line with <c>closes</c> lives, no step of a player crosses that line. The
+/// Gates (docs/design/dungeons/catacomb-pieces.md, M2): while the monster of a line with <c>closes</c> lives, no step of a player crosses that line. The
 /// ground of the map is open there, so the server holds the gate itself: every way a player is moved asks <see cref="Closed"/>
 /// </summary>
 internal sealed partial class DungeonRun

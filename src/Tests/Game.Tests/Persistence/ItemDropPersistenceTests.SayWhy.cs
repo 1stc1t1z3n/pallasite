@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>An action that does nothing says why, once a second at most (docs/design/why-not-now.md, "What is said")</summary>
+/// <summary>An action that does nothing says why, once a second at most (docs/design/client/why-not-now.md, "What is said")</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint PIECE = 19_700; // what a case wants to wear

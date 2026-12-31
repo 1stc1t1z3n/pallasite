@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Pallasite.Game.Persistence.Entities.Guilds;
 
-/// <summary>A building on a plot (docs/design/guild-land.md). It goes with the plot's row (cascade)</summary>
+/// <summary>A building on a plot (docs/design/guilds/guild-land.md). It goes with the plot's row (cascade)</summary>
 public class GuildBuilding
 {
     public uint Id { get; set; }

@@ -18,7 +18,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Brewing;
 
 /// <summary>
-/// Herbs into drinks (docs/design/potion-brewing.md): the file, the checks and the write. The talk is in <see cref="Quest.BrewingQuest"/>. All on
+/// Herbs into drinks (docs/design/items/potion-brewing.md): the file, the checks and the write. The talk is in <see cref="Quest.BrewingQuest"/>. All on
 /// the tick; the client only names a choice of a menu.
 /// </summary>
 public sealed class BrewingService(ILogger<BrewingService> logger, IFileProvider files, IItemManager items) : ILoadable

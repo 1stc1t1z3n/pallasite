@@ -7,7 +7,7 @@ using Pallasite.API.Packets;
 namespace Pallasite.Game.World.Entities;
 
 /// <summary>
-/// A player others cannot see for some seconds (docs/design/visibility.md). Whoever may not see him gets no packet with his place,
+/// A player others cannot see for some seconds (docs/design/world/visibility.md). Whoever may not see him gets no packet with his place,
 /// his target or his name: <see cref="IsSeenBy"/> is the one question, asked where something about him is sent and where somebody
 /// acts on him by a vid. A player who is not hidden costs one read of a flag.
 /// </summary>

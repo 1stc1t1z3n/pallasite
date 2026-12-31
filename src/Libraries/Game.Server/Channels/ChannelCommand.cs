@@ -5,7 +5,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Channels;
 
-/// <summary>The channels of the realm and how full they are, or, with a number, the change to that one (docs/design/channels.md).
+/// <summary>The channels of the realm and how full they are, or, with a number, the change to that one (docs/design/world/channels.md).
 /// Registered only with <c>Game:ChangeChannelInGame</c> and more than one channel: else there is no such command</summary>
 [Command("channel", "Shows the channels of the realm, or changes to one: /channel 2")]
 [CommandNoPermission]

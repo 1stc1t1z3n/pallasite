@@ -22,7 +22,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The experience a death by a monster takes (docs/design/game-loop-and-balance.md, 2.5): the rule, what is spared, and what he is told</summary>
+/// <summary>The experience a death by a monster takes (docs/design/characters/game-loop-and-balance.md, 2.5): the rule, what is spared, and what he is told</summary>
 public sealed class DeathLossTests
 {
     [Theory]

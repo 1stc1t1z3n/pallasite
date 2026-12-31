@@ -13,7 +13,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The form of a polymorph ball: what comes from the monster, what stays his own, and what ends it (docs/design/polymorph.md)</summary>
+/// <summary>The form of a polymorph ball: what comes from the monster, what stays his own, and what ends it (docs/design/characters/polymorph.md)</summary>
 public class PolymorphFormTests
 {
     [Theory]

@@ -52,7 +52,7 @@ A new piece of equipment with bonuses of the already supported types works witho
 | Item with its own use | One branch per type in the handler | `PacketHandlers/Game/ItemUseHandler.cs` |
 | Different AI | `SimpleBehaviour` and `StoneBehaviour` are chosen in the constructor by type | `World/Entities/MonsterEntity.cs`. The `Behaviour` can already be swapped |
 | Boss with phases or special attacks | There is no piece for this. The closest is the metin's health count | `World/AI/StoneBehaviour.cs`, `TookDamage` |
-| Timed event | It is a feature (ADR-008). The daily event (more drops, by hour and by map) is all configuration; another effect is code | `src/Features/DailyEvent`; `docs/docs/Guides/features.md` |
+| Timed event | It is a feature (ADR-008). The daily event (more drops, by hour and by map) is all configuration; another effect is code | `src/Features/DailyEvent`; `docs/guide/guides/features.md` |
 
 ### 1.3 Missing, or wrong, and gets in the way of new content
 
@@ -256,7 +256,7 @@ on startup and before publishing. The pipeline only runs with changes in `src/**
 - gain per hour above the band's ceiling;
 - level above 99;
 - item that nobody gives, monster that does not spawn, text that nobody uses;
-- **after adding item data, stones or skills, check the highest sum of block, dodge and the resistances** (`docs/design/item-bonuses.md`,
+- **after adding item data, stones or skills, check the highest sum of block, dodge and the resistances** (`docs/design/items/item-bonuses.md`,
   "Highest sums with no caps"): there is no cap; at 100 of block or dodge nothing hits, but at 100 of a resistance the hit is only cut to the scratch of 1 to 5 (the rule for any hit under 3), never to 0 and never to a heal;
 - bonuses above the ceilings: element 20 (`Game:Battle:ElementApplyCap`), sash 20 % (there is no ceiling on the bonuses against class and human, or on block and dodge: owner's decision).
 
@@ -307,7 +307,7 @@ States: `reserved → open → phase 1..n → completed → closing → closed`.
 | Leaving the group | Leaves the dungeon |
 | Time out | Everyone leaves, with no reward. What had already dropped on the ground went to whoever picked it up |
 | End | Individual reward in the chest, 60 s to leave, then the server removes everyone |
-| Server crash | The instance is lost. The player wakes up at the exit; what the entry took is not given back ([instances.md](instances.md)) |
+| Server crash | The instance is lost. The player wakes up at the exit; what the entry took is not given back ([instances.md](dungeons/instances.md)) |
 
 ### 4.3 How it fits into the server
 
@@ -341,7 +341,7 @@ but the server rules. **To confirm: how the client handles doors.**
 with the quest state (QM-03): an internal `dungeon` quest with flags per dungeon. It avoids a new table.
 The reward is **one write unit per player**. One unit for the whole group would lose everyone's reward if the database refused one player's.
 Nothing marks an entry in progress: the saved position is already the exit, and what the entry took is not given back
-([instances.md](instances.md)).
+([instances.md](dungeons/instances.md)).
 
 **Full bag.** The reward stays marked as to be collected and is collected from the NPC. It is never lost nor given twice.
 
@@ -403,7 +403,7 @@ took part, with an individual draw.
 ### 5.1 Balance budget
 
 **Proposed** numbers, for the `balance-designer` to validate with a simulation and the owner to approve. They start from the study in
-`docs/design/game-loop-and-balance.md`.
+`docs/design/characters/game-loop-and-balance.md`.
 
 | Measure | Target |
 |---|---|

@@ -79,7 +79,7 @@ public static class PacketDocsGenerator
                                """);
                 if (packetInfo.SubHeader is not null && packetInfo.SubHeaderPosition is not null)
                 {
-                    fields.Insert(packetInfo.SubHeaderPosition!.Value,
+                    fields.Insert(Math.Min(packetInfo.SubHeaderPosition!.Value, fields.Count), // a list has no fixed fields
                         ($"0x{packetInfo.SubHeader:X2}", typeof(byte),
                             new FieldAttribute(packetInfo.SubHeaderPosition!.Value)));
                 }
@@ -222,7 +222,7 @@ public static class PacketDocsGenerator
 
     private static async Task WriteFileAsync(string baseDir, string directory, string name, string content)
     {
-        var packetsDir = Path.Combine(baseDir, "Packets");
+        var packetsDir = Path.Combine(baseDir, "packets");
         var relativeDir = Path.Combine(packetsDir, directory);
         if (!Directory.Exists(relativeDir))
         {

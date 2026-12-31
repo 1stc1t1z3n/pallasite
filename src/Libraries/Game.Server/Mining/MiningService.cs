@@ -22,7 +22,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Mining;
 
 /// <summary>
-/// Mining (docs/design/mining.md): the veins and their clocks, the dig, the pickaxe and its upgrade, and the smelting. It lives on the tick: the server alone decides
+/// Mining (docs/design/items/mining.md): the veins and their clocks, the dig, the pickaxe and its upgrade, and the smelting. It lives on the tick: the server alone decides
 /// how long a dig takes and what comes out of it, from its own clock and one draw made when the dig starts; the client only shows.
 /// </summary>
 public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOptions> gameOptions, IFileProvider files, IItemManager items, EventSystem events) : ILoadable
@@ -406,7 +406,7 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
     /// leave in one write and the refined ore comes with 60 % at the smelter of that ore (30 % at another); a failure loses the three.
     /// </summary>
     /// <param name="terms">what a guild's alchemist takes: his fee instead of the price, the guild's part of it, and the spirit stone the
-    /// player chose (null when the ore needs none) (docs/design/guild-land.md)</param>
+    /// player chose (null when the ore needs none) (docs/design/guilds/guild-land.md)</param>
     /// <returns>null when nothing was taken (and the player told why), else whether the smelting succeeded</returns>
     internal async Task<bool?> SmeltAsync(PlayerEntity p, uint npc, ItemInstance ore, (uint Fee, GuildMoney? Share, ItemInstance? Stone)? terms = null)
     {

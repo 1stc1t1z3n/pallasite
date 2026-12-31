@@ -12,7 +12,7 @@ using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.World.Entities;
 
-// The write unit of a pair (docs/design/marriage.md): what two characters pay and get, and the row of the pair, all or nothing. It is the grant of
+// The write unit of a pair (docs/design/social/marriage.md): what two characters pay and get, and the row of the pair, all or nothing. It is the grant of
 // PlayerEntity.Reward for two players: the decision and the change of memory are one step with no await, the unit is queued once, and a refusal puts
 // both characters back as they were.
 public partial class PlayerEntity

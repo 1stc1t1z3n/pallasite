@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>S2-114: how long the body of a monster stays on the map (docs/qa/classic-parity.md: 5 s, our choice)</summary>
+/// <summary>S2-114: how long the body of a monster stays on the map (docs/project/classic-parity.md: 5 s, our choice)</summary>
 public sealed class BodyStaysTests
 {
     [Fact]

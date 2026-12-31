@@ -3,7 +3,7 @@ using Pallasite.Game.Matches;
 
 namespace Game.Tests;
 
-/// <summary>AR-03, the part that needs no copy: the states, the clock, the rounds, the ways out and the one end (docs/design/arenas.md, section 2)</summary>
+/// <summary>AR-03, the part that needs no copy: the states, the clock, the rounds, the ways out and the one end (docs/design/combat/arenas.md, section 2)</summary>
 public class MatchManagerTests
 {
     private sealed class FakeHost : IMatchHost

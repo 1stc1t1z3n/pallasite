@@ -32,7 +32,7 @@ internal interface IOnlyCopied
 }
 
 /// <summary>
-/// Where a portal (CT-09, docs/design/portals.md) takes who steps on it. A <c>WARP</c> goes to a point of the world, with the
+/// Where a portal (CT-09, docs/design/world/portals.md) takes who steps on it. A <c>WARP</c> goes to a point of the world, with the
 /// reconnection of every warp; a <c>GOTO</c> to a point of its own map, as a move. Read once, when the portal comes on its map; one whose
 /// destination is no good has none and does nothing
 /// </summary>

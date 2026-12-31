@@ -15,7 +15,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Marriages;
 
 /// <summary>
-/// The pairs of the characters in the game (docs/design/marriage.md, part M2). A player who enters gets his <see cref="MarriageView"/> (read off the tick,
+/// The pairs of the characters in the game (docs/design/social/marriage.md, part M2). A player who enters gets his <see cref="MarriageView"/> (read off the tick,
 /// set on it); one who leaves loses it. The partner is found by character id in the world of this process, never by a stored player object.
 /// </summary>
 internal sealed partial class MarriageService(ILogger<MarriageService> logger, IServiceScopeFactory scopes, IWorld world, TimeProvider time,

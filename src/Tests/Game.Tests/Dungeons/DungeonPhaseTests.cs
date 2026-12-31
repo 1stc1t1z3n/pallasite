@@ -1373,7 +1373,7 @@ public sealed partial class DungeonPhaseTests : IDisposable
         run.Copy.Entities.OfType<MonsterEntity>().Should().HaveCount(58, "none is on the ground either");
     }
 
-    // S2-112 case 9 and the limit of 60 (docs/design/instances.md): a step asks for its groups one by one, and each one is asked of the copy
+    // S2-112 case 9 and the limit of 60 (docs/design/dungeons/instances.md): a step asks for its groups one by one, and each one is asked of the copy
     [Fact]
     public void AStepThatAsksForTwoGroups_WithRoomForOne_BringsOne_AndALaterStepCallsAgainWhenThereIsRoom()
     {

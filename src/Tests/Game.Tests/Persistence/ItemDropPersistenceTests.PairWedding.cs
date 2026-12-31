@@ -18,7 +18,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>CG-10 (M8): what a wedding that did not happen owes, and that each thing owed is paid once (docs/design/marriage.md)</summary>
+/// <summary>CG-10 (M8): what a wedding that did not happen owes, and that each thing owed is paid once (docs/design/social/marriage.md)</summary>
 public partial class ItemDropPersistenceTests
 {
     private MarriageService Marriages(params PlayerEntity[] online) => Marriages(new GameOptions { Marriage = Open }, true, online);

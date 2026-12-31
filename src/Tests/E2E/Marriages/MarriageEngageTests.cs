@@ -18,7 +18,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>CG-10, part M3: the Old Lady engages two characters, with bots (docs/design/marriage.md)</summary>
+/// <summary>CG-10, part M3: the Old Lady engages two characters, with bots (docs/design/social/marriage.md)</summary>
 public sealed class MarriageEngageTests
 {
     private const uint OldLady = 101, Ring = TestServer.StrengthFood, Wedding = TestServer.UselessItem;

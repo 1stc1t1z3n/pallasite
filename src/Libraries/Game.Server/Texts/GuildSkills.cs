@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>Guild skills, points and spirit (docs/design/guilds.md). Only refusals and the cast are said: the guild window shows the rest</summary>
+    /// <summary>Guild skills, points and spirit (docs/design/guilds/guilds.md). Only refusals and the cast are said: the guild window shows the rest</summary>
     public static class GuildSkill
     {
         public static readonly Text NotLeader = new("guild-skill.not-leader",

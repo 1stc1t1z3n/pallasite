@@ -17,7 +17,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.LoadTest;
 
-// The measurement of the kingdom war (docs/design/kingdom-war.md, KW-8): `war` on the command line. The server child is
+// The measurement of the kingdom war (docs/design/combat/kingdom-war.md, KW-8): `war` on the command line. The server child is
 // the one of Serve.cs with the war's maps; the steps of the war are run on its tick, the bots follow them
 
 /// <summary>The server side: its two maps, its file and settings, and the steps asked for on stdin</summary>

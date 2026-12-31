@@ -246,7 +246,7 @@ internal static class DamageSplit
         Experience(monsterExperience, part, rewarded, isTop: false);
 
     /// <summary>
-    /// The classic rule (docs/design/damage-split.md): the group with the most damage first takes a fifth of the experience, cut
+    /// The classic rule (docs/design/combat/damage-split.md): the group with the most damage first takes a fifth of the experience, cut
     /// down, and its share of the other four fifths like the rest. Alone, the 20 % and the 80 % are the whole.
     /// </summary>
     public static int Experience(int monsterExperience, long part, long rewarded, bool isTop)

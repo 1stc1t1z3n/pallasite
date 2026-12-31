@@ -11,7 +11,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A boss with moves (docs/design/dungeon-pieces.md, P17), on a made-up dungeon with made-up numbers</summary>
+/// <summary>A boss with moves (docs/design/dungeons/dungeon-pieces.md, P17), on a made-up dungeon with made-up numbers</summary>
 public sealed class DungeonBossMovesTests
 {
     private const uint Boss = 21_101, Stone = 21_103, Other = 21_104;

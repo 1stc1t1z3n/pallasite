@@ -8,7 +8,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Lands;
 
 /// <summary>
-/// A guild's smith as one customer meets him (docs/design/guild-land.md): the town's refine with ten points more of chance, at 90 % of the fee for
+/// A guild's smith as one customer meets him (docs/design/guilds/guild-land.md): the town's refine with ten points more of chance, at 90 % of the fee for
 /// a member, 100 % for a stranger of the map's kingdom and 300 % for one of another; a stranger's fee gives the guild a tenth
 /// </summary>
 internal sealed class GuildSmith(PlayerEntity customer, IEntity npc, string kind, uint guild, Func<bool> stands, bool abroad, uint most, DateTime now)

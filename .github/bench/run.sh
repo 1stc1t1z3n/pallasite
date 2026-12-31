@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compares two commits: builds both in Release and measures them in turns (docs/docs/Guides/benchmarks.md).
+# Compares two commits: builds both in Release and measures them in turns (docs/guide/guides/benchmarks.md).
 #   TARGET   a branch, or the number of a pull request (on your machine, any commit)
 #   BASE     a branch or a commit; empty: where TARGET left main. The same as TARGET: what it costs, compared with nothing
 #   CASES    parts of the names of the cases, with a space between them

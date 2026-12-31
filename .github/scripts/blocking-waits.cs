@@ -1,5 +1,5 @@
 // Never part of a build of ours: check-blocking-waits.sh puts it in each project of the tick and builds that project.
-// The build has to refuse the lines marked REFUSED, and no other (docs/plan/ADR-012-no-blocking-waits.md).
+// The build has to refuse the lines marked REFUSED, and no other (docs/decisions/ADR-012-no-blocking-waits.md).
 namespace Pallasite;
 
 internal static class BlockingWaits

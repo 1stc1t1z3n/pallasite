@@ -3,7 +3,7 @@ using Pallasite.Networking;
 namespace Pallasite.API.Packets;
 
 /// <summary>
-/// Whether a character walks or runs, told to the player and to those around him (docs/design/running-stamina.md).
+/// Whether a character walks or runs, told to the player and to those around him (docs/design/characters/running-stamina.md).
 /// The original's <c>TPacketGCWalkMode</c> (header 111 = 0x6F, 6 bytes: byte header, uint32 vid, byte mode; no padding)
 /// </summary>
 [Packet(0x6F, EDirection.OUTGOING)]

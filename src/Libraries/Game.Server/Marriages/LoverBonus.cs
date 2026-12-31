@@ -1,6 +1,6 @@
 ﻿namespace Pallasite.Game.Marriages;
 
-/// <summary>What the lovers' items give one player now (docs/design/marriage.md): all of it only against monsters</summary>
+/// <summary>What the lovers' items give one player now (docs/design/social/marriage.md): all of it only against monsters</summary>
 /// <param name="Pierce">Points of chance of a piercing hit</param>
 /// <param name="Critical">Points of chance of a critical hit</param>
 /// <param name="Experience">Percent more experience from kills</param>

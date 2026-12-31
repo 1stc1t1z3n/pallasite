@@ -13,7 +13,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
-// The items lost at death with a negative rank (CG-04, docs/design/pvp-modes.md): the draw, the write and then the ground
+// The items lost at death with a negative rank (CG-04, docs/design/combat/pvp-modes.md): the draw, the write and then the ground
 public partial class PlayerEntity
 {
     /// <summary>How far from the place of the death an item may lie, in each direction</summary>

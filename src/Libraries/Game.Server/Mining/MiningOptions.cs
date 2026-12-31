@@ -1,7 +1,7 @@
 namespace Pallasite.Game.Mining;
 
 /// <summary>
-/// Mining (docs/design/mining.md): <c>Game:Mining</c>. The pickaxes, the NPCs, the ores and the veins are in the operator's file <c>mining.json</c>;
+/// Mining (docs/design/items/mining.md): <c>Game:Mining</c>. The pickaxes, the NPCs, the ores and the veins are in the operator's file <c>mining.json</c>;
 /// with no file there is nothing to dig
 /// </summary>
 public class MiningOptions

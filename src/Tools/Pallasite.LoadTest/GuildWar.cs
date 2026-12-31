@@ -20,7 +20,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.LoadTest;
 
-// The measurement of the guild war on a map of its own (docs/design/guild-war-maps.md, WM-8): `guildwar` on the command line. The bots of the
+// The measurement of the guild war on a map of its own (docs/design/guilds/guild-war-maps.md, WM-8): `guildwar` on the command line. The bots of the
 // fighters and their fight are the ones of War.cs; the watchers come in through the Battle Bailiff, as a client does
 
 /// <summary>Where things are, in the units of the arena map from its origin</summary>

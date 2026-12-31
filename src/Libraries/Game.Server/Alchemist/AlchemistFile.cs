@@ -58,7 +58,7 @@ internal sealed class CrystalFile
     }
 }
 
-/// <summary><c>alchemist.json</c> of the data folder (docs/design/alchemist.md). Read once at the start and checked there: a mistake stops the start with its reason</summary>
+/// <summary><c>alchemist.json</c> of the data folder (docs/design/items/alchemist.md). Read once at the start and checked there: a mistake stops the start with its reason</summary>
 internal sealed class AlchemistFile
 {
     /// <summary>The persons who take old pieces</summary>

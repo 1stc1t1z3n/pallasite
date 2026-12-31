@@ -17,7 +17,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// The Biologist (docs/design/biologist.md): the whole script of its guide (docs/docs/Guides/biologist.md) with short numbers, a fixed clock and a fixed roll. One piece at
+/// The Biologist (docs/design/quests/biologist.md): the whole script of its guide (docs/guide/guides/biologist.md) with short numbers, a fixed clock and a fixed roll. One piece at
 /// a time, the wait on the server's clock, the stone, the box and the lasting bonus, in the quest's state alone; and every state that was saved before it was a script
 /// </summary>
 public sealed class BiologistTests
@@ -35,7 +35,7 @@ public sealed class BiologistTests
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
-        var script = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "docs", "Guides", "biologist.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
+        var script = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "guide", "guides", "biologist.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
         foreach (var (from, to) in ((string, string)[])[("sample_30 = 30001", $"sample_30 = {TestServer.BioPiece1}"), ("soul_30 = 30002", $"soul_30 = {TestServer.BioStone1}"), ("box_30 = 30003", $"box_30 = {TestServer.BioBox1}"),
             ("sample_40 = 30011", $"sample_40 = {TestServer.BioPiece2}"), ("soul_40 = 30012", $"soul_40 = {TestServer.BioStone2}"), ("elixir = 50910", $"elixir = {TestServer.BioElixir}"),
             ("dog = 101", $"dog = {TestServer.WildDog}"), ("wolf = 102", $"wolf = {TestServer.WildDog}"), ("hand 3 sample_30", "hand 2 sample_30"), ("hand 5 sample_40", "hand 1 sample_40"), (" 5% ", " 100% "), (" 1% ", " 100% "),

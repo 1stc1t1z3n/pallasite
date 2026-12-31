@@ -11,7 +11,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Quest;
 
 /// <summary>
-/// The Old Lady (<see cref="MarriageOptions.OldLadyNpcs"/>) and the village guardian (<see cref="MarriageOptions.GuardianNpcs"/>): she engages two characters (docs/design/marriage.md, part M3). The conditions are read three
+/// The Old Lady (<see cref="MarriageOptions.OldLadyNpcs"/>) and the village guardian (<see cref="MarriageOptions.GuardianNpcs"/>): she engages two characters (docs/design/social/marriage.md, part M3). The conditions are read three
 /// times: at the first look (so nobody is asked for nothing), at the partner's answer, and in the unit itself, which only runs if the second look
 /// found everything as it must be and has no await between the look and the change. The guardian ends a pair, together or alone (part M4), and takes a leftover
 /// Wedding Ring

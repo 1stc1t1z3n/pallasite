@@ -7,7 +7,7 @@ using Pallasite.Game.World.AI;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The Bravery Cape and its kin (docs/design/bravery-cape.md)</summary>
+/// <summary>The Bravery Cape and its kin (docs/design/items/bravery-cape.md)</summary>
 public partial class PlayerEntity
 {
     private const int CapeReach = 5000; // 50 m

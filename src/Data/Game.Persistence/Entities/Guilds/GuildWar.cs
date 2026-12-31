@@ -25,7 +25,7 @@ public enum GuildWarStatus : byte
     Dropped = 4
 }
 
-/// <summary>A war between two guilds (docs/design/guild-wars.md). The lower guild id is always <see cref="GuildAId"/></summary>
+/// <summary>A war between two guilds (docs/design/guilds/guild-wars.md). The lower guild id is always <see cref="GuildAId"/></summary>
 public class GuildWar
 {
     public uint Id { get; set; }

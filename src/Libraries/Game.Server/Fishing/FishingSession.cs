@@ -4,7 +4,7 @@ using Pallasite.API.Core.Models;
 namespace Pallasite.Game.Fishing;
 
 /// <summary>
-/// Everything one cast decides, drawn once when the line goes out from one seed, so a cast is exactly reproducible from it (docs/design/fishing.md, section 4):
+/// Everything one cast decides, drawn once when the line goes out from one seed, so a cast is exactly reproducible from it (docs/design/items/fishing.md, section 4):
 /// the time to the bite, the shift of the best moment, which fish (or nothing), the two rolls, the training roll and the seed of the length.
 /// </summary>
 internal readonly record struct CastDraw(TimeSpan BiteAfter, int Shift, int FishRoll, int TimeRoll, int StrengthRoll, int TrainRoll, int LengthSeed)

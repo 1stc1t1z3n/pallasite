@@ -13,7 +13,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The prize of the quiz and its normal end (docs/design/quiz-event.md, section 1)</summary>
+/// <summary>The prize of the quiz and its normal end (docs/design/events/quiz-event.md, section 1)</summary>
 public partial class QuizTests
 {
     private static Task<int> SwordsAsync(TestServer server, string name) => ReadAsync(server, () =>

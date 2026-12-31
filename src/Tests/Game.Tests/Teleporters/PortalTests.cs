@@ -22,7 +22,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>CT-09: what a portal reads, when it takes a player and when it does not (docs/design/portals.md)</summary>
+/// <summary>CT-09: what a portal reads, when it takes a player and when it does not (docs/design/world/portals.md)</summary>
 public sealed class PortalTests : IDisposable
 {
     private const int X = 50_000, Y = 50_000; // where the portal stands

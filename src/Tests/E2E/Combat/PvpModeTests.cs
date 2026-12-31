@@ -9,7 +9,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The PvP modes with three bots of one kingdom on a map of their kingdom (docs/design/pvp-modes.md)</summary>
+/// <summary>The PvP modes with three bots of one kingdom on a map of their kingdom (docs/design/combat/pvp-modes.md)</summary>
 public sealed class PvpModeTests
 {
     private static async Task<TestServer> StartAsync(Action<Pallasite.Game.Extensions.PvpOptions>? more = null)

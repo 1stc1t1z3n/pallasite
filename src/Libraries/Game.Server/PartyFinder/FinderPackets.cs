@@ -3,7 +3,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PartyFinding;
 
-/// <summary>What the finder knows, as the packets of PF-02 (docs/design/party-finder.md, section 6). Nothing here is sent to a connection that never sent one</summary>
+/// <summary>What the finder knows, as the packets of PF-02 (docs/design/social/party-finder.md, section 6). Nothing here is sent to a connection that never sent one</summary>
 internal static class FinderPackets
 {
     /// <summary>Sends to a connection that sent a packet of the finder, and to no other</summary>

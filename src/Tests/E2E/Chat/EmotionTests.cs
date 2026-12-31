@@ -18,7 +18,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Emotions: the ones around see them; the ones for two need the other near, free and willing (docs/design/emotions.md)</summary>
+/// <summary>Emotions: the ones around see them; the ones for two need the other near, free and willing (docs/design/social/emotions.md)</summary>
 public sealed class EmotionTests(TestServer server) : IClassFixture<TestServer>
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

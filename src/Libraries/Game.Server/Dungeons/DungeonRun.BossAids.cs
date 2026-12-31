@@ -5,7 +5,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// The boss that stones and eggs hold up (docs/design/dungeon-pieces.md, P15). Nothing is counted and kept: each blow walks the monsters that are
+/// The boss that stones and eggs hold up (docs/design/dungeons/dungeon-pieces.md, P15). Nothing is counted and kept: each blow walks the monsters that are
 /// in the copy now, so one that is removed, comes back or stands up again cannot leave a number wrong. The walk allocates nothing (the enumerator of
 /// a set is a struct, and the lists of the file are walked by index)
 /// </summary>

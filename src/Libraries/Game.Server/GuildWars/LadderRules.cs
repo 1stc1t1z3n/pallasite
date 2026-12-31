@@ -1,6 +1,6 @@
 namespace Pallasite.Game.GuildWars;
 
-/// <summary>The numbers of a guild war that are plain arithmetic (docs/design/guild-wars.md); no state, so a case table tests them</summary>
+/// <summary>The numbers of a guild war that are plain arithmetic (docs/design/guilds/guild-wars.md); no state, so a case table tests them</summary>
 public static class LadderRules
 {
     /// <summary>1 when the first side wins, -1 when the second wins, 0 for a draw</summary>

@@ -15,7 +15,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The helpers called by the summon number (docs/design/monster-helpers.md)</summary>
+/// <summary>The helpers called by the summon number (docs/design/monsters/monster-helpers.md)</summary>
 public class MonsterHelperTests
 {
     private const uint Kind = 43;

@@ -27,7 +27,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// The pieces two short group bosses need (docs/design/dungeon-pieces.md, P13 to P15), on a made-up dungeon: the guard is the Wild Dog of the seed
+/// The pieces two short group bosses need (docs/design/dungeons/dungeon-pieces.md, P13 to P15), on a made-up dungeon: the guard is the Wild Dog of the seed
 /// </summary>
 public sealed class DungeonBossTests
 {

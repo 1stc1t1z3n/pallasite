@@ -2,7 +2,7 @@
 namespace Pallasite.Game.Fishing;
 
 /// <summary>
-/// The numbers of fishing that are the same on every server (docs/design/fishing.md): the chance of a pull by its moment, the chance by the strength,
+/// The numbers of fishing that are the same on every server (docs/design/items/fishing.md): the chance of a pull by its moment, the chance by the strength,
 /// and the rods. Pure: every draw comes in as a number, so a test with a fixed clock and fixed draws is exact.
 /// </summary>
 internal static class FishingRules

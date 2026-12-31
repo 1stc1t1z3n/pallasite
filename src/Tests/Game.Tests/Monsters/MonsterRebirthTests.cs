@@ -18,7 +18,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>The resurrection number and the reviver companion (docs/design/monster-rebirth.md)</summary>
+/// <summary>The resurrection number and the reviver companion (docs/design/monsters/monster-rebirth.md)</summary>
 public class MonsterRebirthTests
 {
     private const uint Group = 7, Other = 43;

@@ -6,7 +6,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.KingdomWar;
 
-// The winners' bonus (docs/design/kingdom-war.md): a flag of the server for each kingdom with the time it ends, so it is there after a restart
+// The winners' bonus (docs/design/combat/kingdom-war.md): a flag of the server for each kingdom with the time it ends, so it is there after a restart
 internal sealed partial class KingdomWarService
 {
     private ServerFlags? _flags;

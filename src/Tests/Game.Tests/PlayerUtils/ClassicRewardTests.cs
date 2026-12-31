@@ -18,7 +18,7 @@ namespace Game.Tests;
 
 /// <summary>
 /// Who gets what from a monster several players hurt, as the classic game: the experience (the one with the most damage, a
-/// party counting as one, takes a fifth first), the drops and the alignment (docs/design/damage-split.md). Every scenario has two
+/// party counting as one, takes a fifth first), the drops and the alignment (docs/design/combat/damage-split.md). Every scenario has two
 /// or more attackers; the monster is level 10 with 100 experience and the players are level 10 (the whole share).
 /// </summary>
 public class ClassicRewardTests

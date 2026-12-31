@@ -55,7 +55,7 @@ internal sealed class Brewer
     public List<string> Recipes { get; init; } = [];
 }
 
-/// <summary><c>brewing.json</c> of the data folder (docs/design/potion-brewing.md). Read once at the start and checked there: a mistake stops the start with its reason</summary>
+/// <summary><c>brewing.json</c> of the data folder (docs/design/items/potion-brewing.md). Read once at the start and checked there: a mistake stops the start with its reason</summary>
 internal sealed class BrewingFile
 {
     /// <summary>The most brews of one go</summary>

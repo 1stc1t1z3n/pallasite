@@ -40,7 +40,7 @@ metin2_map_c1	921600	204800	4	5
 ```
 
 The other files are optional and add monsters on the maps, shops, experience and so on. `data\README.txt` lists them;
-they are described in <https://github.com/1stc1t1z3n/pallasite/tree/main/docs/docs/Configuration>.
+they are described in <https://github.com/1stc1t1z3n/pallasite/tree/main/docs/guide/configuration>.
 
 ## 3. Make the first account
 
@@ -52,7 +52,7 @@ In the same folder, double-click `create-account.cmd` (Linux: `./create-account.
 The account `admin` / `admin` does not work here: its password is public, so the server disables it.
 
 The new account is a normal player. To make a character a game master, see
-<https://github.com/1stc1t1z3n/pallasite/blob/main/docs/docs/Getting%20Started/user.md>.
+<https://github.com/1stc1t1z3n/pallasite/blob/main/docs/guide/getting-started/user.md>.
 
 ## 4. Start
 
@@ -75,7 +75,7 @@ means that **only this computer can connect**.
 
 In your client, `serverinfo.py` must point to IP `127.0.0.1`, auth port `11002` and channel port `13001`. The whole
 file and how to pack it again:
-<https://github.com/1stc1t1z3n/pallasite/blob/main/docs/docs/Getting%20Started/client.md>.
+<https://github.com/1stc1t1z3n/pallasite/blob/main/docs/guide/getting-started/client.md>.
 
 ## Stopping
 

@@ -30,7 +30,7 @@ internal readonly record struct BoxEntry(BoxKind Kind, uint Vnum, uint Count, lo
 /// <summary>How a box chooses: <c>special</c> gives exactly one line (the chances are weights); <c>pct</c> rolls every line on its own, the chance being a percent</summary>
 internal enum BoxRule { Special, Pct }
 
-/// <summary>The prizes of one box item (docs/design/item-boxes.md)</summary>
+/// <summary>The prizes of one box item (docs/design/items/item-boxes.md)</summary>
 internal sealed class BoxGroup(uint boxVnum, BoxRule rule, ImmutableArray<BoxEntry> entries)
 {
     public uint BoxVnum { get; } = boxVnum;

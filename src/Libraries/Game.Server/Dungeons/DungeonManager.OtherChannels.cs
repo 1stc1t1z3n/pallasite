@@ -33,7 +33,7 @@ internal sealed class DungeonLimitsMessage
 }
 
 /// <summary>
-/// The limits of an account count over all the channels (docs/design/channels.md): each process tells the others the whole of what it counts, at once
+/// The limits of an account count over all the channels (docs/design/world/channels.md): each process tells the others the whole of what it counts, at once
 /// after an entry and every two seconds while there is something to count, so a lost message is mended by the next. What was said is
 /// forgotten after <see cref="SaidLives"/>: a channel that stopped holds nobody back, as a restart does. With one channel nothing is sent.
 /// </summary>

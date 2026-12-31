@@ -1,6 +1,6 @@
 namespace Pallasite.Game.Marriages;
 
-/// <summary>Marriage (docs/design/marriage.md): <c>Game:Marriage</c>. The numbers are the public pages' unless the design page says "our choice"</summary>
+/// <summary>Marriage (docs/design/social/marriage.md): <c>Game:Marriage</c>. The numbers are the public pages' unless the design page says "our choice"</summary>
 public class MarriageOptions
 {
     /// <summary>The map of the wedding; each ceremony has its own copy of it. Empty: weddings are closed (engaging still works)</summary>

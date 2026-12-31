@@ -19,7 +19,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Whispers between two channels of one realm, two servers on one shared cache (docs/design/whispers.md)</summary>
+/// <summary>Whispers between two channels of one realm, two servers on one shared cache (docs/design/social/whispers.md)</summary>
 public sealed class WhisperChannelsTests : IAsyncLifetime
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
@@ -206,7 +206,7 @@ public sealed class WhisperChannelsTests : IAsyncLifetime
         All(hidden).Should().HaveCount(4);
     }
 
-    // docs/design/guild-war-maps.md section 6: only the people on the war's map are closed to him, and nobody there is on another process
+    // docs/design/guilds/guild-war-maps.md section 6: only the people on the war's map are closed to him, and nobody there is on another process
     [Fact]
     public async Task WhoWatchesAWar_IsWrittenToAndWritesAcrossChannelsAsync()
     {

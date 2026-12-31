@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The Alchemist and the energy crystal (docs/design/alchemist.md)</summary>
+    /// <summary>The Alchemist and the energy crystal (docs/design/items/alchemist.md)</summary>
     public static class Crystal
     {
         public static readonly Text Label = new("crystal.label", "Cristal de energia", "Energy crystal");

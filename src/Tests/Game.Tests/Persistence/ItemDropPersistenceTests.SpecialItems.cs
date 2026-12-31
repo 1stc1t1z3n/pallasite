@@ -28,7 +28,7 @@ using Pallasite.API.Packets;
 
 namespace Game.Tests;
 
-// The two special equipment places (docs/design/special-slots.md): where an item goes, what is refused, the bonuses, and the time
+// The two special equipment places (docs/design/items/special-slots.md): where an item goes, what is refused, the bonuses, and the time
 public partial class ItemDropPersistenceTests
 {
     private ItemInstance? Special(int place) => _player.Inventory.EquipmentWindow.GetItem(place == 1 ? EquipmentSlot.UNIQUE1 : EquipmentSlot.UNIQUE2);

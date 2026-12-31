@@ -118,7 +118,7 @@ public sealed class QuestFilesStartTests : IDisposable
 
         var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script));
 
-        const string how = "a quest in JSON is no longer read. Write it as a script (docs/docs/Guides/writing-quests.md, 'From a quest in JSON', says how, and players keep what they saved), then take this file away.";
+        const string how = "a quest in JSON is no longer read. Write it as a script (docs/guide/guides/writing-quests.md, 'From a quest in JSON', says how, and players keep what they saved), then take this file away.";
         stop.Message.Should().Contain($"quests/q_old.quest.json: old_quest_file: {how}").And.Contain($"quests/q_off.quest.json: old_quest_file: {how}")
             .And.Contain("quests/shipped/q_left.quest.json: old_quest_file: a quest in JSON is no longer read. The server ships none, so this file is left over from an older version: take it away.");
     }
@@ -128,8 +128,8 @@ public sealed class QuestFilesStartTests : IDisposable
     public void ThePageThatTheFaultNames_HasThatPart()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "docs", "Guides", "writing-quests.md"))) dir = dir.Parent;
-        File.ReadAllLines(Path.Combine(dir!.FullName, "docs", "docs", "Guides", "writing-quests.md")).Should().Contain("## From a quest in JSON");
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "guide", "guides", "writing-quests.md"))) dir = dir.Parent;
+        File.ReadAllLines(Path.Combine(dir!.FullName, "docs", "guide", "guides", "writing-quests.md")).Should().Contain("## From a quest in JSON");
     }
 
     [Fact]

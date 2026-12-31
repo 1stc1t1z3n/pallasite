@@ -14,7 +14,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>A boss with moves and bands (docs/design/dungeon-pieces.md, P17). The numbers are made up</summary>
+/// <summary>A boss with moves and bands (docs/design/dungeons/dungeon-pieces.md, P17). The numbers are made up</summary>
 public sealed partial class DungeonPhaseTests
 {
     private const string Blast = "\"id\": \"blast\", \"slot\": 2, \"pause\": [10, 10], \"reach\": 40, \"kind\": \"magic\", \"damage\": [100, 100], \"hitAfter\": 1, \"hold\": 2";

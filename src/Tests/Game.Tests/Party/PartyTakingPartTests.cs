@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>S2-68: who shares the experience of a party's kill: the ones that took part in the last minutes (docs/design/party-taking-part.md)</summary>
+/// <summary>S2-68: who shares the experience of a party's kill: the ones that took part in the last minutes (docs/design/social/party-taking-part.md)</summary>
 public class PartyTakingPartTests
 {
     internal static TickWorld Party(int members = 3)

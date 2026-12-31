@@ -1,7 +1,7 @@
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// What a won dungeon gives each character that took part (docs/design/instances.md section 4): the experience every time, and for the first
+/// What a won dungeon gives each character that took part (docs/design/dungeons/instances.md section 4): the experience every time, and for the first
 /// <see cref="PerDay"/> wins of the day also the items and the yang
 /// </summary>
 internal sealed record DungeonPrize(int PerDay, uint Experience = 0, IReadOnlyList<PrizeItem>? Items = null, uint Yang = 0, int ExperienceOverLimitPercent = DungeonPrize.DefaultOverLimitPercent, string? CountsAs = null)

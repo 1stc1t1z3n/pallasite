@@ -9,7 +9,7 @@ using Pallasite.Game.World.AI;
 namespace Pallasite.Game.World.Entities;
 
 /// <summary>
-/// The White Flag (docs/design/visibility.md): he is hidden for some seconds, as by the stealth skill, and the monsters that were after him
+/// The White Flag (docs/design/world/visibility.md): he is hidden for some seconds, as by the stealth skill, and the monsters that were after him
 /// forget him. What ends a stealth ends it too
 /// </summary>
 public partial class PlayerEntity

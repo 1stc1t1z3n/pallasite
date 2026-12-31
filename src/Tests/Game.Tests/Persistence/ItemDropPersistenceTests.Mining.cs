@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>Mining (docs/design/mining.md) with a real queue: a unit the database refuses puts back what the smelting and the dig took, once</summary>
+/// <summary>Mining (docs/design/items/mining.md) with a real queue: a unit the database refuses puts back what the smelting and the dig took, once</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint PICK_ITEM = 27501, ORE_ITEM = 27520, REFINED_ITEM = 27521, SPIRIT_ITEM = 27522, SMELTER_NPC = 27531;

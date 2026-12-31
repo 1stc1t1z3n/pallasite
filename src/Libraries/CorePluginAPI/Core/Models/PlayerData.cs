@@ -41,7 +41,7 @@ public sealed class PlayerData
     /// <summary>How many times <c>/stat-</c> can still take a point back (S2-06, a count the original keeps too)</summary>
     public uint StatResetCount { get; set; }
 
-    /// <summary>The horse (docs/design/horse.md): 0 for none, 1 to 30. The columns that follow are meaningless without one</summary>
+    /// <summary>The horse (docs/design/characters/horse.md): 0 for none, 1 to 30. The columns that follow are meaningless without one</summary>
     public byte HorseLevel { get; set; }
 
     /// <summary>The name given to the horse, and until when it keeps it (UTC)</summary>

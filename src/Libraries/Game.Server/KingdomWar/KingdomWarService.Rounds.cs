@@ -8,7 +8,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.KingdomWar;
 
-// The rounds on the Holy Land and their points (docs/design/kingdom-war.md). All on the tick
+// The rounds on the Holy Land and their points (docs/design/combat/kingdom-war.md). All on the tick
 internal sealed partial class KingdomWarService
 {
     /// <summary>The score of one kingdom in the round that runs</summary>

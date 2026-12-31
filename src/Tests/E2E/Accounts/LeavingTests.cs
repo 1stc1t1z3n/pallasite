@@ -11,7 +11,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Leaving is no way to heal: who loses the connection and comes back later has what he had (docs/design/logout-wait.md)</summary>
+/// <summary>Leaving is no way to heal: who loses the connection and comes back later has what he had (docs/design/world/logout-wait.md)</summary>
 public sealed class LeavingTests
 {
     private const uint Potion = 94; // a skill's affect stands for a potion's

@@ -4,7 +4,7 @@ using Pallasite.API.Game.Types.Items;
 
 namespace Pallasite.Game.World.Entities;
 
-// The effects of the guild's skills on this member (CG-12, docs/design/guilds.md): one timed affect for each skill (two for Acceleration), put on by the
+// The effects of the guild's skills on this member (CG-12, docs/design/guilds/guilds.md): one timed affect for each skill (two for Acceleration), put on by the
 // cast of a member with the right to, and taken off when the last war of the guild ends or the member is no longer in that guild
 public partial class PlayerEntity
 {

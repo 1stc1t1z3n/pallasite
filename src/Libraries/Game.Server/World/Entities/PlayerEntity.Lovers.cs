@@ -3,7 +3,7 @@ using Pallasite.Game.Marriages;
 
 namespace Pallasite.Game.World.Entities;
 
-// The lovers' items and the love points (docs/design/marriage.md, parts M5 and M6)
+// The lovers' items and the love points (docs/design/social/marriage.md, parts M5 and M6)
 public partial class PlayerEntity
 {
     /// <summary>What the lovers' items give him, as of the last second: a hit reads it and works nothing out</summary>

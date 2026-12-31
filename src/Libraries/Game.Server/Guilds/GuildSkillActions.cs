@@ -14,7 +14,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game;
 
 /// <summary>
-/// What a member does with the guild's skills (CG-12, docs/design/guilds.md): raise one (the leader), cast one (a rank with the right, in a war), refill the
+/// What a member does with the guild's skills (CG-12, docs/design/guilds/guilds.md): raise one (the leader), cast one (a rank with the right, in a war), refill the
 /// spirit (any member, with his own yang). The database row of the guild is the one owner of the levels and the spirit, and the shared cache of the waits, so
 /// two members, channels or processes cannot spend the same point, spirit or wait; every check comes before the wait and the spirit.
 /// </summary>
@@ -118,7 +118,7 @@ internal static class GuildSkillActions
         if (!StillAble(caster, guildId, out var refusal)) { caster.SendText(refusal!); return; }
         var cost = GuildSkills.Cost(level);
         if (GuildSkills.SpiritNow(guild.Level, guild.Spirit) < cost) { caster.SendText(Texts.GuildSkill.NoSpirit, cost); return; }
-        // the caster counts as a receiver: a cast that nobody else would get is allowed (our choice, docs/design/guilds.md)
+        // the caster counts as a receiver: a cast that nobody else would get is allowed (our choice, docs/design/guilds/guilds.md)
         if (Receivers(caster.Map?.World, guildId).Count == 0) { caster.SendText(Texts.GuildSkill.NoReceiver); return; }
 
         var key = WaitKey(guildId, index);

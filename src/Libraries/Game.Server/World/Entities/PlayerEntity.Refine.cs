@@ -11,7 +11,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
-// The refine at the blacksmith or with a scroll (F2-03, docs/design/item-upgrading.md): the window, the rules and the draw
+// The refine at the blacksmith or with a scroll (F2-03, docs/design/items/item-upgrading.md): the window, the rules and the draw
 // are in ItemRefinement; what has to touch the player's own state (rows, gold, client) is here.
 public partial class PlayerEntity
 {

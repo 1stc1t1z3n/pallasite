@@ -21,7 +21,7 @@ namespace Core.Tests;
 
 /// <summary>
 /// Total size and field offsets of the packets that match the original protocol
-/// (docs/qa/reference-client-validation.md, "Expected sizes"). Sizes include the header;
+/// (docs/project/reference-client-validation.md, "Expected sizes"). Sizes include the header;
 /// packets sent by the client carry one extra sequence byte at the end.
 /// </summary>
 public class OriginalPacketSizeTests

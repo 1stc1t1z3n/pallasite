@@ -9,7 +9,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Refined ore in jewellery (docs/design/ore-in-jewellery.md)</summary>
+/// <summary>Refined ore in jewellery (docs/design/items/ore-in-jewellery.md)</summary>
 public sealed class JewelleryTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>Mining (docs/design/mining.md): the tables of the rules, the file and the options, and the draw of a dig</summary>
+/// <summary>Mining (docs/design/items/mining.md): the tables of the rules, the file and the options, and the draw of a dig</summary>
 public class MiningRulesTests
 {
     [Theory]

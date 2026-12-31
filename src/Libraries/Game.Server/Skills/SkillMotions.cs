@@ -11,7 +11,7 @@ namespace Pallasite.Game.Skills;
 /// <summary>
 /// What the server knows about the motion of each skill: the number the move packet of a cast carries (the skill's own plus 25 for each
 /// grade) and how long after the use its last hit comes. Read from the optional file <c>skill_motions.csv</c> of the data folder, a realm's
-/// own data (see docs/docs/Configuration/skill-motions.md for the format). Without it the server knows no lengths: every cast has the
+/// own data (see docs/guide/configuration/skill-motions.md for the format). Without it the server knows no lengths: every cast has the
 /// generous window of <see cref="SkillsOptions.CastWindowMs"/> and a motion number is not checked against the skills of the player.
 /// </summary>
 public sealed class SkillMotions(IFileProvider files, ILogger<SkillMotions> logger, IOptions<SkillsOptions> options, ISkillManager? skillManager = null) : ILoadable

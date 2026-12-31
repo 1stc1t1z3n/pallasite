@@ -44,7 +44,7 @@ internal interface IArenaPeople
 internal readonly record struct ArenaRefusal(Text Text, object? Arg = null);
 
 /// <summary>
-/// The queue (docs/design/arenas.md, sections 2 and 4), on the tick. One queue, two sizes that never mix. The oldest waiting is looked at first
+/// The queue (docs/design/combat/arenas.md, sections 2 and 4), on the tick. One queue, two sizes that never mix. The oldest waiting is looked at first
 /// and gets the closest one in points; the distance accepted grows with the wait, and after a while the other ranking is accepted too (a match
 /// that moves no points). A match is called, each player answers, and it starts in one step of the core. <b>Lengths of time are on the
 /// monotonic clock</b> (<see cref="TimeProvider.GetTimestamp"/>): a wall clock that jumps changes no wait, no call and no refusal. The wall clock

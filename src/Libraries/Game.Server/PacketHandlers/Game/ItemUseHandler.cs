@@ -179,7 +179,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return;
         }
 
-        // in an arena match, from the waiting, the fighters bring their equipment and nothing is drunk or used (docs/design/arenas.md, section 3); wearing is as always
+        // in an arena match, from the waiting, the fighters bring their equipment and nothing is drunk or used (docs/design/combat/arenas.md, section 3); wearing is as always
         if (player is PlayerEntity { InRound: true } fighter && !player.IsEquippable(item) &&
             !IsWorn(player, ctx.Packet.Window, ctx.Packet.Position))
         {
@@ -523,7 +523,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
         else if (_brewing is { } cellar && cellar.IsDrink(itemProto) && player is PlayerEntity sipper)
         {
-            // what the realm brews (docs/design/potion-brewing.md): the item table's level, then the instant ones as any instant potion
+            // what the realm brews (docs/design/items/potion-brewing.md): the item table's level, then the instant ones as any instant potion
             if (!Brewing.BrewingService.OldEnough(sipper, itemProto)) return;
             if (itemProto.IsType(EItemType.USE) && itemProto.Subtype is Potions.USE_POTION or Potions.USE_POTION_NODELAY) await DrinkAsync(sipper, item, itemProto);
             else await cellar.DrinkLastingAsync(sipper, item, itemProto);
@@ -546,7 +546,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
         else if (HorseRules.IsSeal(itemProto.Id) && player is PlayerEntity caller)
         {
-            // the seal calls the horse and is not used up (docs/design/horse.md)
+            // the seal calls the horse and is not used up (docs/design/characters/horse.md)
             if (caller.CallHorse(out var needed) is { } why) caller.SendText(why, needed);
         }
         else if (HorseRules.IsFood(itemProto.Id) && player is PlayerEntity feeder)

@@ -10,7 +10,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Berserk, Fear and Blessing cast the way the client asks, then hit (docs/design/berserk-fear.md)</summary>
+/// <summary>Berserk, Fear and Blessing cast the way the client asks, then hit (docs/design/combat/berserk-fear.md)</summary>
 public sealed class StanceSkillTests(TestServer server) : IClassFixture<TestServer>
 {
     private const int Life = 1_000_000;

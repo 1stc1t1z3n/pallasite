@@ -1,6 +1,6 @@
 # The quest language
 
-Owner: `tech-lead`. Status: **accepted**, December 2026; section 10 says what is built. The decision and what it costs: [ADR-011](../../plan/ADR-011-quest-language.md).
+Owner: `tech-lead`. Status: **accepted**, December 2026; section 10 says what is built. The decision and what it costs: [ADR-011](../../decisions/ADR-011-quest-language.md).
 The rules of the texts stay those of the [writing guide](writing-guide.md).
 
 A quest is one text file, `content/quests/<id>.quest`. The realm's own are in `data/quests/`, and one with the id of a shipped quest replaces it whole.
@@ -157,7 +157,7 @@ step hunt was wolves_hunt { ... }
 
 **A quest item of two quests of a chain** (`docs/design/quests/quests-from-files.md`): pieces kept from the earlier quest count for the later one, so a drop's `up to` should not be above what the quest takes. That the two are never open at once rests on `after` being looked at when a quest is offered.
 
-**Who a kill with `alone` counts for:** the one player who did most of the damage, a Metin stone included. He is the owner of the drops (`docs/design/damage-split.md`), found once for each kill, so the same holds for both: a party's damage is not added up; of two with
+**Who a kill with `alone` counts for:** the one player who did most of the damage, a Metin stone included. He is the owner of the drops (`docs/design/combat/damage-split.md`), found once for each kill, so the same holds for both: a party's damage is not added up; of two with
 as much it is the one who hit first; who is dead, gone, on another map or more than 50 m away is passed over for the next one, and who struck last always counts as there. A goal without `alone` is as before: who struck last and his party near, and a stone for each group with
 5% of the damage. When the biggest damager is neither of these he is told by himself, and only his `alone` goals hear it. It adds one comparison to a kill, and allocates nothing.
 
@@ -232,7 +232,7 @@ duration   = number ( "second" | "minute" | "hour" | "day" ) [ "s" ]
 ```
 
 The arguments of each first word are those of the tables above. Whoever writes a quest does not need
-this page: [writing-quests.md](../../docs/Guides/writing-quests.md) has a first quest line by line, the words in one table and three more examples, and a test compiles them (PR 1).
+this page: [writing-quests.md](../../guide/guides/writing-quests.md) has a first quest line by line, the words in one table and three more examples, and a test compiles them (PR 1).
 
 ### 3.10 Quests of a season
 
@@ -517,7 +517,7 @@ A shipped quest that names what a realm does not have is left out with one line 
 ## 7. What came before, and how it moved
 
 1. **Only scripts are read.** While the quests moved, a JSON quest and a script ran side by side. Now a `<id>.quest.json` in the folder stops the start, with its name and the page that says how to write it as a script. The texts files stay for `@keys` and for the other texts with a name (title, counter, letter, goal, `text`); a text with no name has its line and column for a key, which moves, so a texts file that uses one is refused. A script runs in one class, `ScriptQuest`, on the same base class as the quests of code, so dialogs, letters, arrows, drops, timers and `CompleteAsync` are the ones of today.
-2. **No command converts a file.** One was planned (`--convert-quests`). The few quests there were moved by hand, better written than a command would have left them, and [writing-quests.md](../../docs/Guides/writing-quests.md) says field by field where each thing goes.
+2. **No command converts a file.** One was planned (`--convert-quests`). The few quests there were moved by hand, better written than a command would have left them, and [writing-quests.md](../../guide/guides/writing-quests.md) says field by field where each thing goes.
 3. **One quest for each move.** The names of steps and flags are the same words, so there is no migration. The proof is what ADR-010 asked: the E2E tests of the quest pass with their assertions unchanged (only the helper that says which file to load finds the new one), and so does the test that plays on from every state the old version saved.
 4. **When the last one moved, JSON went**: the parser, the definitions, the step kinds and the class that ran them are deleted. JSON does not stay as a compiled form: a script compiles in milliseconds at the start, and a generated file beside its source can only disagree with it.
 
@@ -562,7 +562,7 @@ A shipped quest that names what a realm does not have is left out with one line 
 
 ## 9. Examples
 
-Three shorter ones, that run today, are in [writing-quests.md](../../docs/Guides/writing-quests.md).
+Three shorter ones, that run today, are in [writing-quests.md](../../guide/guides/writing-quests.md).
 
 ### 9.1 The Two Paths (`sino_03`), as it is today
 
@@ -709,8 +709,8 @@ step hunt {
 
 ### 9.2 The Biologist, the step of level 30
 
-To show chances, a wait, an item that is taken and a lasting bonus. The rules are those of [biologist.md](../biologist.md): 60 % accepted, 90 % with the elixir, 24 hours between two pieces. The numbers of items, monsters
-and prizes are invented. The whole Biologist, with two levels, is [a page of its own](../../docs/Guides/biologist.md).
+To show chances, a wait, an item that is taken and a lasting bonus. The rules are those of [biologist.md](biologist.md): 60 % accepted, 90 % with the elixir, 24 hours between two pieces. The numbers of items, monsters
+and prizes are invented. The whole Biologist, with two levels, is [a page of its own](../../guide/guides/biologist.md).
 
 ```quest
 // The Biologist wants 3 pieces, one every 24 hours. Some spoil; an elixir makes that rarer.
@@ -953,7 +953,7 @@ step report {
 
 ## 10. Building it
 
-What [writing-quests.md](../../docs/Guides/writing-quests.md) lists is what the server has today. Any other word of this page is refused with "is a word of the language that this server does not have yet".
+What [writing-quests.md](../../guide/guides/writing-quests.md) lists is what the server has today. Any other word of this page is refused with "is a word of the language that this server does not have yet".
 
 Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L). Each goes to the `code-reviewer`, and the ones marked * to the `security-engineer` as well.
 
@@ -998,7 +998,7 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 The words of each quest are read again in its own PR; this table is the plan, not the proof. No second quest about the skill path exists in the code: the choice itself is `sino_03`, and the window that offers it is the engine's.
 
 **The Biologist.** One script with three steps for each level after the first (`before_40`, `level_40`, `level_40_stone`), made of the same shared pieces. No game table is in this
-repository, so none is shipped: the page [The Biologist](../../docs/Guides/biologist.md) holds the whole script with invented numbers, and the tests play it. A player saved as `open` with `step` 3 and `part` 1 goes on by
+repository, so none is shipped: the page [The Biologist](../../guide/guides/biologist.md) holds the whole script with invented numbers, and the tests play it. A player saved as `open` with `step` 3 and `part` 1 goes on by
 `step level_50_stone was open when step is 3 and part is 1`. The lasting bonuses he had were worked out from those two numbers and his choices: `pay stone_30 was paid when step > 1` and `finish life_40 was paid when c2 is 1` set the marks when he next comes in,
 before anything reads them. The start stops while `biologist.json` is there and the realm has no such script. There is no command that converts the file: the page says where each field went.
 

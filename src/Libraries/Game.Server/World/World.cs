@@ -437,7 +437,7 @@ public partial class World : IWorld
     private const int WarCopies = 4; // three access grounds and the Holy Land
 
     /// <summary>
-    /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
+    /// A copy of the map of the world with this name, outside the grid (docs/design/dungeons/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
     internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false, int? weddingCap = null, bool quiz = false, bool war = false,
@@ -827,7 +827,7 @@ public partial class World : IWorld
             NotifyGuildWars(player);
             // the features last: the party, the friends and the wars of the core do not wait for them
             _events.PlayerEntered.Raise(new(player));
-            _serviceProvider.GetService<Lands.LandService>()?.Entered(player, map); // the plots of the map (docs/design/guild-land.md)
+            _serviceProvider.GetService<Lands.LandService>()?.Entered(player, map); // the plots of the map (docs/design/guilds/guild-land.md)
             (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Login));
             (player as PlayerEntity)?.SendQuestLetters();
         }
@@ -997,7 +997,7 @@ public partial class World : IWorld
         }
     }
 
-    /// <summary>The pair of a player who enters is read, and dropped when he leaves (docs/design/marriage.md). Never throws.</summary>
+    /// <summary>The pair of a player who enters is read, and dropped when he leaves (docs/design/social/marriage.md). Never throws.</summary>
     private void NotifyMarriage(IPlayerEntity player, bool login)
     {
         try

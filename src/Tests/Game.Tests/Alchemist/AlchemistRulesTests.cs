@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The Alchemist's rules (docs/design/alchemist.md): the roll, the bands, the kinds, the file and the warning for a keeper</summary>
+/// <summary>The Alchemist's rules (docs/design/items/alchemist.md): the roll, the bands, the kinds, the file and the warning for a keeper</summary>
 public sealed class AlchemistRulesTests
 {
     private const string Good = """

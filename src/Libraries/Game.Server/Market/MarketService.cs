@@ -20,7 +20,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Market;
 
 /// <summary>
-/// The player market, listing and taking back (docs/design/player-market.md, ME2). Every flow checks on the tick, waits for the database
+/// The player market, listing and taking back (docs/design/economy/player-market.md, ME2). Every flow checks on the tick, waits for the database
 /// with <c>BeginCommitUnit</c> and changes memory and client only after the database has answered. A listing is claimed with a hold (one
 /// conditional update, off the tick, outside the write queue) before anything is changed.
 /// ponytail: a committed unit waits for the batch of the whole write queue, not only for its own rows; one request waits as long as the

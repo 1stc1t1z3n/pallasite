@@ -9,7 +9,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// A rest phase (docs/design/dungeon-pieces.md, P6): no monsters and no end, an NPC that asks whether to go on. Who has its level says, and
+/// A rest phase (docs/design/dungeons/dungeon-pieces.md, P6): no monsters and no end, an NPC that asks whether to go on. Who has its level says, and
 /// everybody goes up; at <c>restSeconds</c> they go by themselves when somebody of the level is inside, else the copy closes
 /// </summary>
 internal sealed partial class DungeonRun

@@ -16,7 +16,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The Lycan as a class (docs/docs/Configuration/game.md, <c>Game:Lycan</c>): off unless the realm turns it on</summary>
+/// <summary>The Lycan as a class (docs/guide/configuration/game.md, <c>Game:Lycan</c>): off unless the realm turns it on</summary>
 public sealed class LycanTests
 {
     [Fact]

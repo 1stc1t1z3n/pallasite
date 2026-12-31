@@ -4,7 +4,7 @@ using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
 
-// What a carrier of a flag has (docs/design/guild-war-maps.md, section 8). Memory only: the affect is never saved
+// What a carrier of a flag has (docs/design/guilds/guild-war-maps.md, section 8). Memory only: the affect is never saved
 public partial class PlayerEntity
 {
     private const byte CarrierSpeed = 50;

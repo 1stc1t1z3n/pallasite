@@ -10,7 +10,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Three kingdoms in one place: who reads an ordinary line and a whisper (docs/design/kingdom-languages.md)</summary>
+/// <summary>Three kingdoms in one place: who reads an ordinary line and a whisper (docs/design/social/kingdom-languages.md)</summary>
 public sealed class KingdomLanguageTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

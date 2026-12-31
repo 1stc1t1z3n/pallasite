@@ -358,7 +358,7 @@ public class SimpleBehaviour : IBehaviour
                 }
             }
 
-            // a skill (docs/design/monster-skills.md): while it runs the monster stands; else it is tried at an attack's moment
+            // a skill (docs/design/monsters/monster-skills.md): while it runs the monster stands; else it is tried at an attack's moment
             if (_monster?.Moves is { Holding: true }) { } // a boss's move (P17): it stands
             else if (Target is not null && _monster is { FightsSpecially: true, Skills: { } skills, Moves: not { PlainBlows: false } } && SkillHolds(skills, Target, ctx)) { }
             // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it):
@@ -848,7 +848,7 @@ public class SimpleBehaviour : IBehaviour
     {
         if (_entity is null || _proto is null || entity is not IPlayerEntity || entity.Dead) return false;
         if (entity is PlayerEntity { ReviveProtected: true } or PlayerEntity { Hidden: true }) return false; // just up on the spot (S1-145), or hidden: not noticed
-        if (entity is PlayerEntity fearful && fearful.Frightens(_proto)) return false; // Fear (docs/design/berserk-fear.md)
+        if (entity is PlayerEntity fearful && fearful.Frightens(_proto)) return false; // Fear (docs/design/combat/berserk-fear.md)
         if (entity is PlayerEntity { UnseenByMonsters: true }) return false; // they do not start on him; one he strikes still strikes back
 
         var sight = SightOf(_proto);

@@ -3,7 +3,7 @@
 namespace Pallasite.API.Core.Models;
 
 /// <summary>
-/// The economy in numbers (BAL-07, docs/design/game-loop-and-balance.md, section 5.4): the yang and the items that are
+/// The economy in numbers (BAL-07, docs/design/characters/game-loop-and-balance.md, section 5.4): the yang and the items that are
 /// created and destroyed, by <see cref="MoveReason"/>. The count is only totals in arrays of a fixed size: adding
 /// is one <see cref="Interlocked.Add(ref long, long)"/>, with no allocation, so the tick can do it. The meter reads them
 /// when it is scraped.

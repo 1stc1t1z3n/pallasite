@@ -5,7 +5,7 @@ using Pallasite.Game.PlayerUtils;
 namespace Pallasite.Game.Jewellery;
 
 /// <summary>
-/// The numbers of refined ore in jewellery (docs/design/ore-in-jewellery.md). A piece keeps them in its three sockets: places filled (0 to 3), places open
+/// The numbers of refined ore in jewellery (docs/design/items/ore-in-jewellery.md). A piece keeps them in its three sockets: places filled (0 to 3), places open
 /// (0 to 3), seconds left of the newest ore.
 /// </summary>
 internal static class JewelleryRules

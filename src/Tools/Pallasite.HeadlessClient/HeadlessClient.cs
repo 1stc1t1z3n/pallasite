@@ -21,7 +21,7 @@ namespace Pallasite.HeadlessClient;
 
 /// <summary>
 /// A bot that speaks the protocol of our server like the real client: auth login, token login on the game
-/// server, character create/select and entering the game. See docs/plan/HEADLESS-TESTS.md.
+/// server, character create/select and entering the game. See docs/project/HEADLESS-TESTS.md.
 /// </summary>
 public sealed class HeadlessClient : IAsyncDisposable
 {

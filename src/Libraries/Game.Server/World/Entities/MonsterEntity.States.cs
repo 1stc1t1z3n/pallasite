@@ -7,7 +7,7 @@ using Pallasite.API.Game.Types.Players;
 namespace Pallasite.Game.World.Entities;
 
 /// <summary>
-/// The states of a monster short of life and the death blow (docs/design/monster-states.md). Each needs its AI flag and a value above 0: for the
+/// The states of a monster short of life and the death blow (docs/design/monsters/monster-states.md). Each needs its AI flag and a value above 0: for the
 /// states the value is a share of life, in percent, strictly under which the state holds; for the death blow it is a chance. Players are told nothing
 /// </summary>
 public partial class MonsterEntity

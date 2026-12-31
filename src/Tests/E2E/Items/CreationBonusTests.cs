@@ -19,7 +19,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A piece a monster drops comes with its bonuses, and keeps them (docs/design/item-bonuses.md)</summary>
+/// <summary>A piece a monster drops comes with its bonuses, and keeps them (docs/design/items/item-bonuses.md)</summary>
 public sealed class CreationBonusTests
 {
     /// <summary>

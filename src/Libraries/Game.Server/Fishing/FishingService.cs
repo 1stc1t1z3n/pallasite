@@ -23,7 +23,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Fishing;
 
 /// <summary>
-/// Fishing (docs/design/fishing.md): the cast, the bite, the pull, the rod and its training, the bait and the Fisherman's upgrade. It lives on the tick:
+/// Fishing (docs/design/items/fishing.md): the cast, the bite, the pull, the rod and its training, the bait and the Fisherman's upgrade. It lives on the tick:
 /// the server alone decides when the bite comes and what the pull is worth, from its own clock and the draw of the cast. The client only shows.
 /// </summary>
 public sealed class FishingService(ILogger<FishingService> logger, IOptions<GameOptions> gameOptions, IFileProvider files, IItemManager items, EventSystem events) : ILoadable
@@ -49,7 +49,7 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
 
     public async Task LoadAsync(CancellationToken token = default)
     {
-        if (!Options.IsValid) throw new FatalLoadException("Game:Fishing: the times, the reach and the limits are out of their bounds (see docs/docs/Configuration/fishing.md)");
+        if (!Options.IsValid) throw new FatalLoadException("Game:Fishing: the times, the reach and the limits are out of their bounds (see docs/guide/configuration/fishing.md)");
         _random = new Random(Options.Seed); // used only with a fixed seed
         if (Options.Seed != 0) logger.LogWarning("Game:Fishing:Seed is {Seed}: a fixed seed makes every cast predictable. It is for tests only", Options.Seed);
         var info = files.GetFileInfo("fishing.json");

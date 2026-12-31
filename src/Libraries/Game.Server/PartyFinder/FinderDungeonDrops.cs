@@ -4,7 +4,7 @@ using Pallasite.Game.Services;
 
 namespace Pallasite.Game.PartyFinding;
 
-/// <summary>The drops of a dungeon as a target (docs/design/party-finder.md, section 5): its prize, then what the monsters of its file leave</summary>
+/// <summary>The drops of a dungeon as a target (docs/design/social/party-finder.md, section 5): its prize, then what the monsters of its file leave</summary>
 internal static class FinderDungeonDrops
 {
     /// <summary>

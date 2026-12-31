@@ -6,7 +6,7 @@ using Pallasite.Game.World;
 
 namespace Pallasite.Game.PartyFinding;
 
-/// <summary>The kind of a target. A new category is a new kind (docs/design/party-finder.md, section 6): a dungeon joins the catalogue with its file</summary>
+/// <summary>The kind of a target. A new category is a new kind (docs/design/social/party-finder.md, section 6): a dungeon joins the catalogue with its file</summary>
 internal enum TargetKind : byte
 {
     Dungeon = 1,

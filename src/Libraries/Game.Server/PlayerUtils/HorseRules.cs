@@ -4,7 +4,7 @@ using Pallasite.Game.Extensions;
 namespace Pallasite.Game;
 
 /// <summary>
-/// The state of a horse (docs/design/horse.md, numbers of horse-numbers.md): pure functions. Nothing is counted down on the tick, the bars are
+/// The state of a horse (docs/design/characters/horse.md, numbers of horse-numbers.md): pure functions. Nothing is counted down on the tick, the bars are
 /// worked out from a time when they are read. Health is in points, stamina in thousandths of a full bar (0 to <see cref="Full"/>)
 /// </summary>
 public static class HorseRules
@@ -20,7 +20,7 @@ public static class HorseRules
     /// the original game (level 30 is the classic row, not the wiki's later one; the wiki has level 16 with the STR of 15, and level 23 with the DEX of
     /// 22, and so they stand here). Each counts for the rider only where it is above his own points. The armour: no public source: known at
     /// levels 1, 10, 11, 20, 21 and 30, a straight line between them (marked below); it counts where it is above what he wears on body, head, feet
-    /// and shield together (docs/design/horse-numbers.md)
+    /// and shield together (docs/design/characters/horse-numbers.md)
     /// </summary>
     private static readonly (int Str, int Dex, int Vit, int Int, int Armour)[] Table =
     [

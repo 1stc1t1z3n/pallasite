@@ -9,7 +9,7 @@ using Pallasite.Game.Teleporters;
 
 namespace Game.Tests;
 
-/// <summary>The file of a teleporter (docs/design/teleporters.md): what is read, what stops the start. The numbers are made up</summary>
+/// <summary>The file of a teleporter (docs/design/world/teleporters.md): what is read, what stops the start. The numbers are made up</summary>
 public sealed class TeleporterFileTests
 {
     private const string Good = """

@@ -24,7 +24,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>
-/// Rules of the classic game whose number is known, compared with what the server does by default (docs/qa/classic-parity.md).
+/// Rules of the classic game whose number is known, compared with what the server does by default (docs/project/classic-parity.md).
 /// Each expected value is that of the page named above it; where it says "no public source", as the parity page does, no
 /// page gives the number and the test only pins what the server does.
 /// A change that breaks one of these changes the game: it needs the owner.

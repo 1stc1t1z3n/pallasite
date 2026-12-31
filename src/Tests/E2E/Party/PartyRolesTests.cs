@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>CG-19: the leader gives roles; six roles, their limits and bonuses (docs/design/party-roles.md)</summary>
+/// <summary>CG-19: the leader gives roles; six roles, their limits and bonuses (docs/design/social/party-roles.md)</summary>
 public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServer>
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;

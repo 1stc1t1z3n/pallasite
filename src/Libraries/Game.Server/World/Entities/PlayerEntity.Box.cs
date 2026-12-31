@@ -8,7 +8,7 @@ using Pallasite.Game.Drops;
 
 namespace Pallasite.Game.World.Entities;
 
-// Boxes with prizes (S2-68, docs/design/item-boxes.md): one use of the box item, one write unit for the box that goes and what comes
+// Boxes with prizes (S2-68, docs/design/items/item-boxes.md): one use of the box item, one write unit for the box that goes and what comes
 // (items, yang, experience), all or nothing. Decided and changed in one step with no await, the way a quest reward is (Quest.CompleteAsync).
 public partial class PlayerEntity
 {

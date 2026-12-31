@@ -10,7 +10,7 @@ using Pallasite.Game.Content;
 namespace Pallasite.Game.Dungeons;
 
 /// <summary>
-/// A dungeon, as <c>dungeons/&lt;id&gt;.json</c> says it (docs/design/instances.md section 5). This step knows the way in, the way out and the
+/// A dungeon, as <c>dungeons/&lt;id&gt;.json</c> says it (docs/design/dungeons/instances.md section 5). This step knows the way in, the way out and the
 /// longest life of the copy; the phases come with DG-05. Coordinates are those of <c>/goto</c>: units of 100 from the corner of the map.
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
@@ -24,7 +24,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
     public const int MaxRestSeconds = 600;
     public const int MaxRises = 50;
 
-    /// <summary><c>rises</c> by number (docs/design/catacomb-pieces.md, M1): a monster of a key that dies gets up as the value. A key that is no number is left out: the check refuses it</summary>
+    /// <summary><c>rises</c> by number (docs/design/dungeons/catacomb-pieces.md, M1): a monster of a key that dies gets up as the value. A key that is no number is left out: the check refuses it</summary>
     public Dictionary<uint, uint> RisesByVnum() =>
         (Rises ?? new Dictionary<string, uint>()).Where(r => uint.TryParse(r.Key, out _)).ToDictionary(r => uint.Parse(r.Key, System.Globalization.CultureInfo.InvariantCulture), r => r.Value);
 
@@ -205,7 +205,7 @@ internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int Mi
     public bool LeaderWaits => EveryHoursFor == "leader";
 }
 
-/// <summary>What is taken when the party goes up (docs/design/dungeon-pieces.md, P13): <c>Count</c> of <c>Item</c>, <c>From</c> <c>each</c> member or the <c>leader</c> alone</summary>
+/// <summary>What is taken when the party goes up (docs/design/dungeons/dungeon-pieces.md, P13): <c>Count</c> of <c>Item</c>, <c>From</c> <c>each</c> member or the <c>leader</c> alone</summary>
 internal sealed record DungeonTakes(uint Item, int Count = 1, string From = "each")
 {
     [System.Text.Json.Serialization.JsonIgnore]
@@ -221,10 +221,10 @@ internal sealed record DungeonTakes(uint Item, int Count = 1, string From = "eac
 internal sealed record DungeonExit(string Map, int X, int Y);
 
 /// <summary>
-/// A first floor that everybody shares (docs/design/dungeon-pieces.md, P12): the guard's map itself, with a stone at X and Y every
+/// A first floor that everybody shares (docs/design/dungeons/dungeon-pieces.md, P12): the guard's map itself, with a stone at X and Y every
 /// <c>EverySeconds</c>. <c>AfterSeconds</c> after it falls, a copy of its own takes up who <c>Goes</c> says: <c>party</c>, the group of whoever
 /// broke it (at most <c>entry.maxPlayers</c>), or <c>floor</c>, everybody on the map (at most <c>Most</c>).
-/// With <c>At</c> (docs/design/catacomb-pieces.md, M8) the floor is the dungeon's <c>map</c>, where the guard of another map takes one player, and in
+/// With <c>At</c> (docs/design/dungeons/catacomb-pieces.md, M8) the floor is the dungeon's <c>map</c>, where the guard of another map takes one player, and in
 /// place of the stone and its clock stands <c>Npc</c>: the party goes up when a member drags <c>Item</c> onto it
 /// </summary>
 internal sealed record DungeonSharedFloor(int X, int Y, uint Stone = 0, int EverySeconds = 1000, int RetrySeconds = 60, int AfterSeconds = 6,

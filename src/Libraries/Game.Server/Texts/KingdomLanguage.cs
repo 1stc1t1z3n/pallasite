@@ -5,7 +5,7 @@ using Pallasite.API.Game.Types.Skills;
 namespace Pallasite.Game;
 
 /// <summary>
-/// The kingdoms' languages (docs/design/kingdom-languages.md): what a line of one kingdom reads as to somebody of another. Pure: the same
+/// The kingdoms' languages (docs/design/social/kingdom-languages.md): what a line of one kingdom reads as to somebody of another. Pure: the same
 /// line, kingdom and share give the same result
 /// </summary>
 internal static class KingdomLanguage

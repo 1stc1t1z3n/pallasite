@@ -4,7 +4,7 @@ using Pallasite.API.Game.Types.Items;
 namespace Pallasite.Game;
 
 /// <summary>
-/// The six guild skills and the guild's spirit (CG-12, docs/design/guilds.md): what each skill gives at each level, what a cast costs, the points. Pure
+/// The six guild skills and the guild's spirit (CG-12, docs/design/guilds/guilds.md): what each skill gives at each level, what a cast costs, the points. Pure
 /// functions of the level, so a table of cases proves them. Every percent is cut to a whole number.
 /// </summary>
 public static class GuildSkills

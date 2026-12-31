@@ -23,7 +23,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Game.Tests;
 
-/// <summary>Yang picked up in a party (docs/design/party-yang.md): equal parts, each a pick-up of its own, and never more or less than the pile</summary>
+/// <summary>Yang picked up in a party (docs/design/social/party-yang.md): equal parts, each a pick-up of its own, and never more or less than the pile</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint THIRD_PLAYER = 3;

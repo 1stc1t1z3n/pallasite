@@ -21,7 +21,7 @@ using Xunit;
 #pragma warning disable CA5394 // the draws of the game, from a seed
 namespace E2E;
 
-/// <summary>Fishing (docs/design/fishing.md): a rod in the hand, a bait on it, a cast at water, a bite, a pull; everything decided by the server</summary>
+/// <summary>Fishing (docs/design/items/fishing.md): a rod in the hand, a bait on it, a cast at water, a bite, a pull; everything decided by the server</summary>
 public sealed class FishingTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);

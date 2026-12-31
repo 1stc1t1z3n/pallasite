@@ -79,7 +79,7 @@ internal sealed class QuestDefinition
         if (!IsOld(file)) return ScriptCompiler.Read(file, bytes, report);
         report.Error(file, "", "old_quest_file", file.StartsWith("quests/shipped/", StringComparison.Ordinal)
             ? "a quest in JSON is no longer read. The server ships none, so this file is left over from an older version: take it away."
-            : "a quest in JSON is no longer read. Write it as a script (docs/docs/Guides/writing-quests.md, 'From a quest in JSON', says how, and players keep what they saved), then take this file away.");
+            : "a quest in JSON is no longer read. Write it as a script (docs/guide/guides/writing-quests.md, 'From a quest in JSON', says how, and players keep what they saved), then take this file away.");
         return null;
     }
 

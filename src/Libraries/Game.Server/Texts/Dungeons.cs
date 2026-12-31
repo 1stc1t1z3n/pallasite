@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 
 public static partial class Texts
 {
-    /// <summary>The way into a copy of a map, and out of it (docs/design/instances.md)</summary>
+    /// <summary>The way into a copy of a map, and out of it (docs/design/dungeons/instances.md)</summary>
     public static class Dungeons
     {
         public static readonly Text WrongPlace = new("dungeon.wrong-place",

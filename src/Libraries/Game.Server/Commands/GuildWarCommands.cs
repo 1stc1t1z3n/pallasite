@@ -48,7 +48,7 @@ internal sealed class ObserverExitCommand : ICommandHandler
 }
 
 /// <summary>
-/// For staff: who watches a guild war (docs/design/guild-war-maps.md, section 6). One whose rank is above who asks is counted, not named
+/// For staff: who watches a guild war (docs/design/guilds/guild-war-maps.md, section 6). One whose rank is above who asks is counted, not named
 /// </summary>
 [Command("war_watchers", "Lists who watches a guild war: the one here, or of a guild named")]
 internal sealed class WarWatchersCommand(GuildWarManager wars) : ICommandHandler<WarWatchersOptions>

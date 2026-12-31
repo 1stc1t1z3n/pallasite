@@ -7,7 +7,7 @@ using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
-// The Metin Stone Compass and the Fruit of Life (docs/design/items-use.md)
+// The Metin Stone Compass and the Fruit of Life (docs/design/items/items-use.md)
 public partial class PlayerEntity
 {
     private const int CompassUses = 6, CompassSeconds = 60;

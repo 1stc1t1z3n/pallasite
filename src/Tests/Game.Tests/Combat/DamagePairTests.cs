@@ -14,7 +14,7 @@ namespace Game.Tests;
 
 #pragma warning disable CA5394 // seeded draws of a test
 
-/// <summary>The average and skill damage some weapons are made with (docs/design/item-bonuses.md)</summary>
+/// <summary>The average and skill damage some weapons are made with (docs/design/items/item-bonuses.md)</summary>
 public class DamagePairTests
 {
     private const byte Hit = (byte)EApplyType.NORMAL_HIT_DAMAGE_BONUS, Skill = (byte)EApplyType.SKILL_DAMAGE_BONUS;

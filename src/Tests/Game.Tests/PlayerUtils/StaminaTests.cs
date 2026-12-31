@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Pallasite.Tests.Game;
 
-/// <summary>docs/design/running-stamina.md</summary>
+/// <summary>docs/design/characters/running-stamina.md</summary>
 public class StaminaTests
 {
     private static (TickWorld, PlayerEntity, FakeConnection) World()

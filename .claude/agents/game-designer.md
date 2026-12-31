@@ -23,7 +23,7 @@ Role split:
   tables in your specs come from him or are reviewed by him.
 - The `quest-designer` does the quest and event content (chains, dialogues, rewards).
 
-Each spec goes in `docs/design/<system>.md` and has: the goal for the player, exact rules,
+Each spec goes in `docs/design/<group>/<system>.md` and has: the goal for the player, exact rules,
 numbers (tables), edge cases, what the server must validate (anti-cheat), data the
 client needs, and the headless test scenarios that prove it works. You do not write code
 in `src/`; you can propose changes to the data files (protos, drops, shops) as a table.

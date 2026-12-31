@@ -14,14 +14,14 @@ packages.lock.json
 
 appsettings.*.json
 
-docs/docs/Packets/Pallasite.*/*.md
-docs/docs/Commands/*.md
-!docs/docs/Commands/Index.md
+docs/guide/packets/Pallasite.*/*.md
+docs/guide/commands/*.md
+!docs/guide/commands/index.md
 
 src/Executables/**/data
 src/.idea/
 
-# BenchmarkDotNet output (the reference results live in docs/perf/)
+# BenchmarkDotNet output (the reference results live in docs/reports/)
 BenchmarkDotNet.Artifacts/
 
 # paths and notes of one machine

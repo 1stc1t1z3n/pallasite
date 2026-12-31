@@ -7,7 +7,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// Monster regeneration (docs/design/monster-regeneration.md): a player hurts a monster and leaves; out of combat the monster recovers by its data;
+/// Monster regeneration (docs/design/monsters/monster-regeneration.md): a player hurts a monster and leaves; out of combat the monster recovers by its data;
 /// the player who comes later and kills it takes all of the experience, not the share of the damage the first one did
 /// </summary>
 public sealed class MonsterRegenTests

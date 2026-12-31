@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>What brewing decides without a world, and what its file refuses (docs/design/potion-brewing.md)</summary>
+/// <summary>What brewing decides without a world, and what its file refuses (docs/design/items/potion-brewing.md)</summary>
 public sealed class BrewingRulesTests
 {
     [Theory]

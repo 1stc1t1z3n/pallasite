@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>BAL-05, second half: the split of a monster's experience and drops by the damage done (docs/design/damage-split.md)</summary>
+/// <summary>BAL-05, second half: the split of a monster's experience and drops by the damage done (docs/design/combat/damage-split.md)</summary>
 public class DamageSplitTests
 {
     private static readonly object PartyOne = new(), PartyTwo = new();

@@ -21,7 +21,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>Where a campfire may be lit, that nobody can hurt it, and what the grill refuses (docs/design/fishing.md)</summary>
+/// <summary>Where a campfire may be lit, that nobody can hurt it, and what the grill refuses (docs/design/items/fishing.md)</summary>
 [Collection("E2E")]
 public sealed class CampfireRulesTests
 {

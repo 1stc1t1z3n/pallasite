@@ -6,8 +6,8 @@ for private servers that is **faster, more stable and easier to maintain**
 than the C++ servers derived from the original source, focused on Portuguese-speaking players,
 an old-school feel and demanding PvP.
 
-Read first: `docs/plan/ROADMAP.md`, `docs/plan/BACKLOG.md`, `docs/plan/ADR-001-execution-model.md`
-and `docs/plan/HEADLESS-TESTS.md`.
+Read first: `docs/project/ROADMAP.md`, `docs/project/BACKLOG.md`, `docs/decisions/ADR-001-execution-model.md`
+and `docs/project/HEADLESS-TESTS.md`.
 
 ## Commands
 
@@ -37,7 +37,7 @@ If `dotnet test --solution` is not accepted by the SDK version, use `dotnet test
 5. **No allocations on the hot path** (tick, broadcast, serialization): use pools, `Span`,
    reused buffers. The benchmarks in `Game.Benchmarks` must not regress by more than 5 %.
 6. **Mandatory tests:** each bug fix comes with a test that failed before; each
-   game feature comes with a headless E2E scenario (`docs/plan/HEADLESS-TESTS.md`).
+   game feature comes with a headless E2E scenario (`docs/project/HEADLESS-TESTS.md`).
 7. **Upstream style:** `Async` suffix on asynchronous methods, `ArgumentNullException.ThrowIfNull`
    on public APIs, packets in `src/Libraries/Pallasite.Protocol/Packets` (namespace `Pallasite.API.Packets`),
    send helpers in `CorePluginAPI/Extensions/PlayerExtensions.cs`.
@@ -60,9 +60,9 @@ If `dotnet test --solution` is not accepted by the SDK version, use `dotnet test
      and CI is green (or the PR has no applicable checks). Since the PR comes from the same
      GitHub account, the approval is left in a review comment ("Approved by the tech-lead"), not in a formal
      approval.
-  4. The owner does not touch `docs/plan/BACKLOG.md` in code PRs; they state the item and the status in the
+  4. The owner does not touch `docs/project/BACKLOG.md` in code PRs; they state the item and the status in the
      PR description. The `producer` updates the statuses in a batch in a `docs/...` PR after the merges.
-- A PR that breaks the plugin API adds an entry to `docs/plugins/API-BREAKS.md`.
+- A PR that breaks the plugin API adds an entry to `docs/project/API-BREAKS.md`.
 - Before saying something is done: warning-free build, green tests and, if it touches gameplay
   or network, the matching E2E scenario passing (`/verify`).
 - Keep upstream close: upstream is still MeikelLP/quantum-core-x. Because of the rename a `git merge` no longer
@@ -93,7 +93,7 @@ If `dotnet test --solution` is not accepted by the SDK version, use `dotnet test
 | `qa-performance` | Load tests, benchmarks, profiling, performance targets |
 | `devops-sre` | CI, Docker/Aspire, observability, deploy, backups |
 | `code-reviewer` | PR review against these rules (read-only) |
-| `tech-scout` | Researches technologies for the server and the client and recommends (research only; reports in `docs/research/`) |
+| `tech-scout` | Researches technologies for the server and the client and recommends (research only; reports in `docs/reports/`) |
 | `balance-designer` | Game loop, XP curve, economy, PvP/PvE balance in numbers and simulations (`docs/design/`, `tools/analysis/`) |
 | `quest-designer` | Quest chains, PT-PT dialogues, daily/weekly quests, events (specs in `docs/design/quests/`) |
 

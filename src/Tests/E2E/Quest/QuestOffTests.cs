@@ -45,7 +45,7 @@ public sealed class QuestOffTests
         var stop = await Assert.ThrowsAsync<FatalLoadException>(async () => await server.InitializeAsync());
 
         Assert.Contains("quests/q_own.quest.json", stop.Message, StringComparison.Ordinal);
-        Assert.Contains("docs/docs/Guides/writing-quests.md, 'From a quest in JSON'", stop.Message, StringComparison.Ordinal);
+        Assert.Contains("docs/guide/guides/writing-quests.md, 'From a quest in JSON'", stop.Message, StringComparison.Ordinal);
         await Assert.ThrowsAsync<FatalLoadException>(async () => await server.DisposeAsync()); // the host says it again when it stops
     }
 

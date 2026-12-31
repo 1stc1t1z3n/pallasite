@@ -4,7 +4,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
-/// <summary>The client's PvP mode buttons send this chat command, with the mode's number (docs/design/pvp-modes.md)</summary>
+/// <summary>The client's PvP mode buttons send this chat command, with the mode's number (docs/design/combat/pvp-modes.md)</summary>
 [Command("pkmode", "Choose your PvP mode: 0 peaceful, 1 revenge, 2 free, 4 guild")]
 [CommandNoPermission]
 public class PkModeCommand : ICommandHandler<PkModeOptions>

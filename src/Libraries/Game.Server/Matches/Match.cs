@@ -3,7 +3,7 @@ using Pallasite.API.Game.World;
 
 namespace Pallasite.Game.Matches;
 
-/// <summary>Where a match is (docs/design/arenas.md, section 2). Only <see cref="Round"/> lets the opponents hit</summary>
+/// <summary>Where a match is (docs/design/combat/arenas.md, section 2). Only <see cref="Round"/> lets the opponents hit</summary>
 public enum MatchState { Waiting, Countdown, Round, Ended, Closed }
 
 /// <summary>A match: two teams of characters and where it is. The teams are by character, not by party, and are copied: nobody changes them later</summary>

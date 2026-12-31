@@ -11,7 +11,7 @@ using Pallasite.Tests;
 
 namespace Game.Tests;
 
-/// <summary>Life back in a fight, strength by how many stand, stones drawn at each return (docs/design/dungeon-pieces.md, P18 to P20). The numbers are made up</summary>
+/// <summary>Life back in a fight, strength by how many stand, stones drawn at each return (docs/design/dungeons/dungeon-pieces.md, P18 to P20). The numbers are made up</summary>
 public sealed partial class DungeonPhaseTests
 {
     private void Monsters(params uint[] ids)

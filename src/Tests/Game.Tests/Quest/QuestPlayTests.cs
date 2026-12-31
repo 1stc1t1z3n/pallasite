@@ -784,7 +784,7 @@ public sealed class QuestPlayTests : IDisposable
     [Fact]
     public async Task ARideIsFollowedToItsEnd_AndTheStepsNobodyCameToAreAFaultAsync()
     {
-        var text = await File.ReadAllTextAsync(Path.Combine(QuestScriptTests.Repository(), "docs", "docs", "Guides", "horse-training.md"), TestContext.Current.CancellationToken);
+        var text = await File.ReadAllTextAsync(Path.Combine(QuestScriptTests.Repository(), "docs", "guide", "guides", "horse-training.md"), TestContext.Current.CancellationToken);
         var file = Write("horse_training.quest", text.ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0]);
         Task<(int? Code, string Told)> WaysAsync(string before) => RunAsync(QuestPlayTool.Option, file, QuestPlayTool.AllWaysOption, QuestPlayTool.CommandsOption, Write("commands.txt", before));
 

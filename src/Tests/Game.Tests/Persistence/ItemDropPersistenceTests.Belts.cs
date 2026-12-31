@@ -23,7 +23,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-// The belt and its own bag (docs/design/belts.md): every refusal, the stacks, the death and the database
+// The belt and its own bag (docs/design/items/belts.md): every refusal, the stacks, the death and the database
 public partial class ItemDropPersistenceTests
 {
     private const uint BELT_SMALL = 18001, BELT = 18009, BELT_50 = 18040, BELT_TIMED = 18041, BELT_POTION = 27020;

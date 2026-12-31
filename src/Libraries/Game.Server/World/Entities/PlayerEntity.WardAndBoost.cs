@@ -9,7 +9,7 @@ using Pallasite.Game.Skills;
 namespace Pallasite.Game.World.Entities;
 
 /// <summary>
-/// The manuals, the Soul Stone+ and the removing scroll of the seventh and eighth skills (docs/design/ward-and-boost.md). Every answer comes much
+/// The manuals, the Soul Stone+ and the removing scroll of the seventh and eighth skills (docs/design/combat/ward-and-boost.md). Every answer comes much
 /// later than the click, so the item and the skills are looked at again before anything is used up
 /// </summary>
 public partial class PlayerEntity

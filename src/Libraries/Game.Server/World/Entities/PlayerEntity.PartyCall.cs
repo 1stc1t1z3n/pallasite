@@ -7,7 +7,7 @@ using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
 
-// The leader calls a member to his side (CG-19, docs/design/party-roles.md). Moving somebody needs his yes: the member is asked with the dialogue
+// The leader calls a member to his side (CG-19, docs/design/social/party-roles.md). Moving somebody needs his yes: the member is asked with the dialogue
 // that the dungeon entry uses, and goes only if he says yes in time and everything is still true when he answers. On the tick
 public partial class PlayerEntity
 {

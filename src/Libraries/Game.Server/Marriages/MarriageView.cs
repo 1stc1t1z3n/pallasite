@@ -3,7 +3,7 @@ using Pallasite.Game.Persistence.Entities;
 namespace Pallasite.Game.Marriages;
 
 /// <summary>
-/// The pair of an online character, as the tick sees it (docs/design/marriage.md): built when he enters the game, dropped when he leaves. It holds no
+/// The pair of an online character, as the tick sees it (docs/design/social/marriage.md): built when he enters the game, dropped when he leaves. It holds no
 /// player object, only ids and numbers, so a partner who leaves leaves nothing behind. The row in the database is the owner; this is its copy.
 /// </summary>
 public sealed class MarriageView(uint rowId, uint partnerId, string partnerName, MarriageState state, DateTime engagedAt, long fightUnits)

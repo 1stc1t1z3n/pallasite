@@ -99,7 +99,7 @@ internal sealed class ItemAttributeTables(ILogger<ItemAttributeTables> logger, I
 }
 
 /// <summary>
-/// The bonuses a new item may come with (docs/design/item-bonuses.md): for what is found or given (drops, chests,
+/// The bonuses a new item may come with (docs/design/items/item-bonuses.md): for what is found or given (drops, chests,
 /// quest rewards, the staff's item command), never for what an NPC sells or a refine makes. One source of chance,
 /// the DI's <see cref="Random"/>.
 /// </summary>

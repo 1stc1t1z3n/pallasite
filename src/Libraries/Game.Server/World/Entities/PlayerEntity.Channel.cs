@@ -11,7 +11,7 @@ using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The change of channel inside the game (C3, docs/design/channels.md). On the tick; the cache is read between two of them</summary>
+/// <summary>The change of channel inside the game (C3, docs/design/world/channels.md). On the tick; the cache is read between two of them</summary>
 public partial class PlayerEntity
 {
     /// <summary>The channel the warp that is on its way takes him to; 0: a map of this one</summary>

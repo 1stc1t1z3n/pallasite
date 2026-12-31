@@ -13,7 +13,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The elixirs that drink by themselves (docs/design/auto-elixirs.md)</summary>
+/// <summary>The elixirs that drink by themselves (docs/design/items/auto-elixirs.md)</summary>
 public sealed class AutoElixirTests
 {
     private static ItemUse Use(ItemInstance item) => new() { Window = item.Window, Position = (ushort)item.Position };
