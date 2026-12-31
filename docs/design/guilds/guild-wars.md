@@ -198,6 +198,9 @@ and refusing the disband during a war (the original lets it go).
 
 ## What only the real client can confirm
 
+Seen with a real client on 31 December 2026: a war of each of the three kinds, to its end. Not tried yet: a war ended by time or by
+a draw, and mounts and watchers in a war. The points below stay open until each is noted as seen.
+
 - That `/war <name> <type>` and `/nowar <name>` are what the buttons send (read from the client's own scripts).
 - That the war list packet marks the enemy's names and lets the client attack, and the end list undoes it.
 - That the point packet updates the score window.
