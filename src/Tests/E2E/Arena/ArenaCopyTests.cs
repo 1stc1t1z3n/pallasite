@@ -290,8 +290,10 @@ public sealed class ArenaCopyTests
         }
     }
 
-    [Fact]
-    public async Task TheScoreOfAResult_HasTheWinnersFirst_WhenTheSecondTeamWinsAsync()
+    [Theory]
+    [InlineData(false)] // the second team wins both rounds
+    [InlineData(true)] // it wins one, and the first team gives the match up
+    public async Task TheScoreOfAResult_HasTheWinnersFirst_WhenTheSecondTeamWinsAsync(bool forfeit)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer();
@@ -301,6 +303,8 @@ public sealed class ArenaCopyTests
         var (b, _) = await server.EnterGameAsync("arena16", "Arena16", ct);
         await using var _b = b;
         await a.ChatAsync("/language en", ct);
+        // the answer first: a command still on the way when the match warps him is lost with the old connection, and he would read Portuguese
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message == "Language: English.", TimeSpan.FromSeconds(30), ct);
         var service = server.Services.GetRequiredService<ArenaService>();
         var registry = server.Services.GetRequiredService<MatchRegistry>();
         Match match = null!;
@@ -322,6 +326,18 @@ public sealed class ArenaCopyTests
             await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Arena15")).Damage((PlayerEntity)server.Player("Arena16"), EDamageType.NORMAL, int.MaxValue));
             (await heardEn).Message.Should().EndWith($"({n}-0)");
             (await heardPt).Message.Should().EndWith($"({n}-0)");
+            if (forfeit)
+            {
+                var given = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Combate para", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+                await server.OnTheTickAsync(() =>
+                {
+                    var matches = server.Services.GetRequiredService<MatchManager>();
+                    matches.Leave(server.Player("Arena15").Player.Id, matches.Now);
+                });
+                (await given).Message.Should().EndWith("Combate para Arena16 (1-0)");
+                break;
+            }
+
             if (wonEn is null) continue;
             (await wonEn).Message.Should().EndWith("Match won by Arena16 (2-0)");
             (await wonPt!).Message.Should().EndWith("Combate para Arena16 (2-0)");

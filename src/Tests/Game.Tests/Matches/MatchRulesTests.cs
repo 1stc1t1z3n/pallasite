@@ -203,4 +203,12 @@ public class MatchRulesTests
         await a1.DropItemAsync(new Pallasite.API.Core.Models.ItemInstance { Count = 5 }, 1);
         world.Connections[0].Log!.Count(t => t == typeof(ChatOutcoming)).Should().Be(3, "and the item");
     }
+
+    [Theory]
+    [InlineData(2, 1, 0, "2-1")]
+    [InlineData(1, 2, 1, "2-1")] // the second team is named: its number comes first
+    [InlineData(0, 1, -1, "0-1")] // a drawn round: nobody is named, the order of the teams stays
+    [InlineData(1, 1, -1, "1-1")] // a drawn match
+    public void TheScore_HasTheNamedTeamsNumberFirst(int first, int second, int winner, string expected) =>
+        WorldMatchHost.Standing([first, second], winner).Should().Be(expected);
 }

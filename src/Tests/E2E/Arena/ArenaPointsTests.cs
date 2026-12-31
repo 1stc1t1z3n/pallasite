@@ -42,7 +42,7 @@ public sealed class ArenaPointsTests
         await using var _en = en;
         await en.ChatAsync("/language en", ct);
 
-        string[] dias = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+        string[] dias = ["no domingo", "na segunda", "na terça", "na quarta", "na quinta", "na sexta", "no sábado"];
         var heardPt = pt.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("fechada", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
         var heardEn = en.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("is closed", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
         await pt.ChatAsync("/arena 1", ct);

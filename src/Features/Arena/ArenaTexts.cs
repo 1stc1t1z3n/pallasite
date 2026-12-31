@@ -14,13 +14,13 @@ internal static class ArenaTexts
 
     // the {0} of Closed: when it opens
     public static readonly Text Today = new("arena.opens.today", "hoje às {0}", "today at {0}");
-    public static readonly Text Monday = new("arena.opens.monday", "segunda às {0}", "Monday at {0}");
-    public static readonly Text Tuesday = new("arena.opens.tuesday", "terça às {0}", "Tuesday at {0}");
-    public static readonly Text Wednesday = new("arena.opens.wednesday", "quarta às {0}", "Wednesday at {0}");
-    public static readonly Text Thursday = new("arena.opens.thursday", "quinta às {0}", "Thursday at {0}");
-    public static readonly Text Friday = new("arena.opens.friday", "sexta às {0}", "Friday at {0}");
-    public static readonly Text Saturday = new("arena.opens.saturday", "sábado às {0}", "Saturday at {0}");
-    public static readonly Text Sunday = new("arena.opens.sunday", "domingo às {0}", "Sunday at {0}");
+    public static readonly Text Monday = new("arena.opens.monday", "na segunda às {0}", "Monday at {0}");
+    public static readonly Text Tuesday = new("arena.opens.tuesday", "na terça às {0}", "Tuesday at {0}");
+    public static readonly Text Wednesday = new("arena.opens.wednesday", "na quarta às {0}", "Wednesday at {0}");
+    public static readonly Text Thursday = new("arena.opens.thursday", "na quinta às {0}", "Thursday at {0}");
+    public static readonly Text Friday = new("arena.opens.friday", "na sexta às {0}", "Friday at {0}");
+    public static readonly Text Saturday = new("arena.opens.saturday", "no sábado às {0}", "Saturday at {0}");
+    public static readonly Text Sunday = new("arena.opens.sunday", "no domingo às {0}", "Sunday at {0}");
 
     public static readonly Text ClosedNow = new("arena.closed-now",
         "A arena fechou: saíste da fila.", "The arena has closed: you left the queue.");

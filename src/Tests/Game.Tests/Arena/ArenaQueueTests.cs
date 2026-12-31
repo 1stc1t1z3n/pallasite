@@ -136,9 +136,9 @@ public class ArenaQueueTests
     }
 
     [Theory]
-    [InlineData(23, 23, 45, "quinta às 21:00", "Thursday at 21:00")] // Wednesday night: tomorrow is named by its day
+    [InlineData(23, 23, 45, "na quinta às 21:00", "Thursday at 21:00")] // Wednesday night: tomorrow is named by its day
     [InlineData(24, 12, 0, "hoje às 21:00", "today at 21:00")]
-    [InlineData(25, 23, 45, "sábado às 14:00", "Saturday at 14:00")]
+    [InlineData(25, 23, 45, "no sábado às 14:00", "Saturday at 14:00")]
     [InlineData(27, 12, 0, "hoje às 14:00", "today at 14:00")]
     public void TheNextOpening_IsSaidInTheReadersLanguage(int day, int hour, int minute, string pt, string en)
     {

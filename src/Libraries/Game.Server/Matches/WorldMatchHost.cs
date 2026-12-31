@@ -48,7 +48,7 @@ internal sealed class WorldMatchHost(IServiceProvider services, MatchRegistry re
     }
 
     // the score of the team that is named comes first; a draw has nobody to put first
-    private static string Standing(IReadOnlyList<int> wins, int winner) => winner == 1 ? $"{wins[1]}-{wins[0]}" : $"{wins[0]}-{wins[1]}";
+    internal static string Standing(IReadOnlyList<int> wins, int winner) => winner == 1 ? $"{wins[1]}-{wins[0]}" : $"{wins[0]}-{wins[1]}";
 
     // the names of a team as they were when the match began (who left the game is not found any more)
     private static string NamesOf(IEnumerable<uint> ids, IReadOnlyDictionary<uint, string>? names) =>
