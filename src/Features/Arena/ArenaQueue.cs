@@ -140,8 +140,9 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
     {
         var now = Now;
         if (_halted) return new ArenaRefusal(ArenaTexts.Halted);
-        if (!schedule.IsOpen(time.GetUtcNow()))
-            return new ArenaRefusal(ArenaTexts.Closed, schedule.NextOpening(time.GetUtcNow()) is { } next ? schedule.Local(next) : "-");
+        var wall = time.GetUtcNow();
+        if (!schedule.IsOpen(wall))
+            return new ArenaRefusal(ArenaTexts.Closed, schedule.NextOpening(wall) is { } next ? schedule.Local(next, wall) : "-");
         if (people.Find(id) is not { } me) return new ArenaRefusal(Text.None);
         if (size is not (1 or 2)) return new ArenaRefusal(ArenaTexts.Usage);
         if (EntryOf(id) is not null) return new ArenaRefusal(ArenaTexts.AlreadyIn);

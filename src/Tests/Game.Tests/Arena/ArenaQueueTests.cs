@@ -127,12 +127,28 @@ public class ArenaQueueTests
 
         var refusal = EnterAt(1, 1, 1000, closed);
         refusal!.Value.Text.Should().BeSameAs(ArenaTexts.Closed);
-        refusal.Value.Arg.Should().Be("Wed 21:00");
+        refusal.Value.Arg.Should().Be(new ArenaOpening(DayOfWeek.Wednesday, new TimeOnly(21, 0), Today: true));
 
         Enter(1, at: Open);
         At(new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero)); _queue.Tick();
         _queue.Waiting.Should().Be(0);
         _people.Heard(1, ArenaTexts.ClosedNow).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(23, 23, 45, "quinta às 21:00", "Thursday at 21:00")] // Wednesday night: tomorrow is named by its day
+    [InlineData(24, 12, 0, "hoje às 21:00", "today at 21:00")]
+    [InlineData(25, 23, 45, "sábado às 14:00", "Saturday at 14:00")]
+    [InlineData(27, 12, 0, "hoje às 14:00", "today at 14:00")]
+    public void TheNextOpening_IsSaidInTheReadersLanguage(int day, int hour, int minute, string pt, string en)
+    {
+        var schedule = new ArenaSchedule(_options);
+        var now = new DateTimeOffset(2026, 12, day, hour, minute, 0, TimeSpan.Zero);
+
+        var opening = schedule.Local(schedule.NextOpening(now)!.Value, now);
+
+        opening.Describe(Language.Pt).Should().Be(pt);
+        opening.Describe(Language.En).Should().Be(en);
     }
 
     [Fact]

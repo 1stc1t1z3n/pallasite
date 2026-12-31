@@ -290,6 +290,46 @@ public sealed class ArenaCopyTests
         }
     }
 
+    [Fact]
+    public async Task TheScoreOfAResult_HasTheWinnersFirst_WhenTheSecondTeamWinsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("arena15", "Arena15", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("arena16", "Arena16", ct);
+        await using var _b = b;
+        await a.ChatAsync("/language en", ct);
+        var service = server.Services.GetRequiredService<ArenaService>();
+        var registry = server.Services.GetRequiredService<MatchRegistry>();
+        Match match = null!;
+        await server.OnTheTickAsync(() =>
+        {
+            service.TryStart([server.Player("Arena15").Player.Id], [server.Player("Arena16").Player.Id], 60, Site).Started.Should().BeTrue();
+            match = registry.Of(server.Player("Arena15").Player.Id)!;
+        });
+        await Task.WhenAll(server.FollowWarpAsync("arena15", a, "Arena15", ct), server.FollowWarpAsync("arena16", b, "Arena16", ct));
+
+        for (var round = 1; round <= 2; round++)
+        {
+            var n = round;
+            await server.WaitOnTheTickAsync(() => match.Round == n && match.State == MatchState.Round, $"round {n}", TimeSpan.FromSeconds(40), ct);
+            var heardEn = a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains($"Round {n} to Arena16", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+            var heardPt = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains($"Ronda {n} para Arena16", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+            var wonEn = n < 2 ? null : a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Match won by", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+            var wonPt = n < 2 ? null : b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Combate para", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+            await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Arena15")).Damage((PlayerEntity)server.Player("Arena16"), EDamageType.NORMAL, int.MaxValue));
+            (await heardEn).Message.Should().EndWith($"({n}-0)");
+            (await heardPt).Message.Should().EndWith($"({n}-0)");
+            if (wonEn is null) continue;
+            (await wonEn).Message.Should().EndWith("Match won by Arena16 (2-0)");
+            (await wonPt!).Message.Should().EndWith("Combate para Arena16 (2-0)");
+        }
+
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<MatchManager>().Stop());
+    }
+
     // a death in a round is the match's: who logs out dead is not held at the next login (nor at a restart of the server)
     [Fact]
     public async Task WhoLogsOutDeadInARound_IsNotHeldDeadAtTheNextLoginAsync()

@@ -81,6 +81,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         for (var i = 0; i < args.Length; i++)
         {
             if (args[i] is ArenaWho who) args[i] = who.Describe(lang);
+            else if (args[i] is ArenaOpening opening) args[i] = opening.Describe(lang);
         }
 
         switch (args.Length)

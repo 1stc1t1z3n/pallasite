@@ -38,7 +38,7 @@ internal sealed class WorldMatchHost(IServiceProvider services, MatchRegistry re
     /// <summary>Both sides read who won the round and the standing, and at the end who won the match</summary>
     public void RoundEnded(Match match, int winner)
     {
-        var standing = $"{match.Wins[0]}-{match.Wins[1]}";
+        var standing = Standing(match.Wins, winner);
         foreach (var id in match.Teams.SelectMany(t => t))
         {
             if (World.GetPlayerByPid(id) is not { } p) continue;
@@ -47,13 +47,16 @@ internal sealed class WorldMatchHost(IServiceProvider services, MatchRegistry re
         }
     }
 
+    // the score of the team that is named comes first; a draw has nobody to put first
+    private static string Standing(IReadOnlyList<int> wins, int winner) => winner == 1 ? $"{wins[1]}-{wins[0]}" : $"{wins[0]}-{wins[1]}";
+
     // the names of a team as they were when the match began (who left the game is not found any more)
     private static string NamesOf(IEnumerable<uint> ids, IReadOnlyDictionary<uint, string>? names) =>
         string.Join(" + ", ids.Select(id => names is not null && names.TryGetValue(id, out var n) ? n : "?"));
 
     private void TellResult(MatchResult result)
     {
-        var standing = $"{result.Wins[0]}-{result.Wins[1]}";
+        var standing = Standing(result.Wins, result.Winner);
         foreach (var id in result.Teams.SelectMany(t => t))
         {
             if (World.GetPlayerByPid(id) is not { } p) continue;
