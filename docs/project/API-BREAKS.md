@@ -1,6 +1,6 @@
 # Differences for plugins written for Quantum Core X
 
-This document records what changed in the API that plugins use: the `src/CorePluginAPI` project, namespace
+This document records what changed in the API that plugins use: the `src/Libraries/CorePluginAPI` project, namespace
 `Pallasite.API`. Anything that forces a plugin to change its code or to be recompiled counts as a break. That
 includes:
 
@@ -260,7 +260,7 @@ registered an event compiles as before; a quest compiled against the old signatu
 
 ## Features (ADR-008)
 
-`src/CorePluginAPI/Features` is the way to add to the server: `IFeature` and the events. See `docs/guide/guides/features.md`.
+`src/Libraries/CorePluginAPI/Features` is the way to add to the server: `IFeature` and the events. See `docs/guide/guides/features.md`.
 
 - **Six interfaces of `Pallasite.API.PluginTypes` are removed.** Nothing called them, so a plugin that had them did nothing with them, but it
   no longer compiles:

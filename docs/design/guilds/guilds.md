@@ -210,5 +210,5 @@ change; a spirit above 65,535 is sent as 65,535. Refusals are said in the chat; 
 
 **Settings.** `Game:Guild:SkillSeconds` (300, 300, 180, 180, 180, 180), `Game:Guild:SkillWaitSeconds` (600, 600, 480, 480, 480, 480) and `Game:Guild:SkillCommandSeconds` (1).
 **Tests.** `GuildSkillsTests` (the tables of each skill, the points, the spirit and the conditional updates), `MigrateTests` (an old guild reads as
-full with no skill, on the three providers), `ClientPacketTests` (the bytes of the list), `E2E/GuildSkillsTests` (raise, the refusals, two casters at
+full with no skill, on the three providers), `ClientPacketTests` (the bytes of the list), `E2E/Guilds/GuildSkillsTests` (raise, the refusals, two casters at
 once, the refill, the end of the war).

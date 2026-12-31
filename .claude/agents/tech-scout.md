@@ -23,7 +23,7 @@ Rules:
    commit, how many maintainers) and **sources with link and date** (of publication or of access).
    Verdict: adopt now / try / wait / no.
 3. **Prefer the simple and what already comes with .NET** or is already in the repo (`src/**/*.csproj`,
-   `src/AppHost/apphost.cs`). A new dependency has to be worth what it costs to maintain.
+   `src/Executables/AppHost/apphost.cs`). A new dependency has to be worth what it costs to maintain.
 4. No big rewrites without an ADR: if the proposal changes threading, protocol, data format or
    brings a structural dependency, the result is a draft ADR for the `tech-lead`, not an implementation
    plan.

@@ -38,7 +38,7 @@ To run auth and game apart, with MySQL and Valkey in containers, start the Aspir
 passwords, `db-pw` and `cache-pw`, the first time.
 
 ```sh
-dotnet run AppHost/apphost.cs
+dotnet run Executables/AppHost/apphost.cs
 ```
 
 ### 4. Set up the client

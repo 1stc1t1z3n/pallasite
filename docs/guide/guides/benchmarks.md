@@ -55,11 +55,11 @@ memory that is slower to reach. When the two disagree, the time is what the play
 
 ## The cases
 
-They are the benchmarks of `src/Game.Benchmarks`, each with its parameters. To see the names:
+They are the benchmarks of `src/Tests/Game.Benchmarks`, each with its parameters. To see the names:
 
 ```bash
 cd src
-dotnet run --project Game.Benchmarks -c Release -- probe list
+dotnet run --project Tests/Game.Benchmarks -c Release -- probe list
 ```
 
 A new benchmark is a case by itself, with nothing to register. It is compared once it is in both builds, so a benchmark for a change goes in `main` before the change, or

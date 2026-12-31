@@ -1,7 +1,7 @@
 # Whispers between channels
 
 A whisper reaches a player on any channel, and on any process of a channel. On the same process nothing changes: no cache, no wait. Built in
-`WhisperRelay` (the road between processes) and `WhisperHandler` (what comes before it); scenarios in `E2E/WhisperChannelsTests.cs`.
+`WhisperRelay` (the road between processes) and `WhisperHandler` (what comes before it); scenarios in `E2E/Channels/WhisperChannelsTests.cs`.
 
 ## Where a name is looked for
 

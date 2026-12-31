@@ -88,6 +88,6 @@ within 3 m becomes the grilled item, the whole stack in one write unit; with no 
 
 ## 5. Tests
 
-`Game.Tests/FishingRulesTests` (tables with a fixed pull time and fixed draws, the file's checks), `E2E/FishingTests` (a bot with rod and bait catches; a pull
+`Game.Tests/Fishing/FishingRulesTests` (tables with a fixed pull time and fixed draws, the file's checks), `E2E/Fishing/FishingTests` (a bot with rod and bait catches; a pull
 before the bite and one after the window do not; no water, no fish place, no bait, and a step away each refuse or end it with the bait kept).
 The Fisherman's upgrade (success, failure, not full, worn, one operation in the log) and the training of the rod, with its points kept after a relog, are E2E too.

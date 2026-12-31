@@ -271,7 +271,7 @@ M1 to M4 and M7 need no map and no client. M5 and M6 are right without the clien
 ## 9. The ceremony (M8): the plan
 
 Section 2 has the rules. Built: the options, the copy of the wedding map, the start, the Planner, the end with the refund and the restart
-(`E2E/MarriageWeddingTests`). To build:
+(`E2E/Marriages/MarriageWeddingTests`). To build:
 
 7. **Guests** (built): the Old Lady's list of weddings, watchers below level 10, emotions without a mask.
 8. **Music, night, snow** (built).

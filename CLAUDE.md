@@ -17,7 +17,7 @@ Everything runs from `src/` (the SDK comes from `src/global.json`, currently .NE
 dotnet build Pallasite.slnx -warnaserror        # build; new warnings do not get in
 dotnet test --solution Pallasite.slnx           # unit tests (Microsoft.Testing.Platform)
 dotnet run --project Executables/Single         # auth+game in one process, in-memory cache
-dotnet run AppHost/apphost.cs                   # Aspire: MySQL + Valkey + auth + game
+dotnet run Executables/AppHost/apphost.cs       # Aspire: MySQL + Valkey + auth + game
 ```
 
 If `dotnet test --solution` is not accepted by the SDK version, use `dotnet test Pallasite.slnx`.
@@ -40,7 +40,7 @@ If `dotnet test --solution` is not accepted by the SDK version, use `dotnet test
    game feature comes with a headless E2E scenario (`docs/project/HEADLESS-TESTS.md`).
 7. **Upstream style:** `Async` suffix on asynchronous methods, `ArgumentNullException.ThrowIfNull`
    on public APIs, packets in `src/Libraries/Pallasite.Protocol/Packets` (namespace `Pallasite.API.Packets`),
-   send helpers in `CorePluginAPI/Extensions/PlayerExtensions.cs`.
+   send helpers in `Libraries/CorePluginAPI/Extensions/PlayerExtensions.cs`.
 8. **Logs:** no `JsonSerializer.Serialize` or expensive formatting in logs without
    `logger.IsEnabled(...)`. Never log passwords, tokens or keys.
 9. **License:** the code is MPL-2.0. Modified MPL files stay MPL. Do not copy

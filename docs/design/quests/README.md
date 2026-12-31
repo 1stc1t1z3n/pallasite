@@ -19,14 +19,14 @@ Quests are **C# classes** compiled into `Game.Server`. There is no Lua and no qu
 
 | Piece | Where | What it does |
 |---|---|---|
-| `IQuest`, `IQuestManager` | `CorePluginAPI/IQuest.cs`, `IQuestManager.cs` | Contract: `Init()`, `Answer(byte)`, `InitializePlayer`, `RegisterQuest` |
+| `IQuest`, `IQuestManager` | `Libraries/CorePluginAPI/Game/Quest/IQuest.cs`, `IQuestManager.cs` | Contract: `Init()`, `Answer(byte)`, `InitializePlayer`, `RegisterQuest` |
 | `QuestManager` | `Game.Server/Quest/QuestManager.cs` | On startup it looks for the classes with `[Quest]`. When a player loads, it creates one instance of each (`player.Quests[className]`) and calls `Init()` |
 | `Quest` (base) | `Game.Server/Quest/Quest.cs` | Dialog API: `Text`, `Next`, `ChoiceAsync`, `Done`, `SetSkin`; registers NPC events per player (`RegisterNpcClickEvent`, `RegisterNpcGiveEvent`) |
-| `GameEventManager` | `Game.Server/GameEventManager.cs` | Joins the shared events (shops, registered on startup in `World.cs`) with the player's quest ones. With more than one event on the same NPC it shows a choice (`InternalQuest.SelectQuestAsync`) |
+| `GameEventManager` | `Game.Server/Events/GameEventManager.cs` | Joins the shared events (shops, registered on startup in `World.cs`) with the player's quest ones. With more than one event on the same NPC it shows a choice (`InternalQuest.SelectQuestAsync`) |
 | `InternalQuest` | `Game.Server/Quest/InternalQuest.cs` | The only quest with `[Quest]`: it serves the "which of these conversations?" menu |
-| `QuestState` | `CorePluginAPI/Core/Models/QuestState.cs` | The step and the flags of one quest of one player |
+| `QuestState` | `Libraries/CorePluginAPI/Core/Models/QuestState.cs` | The step and the flags of one quest of one player |
 | Packets | `Libraries/Pallasite.Protocol/Packets/Game/Quest/` | `QuestScript` (GC 0x2D) and `QuestAnswer` (CG 0x1D) |
-| Tests | `Tests/Game.Tests/QuestEventTests.cs` | Concurrent loads do not write the shared events and the player is not stuck after logout (S1-23) |
+| Tests | `Tests/Game.Tests/Quest/QuestEventTests.cs` | Concurrent loads do not write the shared events and the player is not stuck after logout (S1-23) |
 
 **A give event on a blacksmith always needs a condition.** The blacksmiths open the upgrade window for every item dragged onto them. An item goes to a quest only when a give event of the player for that NPC has a condition that accepts that very item at that moment; without a condition the upgrade window would be off for every item. The condition should also name the step (`State.Name == "gather"`), so outside it the item is not taken. Items a quest takes stay tradable: the claws can be given to a friend.
 

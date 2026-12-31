@@ -84,7 +84,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Defense:** S1-06. **Today: should pass already.** In `src/Libraries/Game.Server/PacketHandlers/Game/`,
   `ShootHandler`, `FlyTargetingHandler` and `CharacterPositionHandler` exist and do nothing (the
   `SyncPositionHandler` does since S2-08); a packet defined without a handler only gives a warning in
-  `src/Core/Core/Networking/ServerBase.cs`, `CallListenerAsync`, and reading continues.
+  `src/Libraries/Core/Core/Networking/ServerBase.cs`, `CallListenerAsync`, and reading continues.
 - **Bot:** raw. open-mt2: `unimplementedHeaderResyncSecurity`.
 
 ### SEC-03 · Unknown header
@@ -149,7 +149,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Expected:** exception logged; the request is ignored; connection kept and state unchanged.
 - **Normal bot:** selects a slot with a character and enters.
 - **Defense:** S1-06 (PR #49). **Today: should pass already** (`HandlerException_IsLoggedOnceASecondAndKeepsTheConnectionAsync`,
-  `Core.Tests`). Before S1-06, `src/Core/Core/Networking/ServerBase.cs`, `CallListenerAsync`, caught the
+  `Core.Tests`). Before S1-06, `src/Libraries/Core/Core/Networking/ServerBase.cs`, `CallListenerAsync`, caught the
   exception and called `connection.Close()`. Origin of the exceptions:
   `src/Libraries/Game.Server/PacketHandlers/Select/SelectGameCharacterHandler.cs` and
   `src/Libraries/Game.Server/World/Entities/GroundItem.cs`.
@@ -164,7 +164,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Expected:** the `ItemMove` is not executed (the item stays in slot 0, in memory and in the DB); connection
   closed; player saved once.
 - **Normal bot:** does not apply (never sends the invalid packet).
-- **Defense:** S1-06 / S1-01. **Today: should pass already.** `src/Core/Core/Networking/Connection.cs`,
+- **Defense:** S1-06 / S1-01. **Today: should pass already.** `src/Libraries/Core/Core/Networking/Connection.cs`,
   `Close`, closes the `TcpClient` and the next read fails. Note: `OnCloseAsync` in
   `src/Libraries/Game.Server/GameConnection.cs` runs twice (with `expected = true` from the handler and
   with `false` when the read loop ends); the scenario must also check that the player is only
@@ -177,7 +177,7 @@ Bot capabilities that each scenario asks for (for S0-04):
   or the connection closes, with a log; the tick p99 of the other bots does not rise.
 - **Normal bot:** 10 bots playing alongside notice no delay.
 - **Defense:** S1-01 (bounded `Channel<T>`). **Today: fails until S1-01.** There is no limit:
-  `src/Core/Core/Networking/ServerBase.cs`, `CallListenerAsync`, creates a DI scope and invokes the handler
+  `src/Libraries/Core/Core/Networking/ServerBase.cs`, `CallListenerAsync`, creates a DI scope and invokes the handler
   by reflection, on the connection thread, for each packet.
 - **Bot:** raw, state.
 
@@ -247,7 +247,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Normal bot:** a single login.
 - **Defense:** already exists. **Today: should pass already.**
   `src/Libraries/Auth.Server/PacketHandlers/LoginRequestHandler.cs`, `DecideAlreadyLoggedInStatusAsync`,
-  publishes `account:drop-connection` and `src/Libraries/Game.Server/SessionManager.cs`, `OnAuthDrop`, closes
+  publishes `account:drop-connection` and `src/Libraries/Game.Server/Sessions/SessionManager.cs`, `OnAuthDrop`, closes
   A's connection.
 - **Bot:** multi, state.
 
@@ -270,7 +270,7 @@ Bot capabilities that each scenario asks for (for S0-04):
   a packet from another phase is not accepted. There is still a single live entity, the HP does not change and the phase
   stays `GAME`.
 - **Normal bot:** the normal flow goes through each phase once.
-- **Defense:** P-C. **Today: fails until P-C.** `src/Core/Core/Networking/ServerBase.cs`,
+- **Defense:** P-C. **Today: fails until P-C.** `src/Libraries/Core/Core/Networking/ServerBase.cs`,
   `CallListenerAsync`, does not look at the phase.
   `src/Libraries/Game.Server/PacketHandlers/Loading/EnterGameHandler.cs` puts the same entity back in the
   spawn queue and resends the inventory;
@@ -342,7 +342,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Normal bot:** drops the whole stack with the value the client sends.
 - **Defense:** P-D. **Today: fails until P-D.**
   `src/Libraries/Game.Server/World/Entities/PlayerEntity.cs`, `DropItemAsync`: with 0 it takes the partial
-  branch, `item.Count -= 0`, and `CreateItem(proto, 0)` (`src/Libraries/Game.Server/ItemManager.cs`) puts
+  branch, `item.Count -= 0`, and `CreateItem(proto, 0)` (`src/Libraries/Game.Server/Items/ItemManager.cs`) puts
   an item with count 0 on the ground.
 - **Bot:** normal, state.
 
@@ -363,7 +363,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Normal bot:** it is the same case: this is data loss in normal play, not only cheating.
 - **Defense:** S1-12 (PR #10). **Today: should pass already.** What there was before S1-12:
   `src/Libraries/Game.Server/World/Entities/PlayerEntity.cs`, `DropItemAsync`, calls
-  `DeletePlayerItemAsync(PlayerId, ItemId)` (`src/CorePluginAPI/Extensions/ItemExtensions.cs`) and
+  `DeletePlayerItemAsync(PlayerId, ItemId)` (`src/Libraries/CorePluginAPI/Extensions/ItemExtensions.cs`) and
   `src/Data/Game.Persistence/ItemRepository.cs`, `DeletePlayerItemAsync`, deletes by `PlayerId` and
   `ItemId`, which is the proto's vnum and not the instance's `Guid Id`: it deletes from the DB all the stacks of that proto
   of the player. The extension deletes the cache key `item:{vnum}`, but the repository saves in `item:{Guid}`,
@@ -379,7 +379,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Normal bot:** it is the same case: dropping and picking up is normal play.
 - **Defense:** S1-12 (deleting by `Id` is not enough: the pickup has to insert when the row does not exist, or
   the drop does not delete and only changes owner/window). **Today: should pass already** (S1-12, PR #10; covered by
-  `Tests/E2E/ItemTests.cs`, S1-04). What there was before S1-12:
+  `Tests/E2E/Items/ItemTests.cs`, S1-04). What there was before S1-12:
   `src/Libraries/Game.Server/World/Entities/PlayerEntity.cs`, `DropItemAsync`, deletes the row but puts the
   same `ItemInstance`, with the same `Id`, on the ground. On pickup, `Inventory.PlaceItemAsync`
   (`src/Libraries/Game.Server/PlayerUtils/Inventory.cs`) calls `SetAsync`/`PersistAsync`, which ends in
@@ -557,7 +557,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Defense:** P-F (S2-10). `PlayerEntity.AllowChat` and `CanShout`, called by
   `src/Libraries/Game.Server/PacketHandlers/Game/ChatIncomingHandler.cs`; `PlayerEntity.AllowWhisper` and
   `Whispered`, by the `WhisperHandler`.
-- **Bot:** raw, state. open-mt2: `chatFloodSecurity`. Tests: `Game.Tests/ChatFloodTests`, E2E
+- **Bot:** raw, state. open-mt2: `chatFloodSecurity`. Tests: `Game.Tests/Chat/ChatFloodTests`, E2E
   `FloodLimitTests`.
 
 ### SEC-39 · GM commands by a normal player
@@ -657,7 +657,7 @@ Bot capabilities that each scenario asks for (for S0-04):
   party already at 8; to a target that is already in another party.
 - **Expected:** all refused.
 - **Normal bot:** invite in the same empire, close level, party with room.
-- **Defense:** S1-10 (PR #9). **Today: should pass already.** `src/Libraries/Game.Server/PartyRules.cs`,
+- **Defense:** S1-10 (PR #9). **Today: should pass already.** `src/Libraries/Game.Server/Party/PartyRules.cs`,
   `CheckJoin`, refuses another empire, a level difference above 30, a target already in another party and a party at 8,
   on the invite and again on the acceptance.
 - **Bot:** normal, state.
@@ -681,7 +681,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Expected:** refused.
 - **Normal bot:** accepts within 10 s.
 - **Defense:** S2-07. **Today: fails until S2-07.** The invite stored by `TrackInvite`
-  (`src/Libraries/Game.Server/GuildManager.cs`) does not expire and the other conditions are TODO.
+  (`src/Libraries/Game.Server/Guilds/GuildManager.cs`) does not expire and the other conditions are TODO.
 - **Bot:** normal, state.
 
 ### SEC-51 · Giving or taking leadership in another guild
@@ -689,7 +689,7 @@ Bot capabilities that each scenario asks for (for S0-04):
   guild B (to give leadership) and with the PID of guild B's owner (to take it away).
 - **Expected:** refused: the target has to be a member of the same guild; guild B stays equal.
 - **Normal bot:** A's leader promotes a member of A.
-- **Defense:** P-G. **Today: fails until P-G.** `src/Libraries/Game.Server/GuildManager.cs`, `SetLeaderAsync`,
+- **Defense:** P-G. **Today: fails until P-G.** `src/Libraries/Game.Server/Guilds/GuildManager.cs`, `SetLeaderAsync`,
   updates `GuildMembers` only by `PlayerId`, without filtering by guild, and
   `src/Libraries/Game.Server/PacketHandlers/Game/Guild/GuildMemberMakeLeaderHandler.cs` only compares the target
   with the owner of guild A.

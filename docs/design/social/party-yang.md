@@ -52,4 +52,4 @@ picked up.
 
 `ItemDropPersistenceTests.PartyYang` (the parts, who is not counted, full purses, a share refused while the member tries other things, a session replaced by another selection, a
 logout and a warp in flight, an answer that is not known, a put-down and a message that fail, two piles in one tick, a pile that ran out and a copy that closed meanwhile, the
-third hand; the sum in each) and `E2E/PartyYangTests` (three members, one far away).
+third hand; the sum in each) and `E2E/Party/PartyYangTests` (three members, one far away).

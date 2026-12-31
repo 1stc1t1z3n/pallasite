@@ -23,7 +23,7 @@ Dates of the sources: the publication date when the page shows it; otherwise "co
 |---|---|---|---|
 | Runtime | .NET 11 (`src/global.json`: 11.0.100, `rollForward: latestMinor`) | 11.0.x | GA in Nov 2026 ([What's new in .NET 11 runtime](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/runtime), updated 10 Dec 2026) |
 | ORM | EF Core 11, SQLite/MySQL (Microting)/PostgreSQL | 11.0.x | [EF Core 11](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-11.0/whatsnew), Nov 2026 |
-| Dev orchestration | Aspire (`AppHost/apphost.cs`: MySQL + Valkey + auth + game) | 17.0.0 | [v17.0.2](https://github.com/dotnet/aspire/releases), 16 Dec 2026 |
+| Dev orchestration | Aspire (`Executables/AppHost/apphost.cs`: MySQL + Valkey + auth + game) | 17.0.0 | [v17.0.2](https://github.com/dotnet/aspire/releases), 16 Dec 2026 |
 | Observability | OpenTelemetry (OTLP, runtime, EF Core), meter `Pallasite:Game` with `TickDuration` | 1.22.0 | [core-1.22.0](https://github.com/open-telemetry/opentelemetry-dotnet/releases), 14 Dec 2026 |
 | Tests | xUnit v3, MTP, Testcontainers (MySQL, PostgreSQL, Redis), NSubstitute, `TimeProvider.Testing` | 4.17.0 | [4.17.0](https://github.com/testcontainers/testcontainers-dotnet/releases), 16 Nov 2026 |
 | Benchmarks | BenchmarkDotNet in `Game.Benchmarks` | 0.15.8 | — |

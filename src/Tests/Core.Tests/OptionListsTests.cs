@@ -74,7 +74,7 @@ public partial class OptionListsTests
             .Select(f => (File: f, Path: Path.GetRelativePath(src.FullName, f.FullName)))
             .Where(x => !$"{sep}{x.Path}".Contains($"{sep}bin{sep}", StringComparison.Ordinal) &&
                         !$"{sep}{x.Path}".Contains($"{sep}obj{sep}", StringComparison.Ordinal) &&
-                        !x.Path.StartsWith($"Tests{sep}", StringComparison.Ordinal) && x.File.Name != "OptionsExtensions.cs")
+                        (!x.Path.StartsWith($"Tests{sep}", StringComparison.Ordinal) || x.Path.StartsWith($"Tests{sep}Game.Benchmarks{sep}", StringComparison.Ordinal)) && x.File.Name != "OptionsExtensions.cs")
             .SelectMany(x => PlainBindings(File.ReadAllText(x.File.FullName)).Select(type => $"{type} in {x.Path}"))
             .ToList();
 
