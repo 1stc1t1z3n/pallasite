@@ -53,7 +53,8 @@ public sealed class UpdateException : Exception
 
 /// <summary>
 /// Where an update is. <c>Phase</c> is "check" (the manifest, the index and the files on disk: Done of Total files, Total 0 while it is not known),
-/// "download" (bytes of packs), "replace" (files moved into place: Done of Total) or "finish" (a commit that an earlier run left half done is being
+/// "download" (bytes of packs), "build" (the changed files put together from their
+/// chunks: Done of Total bytes, equal only when all are on the disk), "replace" (files moved into place: Done of Total) or "finish" (a commit that an earlier run left half done is being
 /// finished first: the same kind of count as "replace", before the check begins, so that a bar does not go back)
 /// </summary>
 public sealed record UpdateProgress(string Phase, long Done, long Total);
@@ -87,6 +88,9 @@ public sealed class UpdaterOptions
     public TimeSpan ReplaceDelay { get; init; } = TimeSpan.FromMilliseconds(250);
     public TimeProvider Clock { get; init; } = TimeProvider.System;
     public IProgress<UpdateProgress>? Progress { get; init; }
+
+    /// <summary>Files built at the same time; more than a handful gains nothing on one disk</summary>
+    public int BuildWorkers { get; init; } = Math.Clamp(Environment.ProcessorCount, 1, 8);
 
     /// <summary>Free bytes on the folder's volume; the default asks the system. A test passes its own</summary>
     public Func<string, long>? FreeSpace { get; init; }
