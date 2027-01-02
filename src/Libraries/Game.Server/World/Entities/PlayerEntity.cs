@@ -5485,7 +5485,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         try
         {
             await SetItemAtAsync(item, window, position);
-            if (IsWornPosition(position) && from < Inventory.Size) ShowAmulet(item); // only the handlers put items on: never at login
+            if (IsWornPosition(position) && from < Inventory.Size) ShowPutOn(item); // only the handlers put items on: never at login
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {

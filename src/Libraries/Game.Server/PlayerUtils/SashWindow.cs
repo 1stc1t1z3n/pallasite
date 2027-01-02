@@ -1,6 +1,7 @@
 ﻿using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
@@ -186,6 +187,7 @@ internal sealed class SashWindow(IItemManager items, int cap)
         _materials[1] = null;
         if (success)
         {
+            player.SendSpecialEffect(ESpecialEffect.SASH_COMBINED);
             _materials[0] = null;
             if (grade == 4) player.SendText(Texts.Upgrade.NewAbsorption, sockets[0]);
             else player.SendText(Texts.Upgrade.SashSucceeded);

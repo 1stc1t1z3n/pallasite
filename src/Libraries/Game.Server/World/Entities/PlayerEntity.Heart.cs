@@ -6,6 +6,7 @@ using Pallasite.API.Packets;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -59,9 +60,14 @@ public partial class PlayerEntity
         return 365 * 24 * 60 * 60; // an item with no time: as long as it is worn
     }
 
-    /// <summary>The amulet just went on: shown once, to the wearer and all in sight, married or not, when the operator has it among the lovers' items</summary>
-    private void ShowAmulet(ItemInstance item)
+    /// <summary>
+    /// An item just went on, shown once to the wearer and all in sight: a sash, and the amulet, married or not, when the operator has it among the
+    /// lovers' items
+    /// </summary>
+    private void ShowPutOn(ItemInstance item)
     {
+        if (_itemManager.GetItem(item.ItemId) is { } worn && Sash.IsSash(worn)) SendSpecialEffect(ESpecialEffect.SASH_PUT_ON);
+
         if (item.ItemId == Services.GetRequiredService<MarriageService>().Options.LoversAmulet && _special.Find(item.ItemId) is { } kind && default(SpecialGains).With(kind.Effect, kind.Percent).LoverItems != 0)
         {
             SendSpecialEffect(ESpecialEffect.LOVERS_AMULET);
