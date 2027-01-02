@@ -71,6 +71,34 @@ internal sealed class ChatManager : IChatManager, ILoadable
         return Task.CompletedTask;
     }
 
+    /// <summary>A face over the head: a line of normal chat that is its code and nothing else, "(face:1)" to "(face:9)"</summary>
+    internal static bool IsFace(string text) =>
+        text.Length == 8 && text.StartsWith("(face:", StringComparison.Ordinal) && text[6] is >= '1' and <= '9' && text[7] == ')';
+
+    /// <summary>
+    /// The face of <paramref name="speaker"/>, to him and to those in view who see him: the code alone, with no name, so the client plays it
+    /// over his vid; for a reader of any kingdom, with the reader's own kingdom in it as a line has, so that no client rewrites it
+    /// </summary>
+    internal static void Face(PlayerEntity speaker, string code)
+    {
+        var packet = new ChatOutcoming { MessageType = ChatMessageType.NORMAL, Vid = speaker.Vid, Empire = speaker.Empire, Message = code };
+        speaker.Connection.Send(packet);
+        ChatOutcoming? foreign = null; // nothing more is built while only his own kingdom is near
+        foreach (var nearby in speaker.NearbyEntities)
+        {
+            if (nearby is not PlayerEntity reader || (speaker.Hidden && !speaker.IsSeenBy(reader))) continue;
+            if (reader.Empire == speaker.Empire)
+            {
+                reader.Connection.Send(packet);
+                continue;
+            }
+
+            if (foreign?.Empire != reader.Empire)
+                foreign = new ChatOutcoming { MessageType = ChatMessageType.NORMAL, Vid = speaker.Vid, Empire = reader.Empire, Message = code };
+            reader.Connection.Send(foreign);
+        }
+    }
+
     public void Talk(IEntity entity, string message)
     {
         ArgumentNullException.ThrowIfNull(entity);

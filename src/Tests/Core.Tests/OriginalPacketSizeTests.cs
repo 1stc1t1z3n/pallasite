@@ -397,7 +397,11 @@ public class OriginalPacketSizeTests
     [InlineData(ESpecialEffect.SP_RESTORED, 2)]
     [InlineData(ESpecialEffect.CRITICAL, 5)]
     [InlineData(ESpecialEffect.PENETRATE, 6)]
+    [InlineData(ESpecialEffect.AUTO_HP_RESTORED, 19)]
+    [InlineData(ESpecialEffect.AUTO_SP_RESTORED, 20)]
     [InlineData(ESpecialEffect.LOVERS_AMULET, 24)]
+    [InlineData(ESpecialEffect.SASH_COMBINED, 25)]
+    [InlineData(ESpecialEffect.SASH_PUT_ON, 26)]
     public void SpecialEffect_Is6(ESpecialEffect effect, byte number)
     {
         var bytes = Serialize(new SpecialEffect { Effect = effect, Vid = 0xA0000001 }, 6, header: 0x72, sequence: false);

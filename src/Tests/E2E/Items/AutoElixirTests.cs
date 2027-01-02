@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Features;
 using Pallasite.API.Game.Types.Items;
@@ -26,6 +27,8 @@ public sealed class AutoElixirTests
         await server.InitializeAsync();
         var (bot, _) = await server.EnterGameAsync("sol", "Sol", ct);
         await using var _b = bot;
+        var (watcher, _) = await server.EnterGameAsync("solve", "SolVe", ct);
+        await using var _w = watcher;
         var player = (PlayerEntity)server.Player("Sol");
         var small = await server.GiveItemAsync(player, TestServer.SunElixir);
         var medium = await server.GiveItemAsync(player, TestServer.SunElixirMedium);
@@ -49,6 +52,8 @@ public sealed class AutoElixirTests
             player.Health -= 30; // less than the charge
         });
         await server.WaitOnTheTickAsync(() => small.Sockets[1] > 0, "drunk", ct);
+        foreach (var sees in new[] { bot, watcher })
+            await sees.WaitForAsync<SpecialEffect>(e => e.Vid == player.Vid && e.Effect == ESpecialEffect.AUTO_HP_RESTORED, HeadlessClient.DefaultTimeout, ct);
         await server.OnTheTickAsync(() => small.Sockets[2].Should().Be(100));
 
         // the charge of the test elixir is 100: enough losses empty it

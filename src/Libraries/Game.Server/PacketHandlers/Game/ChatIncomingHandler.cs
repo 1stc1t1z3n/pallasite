@@ -119,7 +119,11 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
             return;
         }
 
-        if (ctx.Packet.MessageType == ChatMessageType.NORMAL)
+        if (ctx.Packet.MessageType == ChatMessageType.NORMAL && entity is not null && ChatManager.IsFace(text))
+        {
+            ChatManager.Face(entity, text); // after the counter, the block and the mute, as any line
+        }
+        else if (ctx.Packet.MessageType == ChatMessageType.NORMAL)
         {
             if (await PaidAsync(ctx.Connection.Player, text))
             {

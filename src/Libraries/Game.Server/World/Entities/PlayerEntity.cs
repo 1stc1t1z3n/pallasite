@@ -4187,6 +4187,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 return (uint)RidingPoints;
             case EPoint.ATTACK_BONUS: // his own attack, with the form's percent on top
                 return (uint)FormAttackPercent;
+            case EPoint.LEVEL_STEP or EPoint.ATTACK_BONUS_INSECT or EPoint.ATTACK_BONUS_DESERT or EPoint.ATTACK_BONUS_TREE or EPoint.DEFENCE_BONUS:
+                return 0; // a step is told when it is gained; nothing gives the others yet
             default:
                 if (_pointToApply.TryGetValue(point, out var applyType))
                 {
@@ -5485,7 +5487,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         try
         {
             await SetItemAtAsync(item, window, position);
-            if (IsWornPosition(position) && from < Inventory.Size) ShowAmulet(item); // only the handlers put items on: never at login
+            if (IsWornPosition(position) && from < Inventory.Size) ShowPutOn(item); // only the handlers put items on: never at login
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
