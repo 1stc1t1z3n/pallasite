@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
@@ -53,5 +54,23 @@ public sealed class SashGlowTests
 
         foreach (var sees in new[] { bot, watcher })
             await sees.WaitForAsync<SpecialEffect>(e => e.Vid == player.Vid && e.Effect == ESpecialEffect.SASH_COMBINED, Timeout, ct);
+
+        // he comes back wearing it: nothing glows, for him nor for who sees him come
+        static int PutOn(HeadlessClient client) =>
+            client.PacketLog.Count(e => !e.Sent && e.Packet is SpecialEffect { Effect: ESpecialEffect.SASH_PUT_ON });
+        var accountId = player.Player.AccountId;
+        await bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () =>
+            server.World.GetPlayer("Faixa") is null &&
+            await server.Services.GetRequiredService<ICacheManager>().Shared.ExistsAsync($"account:token:{accountId}") == 0,
+            "he left and was saved", ct);
+        var (again, _) = await server.EnterGameAsync("faixa", "Faixa", ct);
+        await using var _3 = again;
+        var back = server.Player("Faixa");
+        await watcher.WaitForAsync<SpawnCharacter>(s => s.Vid == back.Vid, Timeout, ct);
+        await again.SyncAsync(ct);
+        await watcher.SyncAsync(ct);
+
+        (PutOn(again), PutOn(watcher)).Should().Be((0, 1));
     }
 }
