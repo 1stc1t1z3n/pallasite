@@ -19,6 +19,7 @@ public sealed class ReleaseUpdater
     private const int MaxGap = 64 * 1024;
     private const int MaxRange = 8 << 20;
     private const long SpaceMargin = 64L << 20;
+    private const long ProgressStep = 1L << 20;
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -284,20 +285,17 @@ public sealed class ReleaseUpdater
         }
 
         var toBuild = todo.Select((f, i) => (File: f, Staged: StagedFile(i, f))).Where(t => !File.Exists(t.Staged)).ToList();
-        var uses = new Dictionary<int, int>();
+        var uses = new int[index.Chunks.Count];
         foreach (var (f, _) in toBuild)
         {
-            foreach (var r in index.Files[f.Path]) uses[r] = uses.GetValueOrDefault(r) + 1;
+            foreach (var r in index.Files[f.Path]) uses[r]++;
         }
 
-        var missing = uses.Keys.Where(r => !File.Exists(StagedChunk(index.Chunks[r].Id)) && !local.ContainsKey(index.Chunks[r].Id))
+        var missing = Enumerable.Range(0, uses.Length).Where(r => uses[r] > 0).Where(r => !File.Exists(StagedChunk(index.Chunks[r].Id)) && !local.ContainsKey(index.Chunks[r].Id))
             .Select(r => index.Chunks[r]).ToList();
         await DownloadAsync(index, missing, ct).ConfigureAwait(false);
 
-        foreach (var (f, staged) in toBuild)
-        {
-            await BuildFileAsync(f, staged, index, local, uses, ct).ConfigureAwait(false);
-        }
+        await BuildAsync(toBuild, index, local, uses, ct).ConfigureAwait(false);
 
         // the index is a file of the manifest too: it is the record of which chunks are in the folder
         var moves = todo.Select((f, i) => (Staged: StagedFile(i, f), f.Path)).ToList();
@@ -472,8 +470,41 @@ public sealed class ReleaseUpdater
 
     // ---- build ----
 
+    /// <summary>
+    /// Several files at once: most of the time of a small file is its flush to disk, and flushes that run together cost little more than one.
+    /// Each file is still flushed, checked and only then given its staged name, so a cut leaves nothing half done that would be trusted.
+    /// </summary>
+    private async Task BuildAsync(List<(ManifestFile File, string Staged)> toBuild, ReleaseIndex index, Dictionary<string, (string Path, long Offset)> local,
+        int[] uses, CancellationToken ct)
+    {
+        var total = toBuild.Sum(t => t.File.Size);
+        if (total == 0 && toBuild.Count == 0) return;
+        long built = 0, reported = 0;
+        var gate = new Lock();
+        _options.Progress?.Report(new UpdateProgress("build", 0, total));
+
+        // reported under the lock, so that the count never goes back; the total itself is only said when every file is on the disk
+        void Wrote(int bytes)
+        {
+            lock (gate)
+            {
+                built += bytes;
+                var said = Math.Min(built, total - 1);
+                if (said - reported < ProgressStep) return;
+                reported = said;
+                _options.Progress?.Report(new UpdateProgress("build", said, total));
+            }
+        }
+
+        using var refetch = new SemaphoreSlim(1, 1);
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = _options.BuildWorkers, CancellationToken = ct };
+        await Parallel.ForEachAsync(toBuild, parallel, async (t, token) =>
+            await BuildFileAsync(t.File, t.Staged, index, local, uses, refetch, Wrote, token).ConfigureAwait(false)).ConfigureAwait(false);
+        _options.Progress?.Report(new UpdateProgress("build", total, total));
+    }
+
     private async Task BuildFileAsync(ManifestFile f, string staged, ReleaseIndex index, Dictionary<string, (string Path, long Offset)> local,
-        Dictionary<int, int> uses, CancellationToken ct)
+        int[] uses, SemaphoreSlim refetch, Action<int> wrote, CancellationToken ct)
     {
         var part = staged + ".part";
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -483,11 +514,12 @@ public sealed class ReleaseUpdater
             foreach (var r in index.Files[f.Path])
             {
                 var c = index.Chunks[r];
-                var raw = ReadStaged(c) ?? ReadLocal(c, local) ?? await RefetchAsync(index, c, ct).ConfigureAwait(false);
+                var raw = ReadStaged(c) ?? ReadLocal(c, local) ?? await RefetchAsync(index, c, refetch, ct).ConfigureAwait(false);
                 _options.BeforeWrite?.Invoke(part, raw.Length);
                 await output.WriteAsync(raw, ct).ConfigureAwait(false);
                 hash.AppendData(raw);
-                if (--uses[r] == 0) File.Delete(StagedChunk(c.Id)); // the last file that needed it: give the disk back
+                wrote(raw.Length);
+                if (Interlocked.Decrement(ref uses[r]) == 0) File.Delete(StagedChunk(c.Id)); // the last file that needed it: give the disk back
             }
 
             FlushToDisk(output);
@@ -518,7 +550,7 @@ public sealed class ReleaseUpdater
             using var handle = File.OpenHandle(Dest(at.Path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var bytes = new byte[c.RawLength];
             if (RandomAccess.Read(handle, bytes, at.Offset) != bytes.Length || !ChunkCodec.IsChunk(c, bytes)) return null;
-            _reused += bytes.Length;
+            Interlocked.Add(ref _reused, bytes.Length);
             return bytes;
         }
         catch (IOException)
@@ -527,11 +559,20 @@ public sealed class ReleaseUpdater
         }
     }
 
-    // a chunk we counted on (the file changed on disk meanwhile) comes from the server after all
-    private async Task<byte[]> RefetchAsync(ReleaseIndex index, Chunk c, CancellationToken ct)
+    // a chunk we counted on (the file changed on disk meanwhile) comes from the server after all; one at a time, as two files may want the same one
+    private async Task<byte[]> RefetchAsync(ReleaseIndex index, Chunk c, SemaphoreSlim one, CancellationToken ct)
     {
-        await FetchRunAsync(index.Packs[c.Pack], [c], ct).ConfigureAwait(false);
-        return ReadStaged(c) ?? throw new UpdateException(UpdateFailure.DataMismatch, "A chunk is missing after it was fetched");
+        await one.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (ReadStaged(c) is { } there) return there;
+            await FetchRunAsync(index.Packs[c.Pack], [c], ct).ConfigureAwait(false);
+            return ReadStaged(c) ?? throw new UpdateException(UpdateFailure.DataMismatch, "A chunk is missing after it was fetched");
+        }
+        finally
+        {
+            one.Release();
+        }
     }
 
     // ---- commit ----

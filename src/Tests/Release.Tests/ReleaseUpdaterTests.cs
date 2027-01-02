@@ -629,12 +629,65 @@ public sealed class ReleaseUpdaterTests : IDisposable
     private sealed class Collector : IProgress<UpdateProgress>
     {
         public List<UpdateProgress> Seen { get; } = [];
+        public Action<UpdateProgress>? Then { get; init; }
 
-        public void Report(UpdateProgress value) => Seen.Add(value);
+        public void Report(UpdateProgress value)
+        {
+            Seen.Add(value);
+            Then?.Invoke(value);
+        }
     }
 
     [Fact]
-    public async Task AnUpdate_ReportsCheck_ThenDownload_ThenReplace_AndEndsWhereItAdded()
+    public async Task TheBuild_ReportsItsBytes_AndSaysTheTotalOnlyWhenEveryFileIsOnTheDisk()
+    {
+        var folder = _data.At("a");
+        var files = Path.Combine(folder, "_release", "staging", "files");
+        var size = Directory.EnumerateFiles(_src1, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+        var builtWhenSaid = -1;
+        var partsWhenSaid = -1;
+        var progress = new Collector
+        {
+            Then = p =>
+            {
+                if (p.Phase != "build" || p.Done != p.Total) return;
+                builtWhenSaid = Directory.GetFiles(files).Count(f => !f.EndsWith(".part", StringComparison.Ordinal) && Path.GetFileName(f) != "index");
+                partsWhenSaid = Directory.GetFiles(files, "*.part").Length;
+            },
+        };
+        var options = new UpdaterOptions { Clock = _clock, IsPrivileged = () => false, Progress = progress };
+        await Updater(folder, new DirectorySource(_rel1), options).UpdateAsync();
+
+        var build = progress.Seen.Where(p => p.Phase == "build").ToList();
+        build[0].Done.Should().Be(0);
+        build.Select(p => p.Done).Should().BeInAscendingOrder();
+        build.Should().OnlyContain(p => p.Total >= size - new FileInfo(Path.Combine(_src1, "empty.dat")).Length && p.Total <= size);
+        build.Count(p => p.Done == p.Total).Should().Be(1);
+        builtWhenSaid.Should().Be(Directory.EnumerateFiles(_src1, "*", SearchOption.AllDirectories).Count());
+        partsWhenSaid.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ACutWhileSeveralFilesAreBeingBuilt_LeavesTheFolderWhole_AndTheNextRunFinishes()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var writes = 0;
+        var source = new DirectorySource(_rel2, _rel1);
+        var cut = Fast(beforeWrite: (path, _) =>
+        {
+            if (path.EndsWith(".part", StringComparison.Ordinal) && Interlocked.Increment(ref writes) == 4) throw new InvalidOperationException("power cut");
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Updater(folder, source, cut).UpdateAsync());
+        Same(folder, _src1).Should().BeTrue("nothing is moved into place before every file is built and checked");
+
+        await Updater(folder, source).UpdateAsync();
+        Same(folder, _src2).Should().BeTrue();
+        Directory.Exists(Path.Combine(folder, "_release", "staging")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AnUpdate_ReportsCheck_ThenDownload_ThenBuild_ThenReplace_AndEndsWhereItAdded()
     {
         var progress = new Collector();
         var options = new UpdaterOptions
@@ -643,8 +696,8 @@ public sealed class ReleaseUpdaterTests : IDisposable
         };
         var result = await Updater(_data.At("a"), new DirectorySource(_rel1), options).UpdateAsync();
         var phases = progress.Seen.Select(p => p.Phase).Distinct().ToList();
-        phases.Should().Equal("check", "download", "replace");
-        var order = progress.Seen.Select(p => Array.IndexOf(["check", "download", "replace"], p.Phase)).ToList();
+        phases.Should().Equal("check", "download", "build", "replace");
+        var order = progress.Seen.Select(p => Array.IndexOf(["check", "download", "build", "replace"], p.Phase)).ToList();
         order.Should().BeInAscendingOrder();
         var last = progress.Seen.Last(p => p.Phase == "replace");
         last.Done.Should().Be(last.Total);
