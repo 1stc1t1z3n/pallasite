@@ -1039,6 +1039,16 @@ public sealed partial class MonsterEntity : Entity
 
     private protected override bool ShowsStatusFlags => true;
 
+    private bool _born, _beingBorn;
+
+    /// <summary>
+    /// A monster or a stone comes into the world (<c>true</c>) and those in view have been told (<c>false</c>). Only they get the spawn state
+    /// of the appear packet; the affect mark stays on it for its whole life, and the client plays its end by it
+    /// </summary>
+    internal void Birth(bool now) => (_born, _beingBorn) = (true, now);
+
+    private ulong ShownFlags => StatusFlags | (_born ? (ulong)EAffectFlags.SPAWN : 0);
+
     /// <summary>A poison, a stun or a slow began or ended: the players in view are told with the flags (a character update), as for a player</summary>
     private protected override void StatusFlagsChanged()
     {
@@ -1048,7 +1058,7 @@ public sealed partial class MonsterEntity : Entity
             if (nearby is not IPlayerEntity player) continue;
             update ??= new CharacterUpdate
             {
-                Vid = Vid, MoveSpeed = MovementSpeed, AttackSpeed = AttackSpeed, Affects = StatusFlags, Level = Proto.Level
+                Vid = Vid, MoveSpeed = MovementSpeed, AttackSpeed = AttackSpeed, Affects = ShownFlags, Level = Proto.Level
             };
             player.Connection.Send(update);
         }
@@ -1074,7 +1084,8 @@ public sealed partial class MonsterEntity : Entity
             Class = (ushort)Proto.Id,
             MoveSpeed = LimitPoint(Proto.MoveSpeed, MONSTER_SPEED_LIMIT),
             AttackSpeed = LimitPoint(Proto.AttackSpeed, MONSTER_SPEED_LIMIT),
-            Affects = StatusFlags // one that comes into view in the middle of a poison or a stun sees it
+            State = _beingBorn ? ESpawnStateFlags.SPAWNING : 0,
+            Affects = ShownFlags // one that comes into view in the middle of a poison or a stun sees it
         });
 
         if (Proto.Type == EEntityType.NPC)

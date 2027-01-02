@@ -906,11 +906,17 @@ public partial class Map : IMap, IMovementTerrain
         }
 
         _quadTree.QueryAround(nearby, entity.PositionX, entity.PositionY, Entity.VIEW_DISTANCE, filter);
+        var born = entity is MonsterEntity { Proto: var proto } newcomer && (EEntityType)proto.Type is EEntityType.MONSTER or EEntityType.STONE
+            ? newcomer
+            : null;
+        born?.Birth(now: true); // an entity enters its map once, when it is made
         foreach (var e in nearby)
         {
             if (e == entity) continue;
             AddToViews(entity, e);
         }
+
+        born?.Birth(now: false);
 
         // the world is whole by now (every map and its ground), so a portal knows if its destination exists
         if (entity is MonsterEntity monster && Portal.Open(monster, this, _serviceProvider, _logger) is { } portal)
