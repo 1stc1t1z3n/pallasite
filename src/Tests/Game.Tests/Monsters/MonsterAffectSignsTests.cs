@@ -23,8 +23,11 @@ public class MonsterAffectSignsTests
         return (world, mob, seen);
     }
 
+    // without the birth mark, which a monster keeps for life and is no sign of a state
+    private const ulong States = ~(ulong)EAffectFlags.SPAWN;
+
     private static List<ulong> Flags(FakeConnection seen, MonsterEntity mob) =>
-        seen.Packets!.OfType<CharacterUpdate>().Where(u => u.Vid == mob.Vid).Select(u => u.Affects).ToList();
+        seen.Packets!.OfType<CharacterUpdate>().Where(u => u.Vid == mob.Vid).Select(u => u.Affects & States).ToList();
 
     [Fact]
     public void AStun_IsToldWhenItBegins_NotAgain_AndWhenItEnds()
@@ -54,7 +57,7 @@ public class MonsterAffectSignsTests
         var late = new FakeConnection(world.Connections[0].Server) { Packets = [] };
         mob.ShowEntity(late);
 
-        late.Packets!.OfType<SpawnCharacter>().Single(s => s.Vid == mob.Vid).Affects
+        (late.Packets!.OfType<SpawnCharacter>().Single(s => s.Vid == mob.Vid).Affects & States)
             .Should().Be((ulong)(EAffectFlags.POISON | EAffectFlags.SLOW));
     }
 
