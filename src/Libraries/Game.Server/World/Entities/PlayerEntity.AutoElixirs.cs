@@ -1,5 +1,6 @@
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
@@ -203,6 +204,7 @@ public partial class PlayerEntity
 
         var used = Math.Clamp(item.Sockets[AutoElixirs.USED], 0, total);
         var given = Math.Min(missing, total - used);
+        SendSpecialEffect(life ? ESpecialEffect.AUTO_HP_RESTORED : ESpecialEffect.AUTO_SP_RESTORED); // each drink, to all in sight
         if (life)
         {
             _lifeElixirAt = ctx.Timestamp;

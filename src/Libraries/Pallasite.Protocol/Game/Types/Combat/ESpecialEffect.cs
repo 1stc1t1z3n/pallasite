@@ -13,6 +13,18 @@ public enum ESpecialEffect : byte
     CRITICAL = 5,
     PENETRATE = 6,
 
+    /// <summary>An automatic elixir has just given back life</summary>
+    AUTO_HP_RESTORED = 19,
+
+    /// <summary>An automatic elixir has just given back spirit</summary>
+    AUTO_SP_RESTORED = 20,
+
     /// <summary>The amulet of the lovers' items was just put on</summary>
     LOVERS_AMULET = 24,
+
+    /// <summary>Two sashes were just combined into a better one</summary>
+    SASH_COMBINED = 25,
+
+    /// <summary>A sash was just put on</summary>
+    SASH_PUT_ON = 26,
 }
