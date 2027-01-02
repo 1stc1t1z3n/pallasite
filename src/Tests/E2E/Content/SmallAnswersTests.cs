@@ -193,6 +193,24 @@ public sealed class SmallAnswersTests(TestServer server) : IClassFixture<TestSer
     }
 
     [Fact]
+    public async Task APointThatNothingGives_ReadsZero_WithoutAWarningAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("pontos", "Pontos", ct);
+        await using var _1 = bot;
+        var player = (PlayerEntity)server.Player("Pontos");
+
+        await server.OnTheTickAsync(() =>
+        {
+            foreach (var point in new[] { EPoint.LEVEL_STEP, EPoint.ATTACK_BONUS_INSECT, EPoint.ATTACK_BONUS_DESERT, EPoint.ATTACK_BONUS_TREE, EPoint.DEFENCE_BONUS })
+                player.GetPoint(point).Should().Be(0);
+        });
+
+        server.Logs.Where(line => line.Contains("is not implemented on player", StringComparison.Ordinal))
+            .Should().OnlyContain(line => line.Contains("Point UNKNOWN", StringComparison.Ordinal), "only these five are asked for here");
+    }
+
+    [Fact]
     public async Task ThePvpKey_SendsItsCommandWithCapitals_AndTheModeChangesAsync()
     {
         var ct = TestContext.Current.CancellationToken;
